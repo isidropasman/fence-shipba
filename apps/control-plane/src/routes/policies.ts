@@ -12,6 +12,7 @@ import { afterPolicyChange, externalOf, externalStates, reconcileExternal } from
 import { PgIncidentStore } from "../services/incidents";
 import { activatePolicy, createDraft, loadPolicy, policyOf, reviseDraft, revokePolicy, rollbackPolicy, runBacktest, submitPolicy, validatePolicy } from "../services/policies";
 import { decideApproval, loadQuarantine, viewOf } from "../services/quarantines";
+import { postRuleProposal } from "../services/slack-rules";
 
 const Id = z.object({ id: z.string().max(128) });
 const Reason = z.object({ reason: z.string().max(500).optional() }).default({});
@@ -125,6 +126,7 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
   route({ method: "POST", path: "/v1/policies/:id/submit", auth: "user", scope: "policies:write", summary: "Submit a validated policy for approval", params: Id, body: z.object({ note: z.string().max(500).optional() }).default({}),
     handler: async ({ p, params, actor, requestId }) => {
       const r = await withPolicy(p, params.id, "submit", actor, (tx, policy) => submitPolicy(ctx, tx, policy, actor, requestId));
+      if (r.ok && r.value.approval) await postRuleProposal(ctx, r.value.approval);
       return r.ok ? ok({ body: r.value }) : r;
     } });
 

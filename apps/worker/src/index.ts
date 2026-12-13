@@ -1,4 +1,4 @@
-import { buildCandidate, closeIdleDrainWindows, type Ctx, escalateStaleIncidents, ingestAdvisories, isAdvisorySource, listApplications, matchTenantExposures, runRetention, timeOutVerifications } from "@immune/control-plane";
+import { buildCandidate, closeIdleDrainWindows, type Ctx, escalateStaleIncidents, ingestAdvisories, isAdvisorySource, listApplications, matchTenantExposures, postShadowReports, runRetention, timeOutVerifications } from "@immune/control-plane";
 import { type Job, Queue, Worker } from "bullmq";
 
 export const QUEUE = "immune-maintenance";
@@ -10,6 +10,7 @@ export const SCHEDULES = [
   { name: "verification-timeouts", everyMs: 60_000, data: {} },
   { name: "incident-escalation", everyMs: 60_000, data: {} },
   { name: "log-drain-window-close", everyMs: 60_000, data: {} },
+  { name: "shadow-reports", everyMs: 10 * 60_000, data: {} },
 ] as const;
 
 export type JobName = (typeof SCHEDULES)[number]["name"];
@@ -43,6 +44,8 @@ export async function runJob(ctx: Ctx, name: string, data: Record<string, unknow
       return { escalated: await escalateStaleIncidents(ctx) };
     case "log-drain-window-close":
       return closeIdleDrainWindows(ctx);
+    case "shadow-reports":
+      return { posted: await postShadowReports(ctx) };
     default:
       throw new Error(`unknown job ${name}`);
   }

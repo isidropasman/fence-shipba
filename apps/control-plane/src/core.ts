@@ -14,6 +14,7 @@ export interface Config {
   databaseUrl: string;
   redisUrl: string | null;
   publicUrl: string;
+  dashboardUrl: string;
   bundleTtlSeconds: number;
   eventsRetentionDays: number;
   auditRetentionDays: number;
@@ -43,6 +44,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: env.DATABASE_URL ?? "postgres://immune:immune@localhost:55480/immune",
     redisUrl: env.REDIS_URL === "" ? null : (env.REDIS_URL ?? "redis://localhost:56380"),
     publicUrl: env.IMMUNE_CONTROL_PLANE_URL ?? "http://localhost:4100",
+    dashboardUrl: env.IMMUNE_DASHBOARD_URL ?? "http://localhost:4000",
     bundleTtlSeconds: num(env.IMMUNE_BUNDLE_TTL_SECONDS, 86_400),
     eventsRetentionDays: num(env.IMMUNE_RETENTION_EVENTS_DAYS, 30),
     auditRetentionDays: num(env.IMMUNE_RETENTION_AUDIT_DAYS, 365),

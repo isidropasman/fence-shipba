@@ -18,6 +18,7 @@ import { intelRoutes } from "./routes/intel";
 import { LOG_DRAIN_INGEST_ROUTE, logDrainRoutes, registerLogDrainIngest } from "./routes/log-drains";
 import { policyRoutes } from "./routes/policies";
 import { responseRoutes } from "./routes/response";
+import { handleRuleAction, isRuleAction, RULE_LINK_ACTIONS } from "./services/slack-rules";
 import { ensureActiveKey } from "./services/bundles";
 import { afterPolicyChange } from "./services/external-enforcement";
 import { decideApproval } from "./services/quarantines";
@@ -55,6 +56,7 @@ function connectRedis(url: string | null, log: Logger): { pub: Redis; sub: Redis
 }
 
 const SlackUser = z.object({ user: z.object({ id: z.string() }), actions: z.array(z.object({ action_id: z.string(), value: z.string().optional() })).min(1) });
+const GENERIC_DECISIONS: Record<string, "approved" | "rejected" | undefined> = { "immune.approval.approve": "approved", "immune.approval.reject": "rejected" };
 const SlackValue = z.object({ approvalId: z.string(), actionHash: z.string().optional(), tenantId: z.string() });
 
 export interface Runtime {
@@ -219,13 +221,18 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
     if (!parsed.success || !action || !value.success) return sendError(reply, req.id, { status: 400, code: "validation_failed", message: "unsupported interaction" });
     // The tenant named in the button only selects which signing secret to check; a forged value fails the signature.
     if (!(await verifySlack(raw, req.headers, value.data.tenantId))) return sendError(reply, req.id, { status: 401, code: "unauthorized", message: "invalid Slack signature" });
+    if (RULE_LINK_ACTIONS.has(action.action_id)) return reply.send({ ok: true });
     const settings = await slackSettings(ctx.db, value.data.tenantId);
     const actor = { type: "slack-user" as const, id: parsed.data.user.id };
-    const decision = action.action_id.includes("reject") ? ("rejected" as const) : ("approved" as const);
+    // Exact ids only: a substring match once made every button that was not "reject" count as an approval.
+    const decision = GENERIC_DECISIONS[action.action_id];
+    const rule = isRuleAction(action.action_id);
+    if (!decision && !rule) return sendError(reply, req.id, { status: 400, code: "validation_failed", message: "unsupported interaction" });
     if (!settings.approverSlackUserIds.includes(parsed.data.user.id)) {
-      await audit(ctx, ctx.db, { tenantId: value.data.tenantId, actor, action: `approval.${decision === "approved" ? "approve" : "reject"}`, resourceType: "approval", resourceId: value.data.approvalId, outcome: "denied", detail: { reason: "slack user is not an allowed approver" } });
+      await audit(ctx, ctx.db, { tenantId: value.data.tenantId, actor, action: decision ? `approval.${decision === "approved" ? "approve" : "reject"}` : "approval.slack-action", resourceType: "approval", resourceId: value.data.approvalId, outcome: "denied", detail: { reason: "slack user is not an allowed approver", actionId: action.action_id } });
       return reply.send({ ok: false, text: "You are not allowed to decide approvals for this workspace." });
     }
+    if (!decision) return reply.send(await handleRuleAction(ctx, { tenantId: value.data.tenantId, approvalId: value.data.approvalId, actionHash: value.data.actionHash ?? null, actionId: action.action_id, actor, requestId: req.id }));
     const [target] = await ctx.db.select({ applicationId: approvals.applicationId }).from(approvals).where(and(eq(approvals.id, value.data.approvalId), eq(approvals.tenantId, value.data.tenantId))).limit(1);
     if (!target) return reply.send({ ok: false, text: "Approval not found." });
     const result = await txResult(ctx, async (tx) => {
