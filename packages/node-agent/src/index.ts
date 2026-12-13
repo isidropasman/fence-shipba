@@ -184,7 +184,7 @@ class Agent {
           authorizationOutcome: c.blocked ? ("denied" as const) : base.authorizationOutcome,
         };
         if (control.pseudonymKey) {
-          control.exporter.push({ event });
+          control.exporter.push({ event, contentType: ctx.request.contentType });
           this.score(control, c, { ...event, businessAction: ctx.operation?.action });
         }
       } catch {}

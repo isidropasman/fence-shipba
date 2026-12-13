@@ -14,6 +14,8 @@ export interface SeedResult {
   IMMUNE_USER_TOKEN: string;
   IMMUNE_MCP_TOKEN: string;
   IMMUNE_SLACK_SIGNING_SECRET: string;
+  /** Local development only: the seeded owner may run platform-wide actions (signing key rotation, inline advisory ingest). */
+  IMMUNE_PLATFORM_OPERATORS: string;
 }
 
 export const ENV_GENERATED_PATH = fileURLToPath(new URL("../../../.env.generated", import.meta.url));
@@ -79,6 +81,7 @@ export async function seed(db: Db, opts: { org?: string; app?: string } = {}): P
     IMMUNE_USER_TOKEN: userToken,
     IMMUNE_MCP_TOKEN: mcpToken,
     IMMUNE_SLACK_SIGNING_SECRET: signingSecret,
+    IMMUNE_PLATFORM_OPERATORS: user.id,
   };
 }
 

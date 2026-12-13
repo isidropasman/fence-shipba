@@ -211,7 +211,7 @@ export function authorityActionFor(policy: Policy): AuthorityAction {
 export interface ApprovalInput {
   tenantId: string;
   applicationId: string;
-  kind: "policy-activation" | "quarantine" | "restoration";
+  kind: "policy-activation" | "quarantine" | "restoration" | "external-deployment";
   action: AuthorityAction;
   resourceType: "policy" | "quarantine";
   resourceId: string;
@@ -301,7 +301,8 @@ export async function activatePolicy(ctx: Ctx, tx: Queryable, policy: Policy, to
   const [row] = await tx.select({ supersedes: policies.supersedes }).from(policies).where(eq(policies.id, policy.id)).limit(1);
   if (row?.supersedes) {
     const old = await loadPolicy(tx, policy.tenantId, row.supersedes, true);
-    if (old && POLICY_TRANSITIONS[old.status].includes("SUPERSEDED")) await transition(ctx, tx, old, "SUPERSEDED", actor, {}, requestId);
+    // The link is checked at creation; a row written before that check must still never reach into another application.
+    if (old && old.applicationId === policy.applicationId && POLICY_TRANSITIONS[old.status].includes("SUPERSEDED")) await transition(ctx, tx, old, "SUPERSEDED", actor, {}, requestId);
   }
   const bundleRevision = await cutBundle(ctx, tx, policy.tenantId, policy.applicationId, `policy ${policy.id} ${to.toLowerCase()}`);
   return ok({ policy: next.value, bundleRevision });

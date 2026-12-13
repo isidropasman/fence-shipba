@@ -1,4 +1,4 @@
-import { buildCandidate, type Ctx, escalateStaleIncidents, ingestAdvisories, listApplications, matchTenantExposures, runRetention, timeOutVerifications } from "@immune/control-plane";
+import { buildCandidate, type Ctx, escalateStaleIncidents, ingestAdvisories, isAdvisorySource, listApplications, matchTenantExposures, runRetention, timeOutVerifications } from "@immune/control-plane";
 import { type Job, Queue, Worker } from "bullmq";
 
 export const QUEUE = "immune-maintenance";
@@ -20,7 +20,7 @@ export type JobName = (typeof SCHEDULES)[number]["name"];
 export async function runJob(ctx: Ctx, name: string, data: Record<string, unknown>): Promise<Record<string, unknown>> {
   switch (name) {
     case "advisory-ingest": {
-      const sources = Array.isArray(data.sources) ? data.sources.filter((s): s is string => typeof s === "string") : [];
+      const sources = Array.isArray(data.sources) ? data.sources.filter(isAdvisorySource) : [];
       const results = [];
       for (const source of sources) results.push(await ingestAdvisories(ctx, source, undefined));
       const tenants = new Set((await listApplications(ctx)).map((a) => a.tenantId));

@@ -1,4 +1,6 @@
-import { readGeneratedEnv } from "../../apps/demo-app/src/launch";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { BUILDS, launch, readGeneratedEnv } from "../../apps/demo-app/src/launch";
 
 export const generated = readGeneratedEnv();
 export const CONTROL_PLANE = (generated.IMMUNE_CONTROL_PLANE_URL ?? "http://localhost:4100").replace(/\/$/, "");
@@ -102,6 +104,8 @@ export async function approveAndEnforce(policyId: string): Promise<{ bundleRevis
   const bundle = await eventually(
     () => api("GET", `/v1/policy-bundles/${revision}?applicationId=${APP_ID}`),
     (response) => ["active", "enforcement-verified"].includes(String(field(response.json, "distribution.state"))),
+    // An instance replaced moments ago still counts as live for 90 s and never acknowledges the new bundle.
+    120_000,
   );
   return { bundleRevision: revision, distribution: field(bundle.json, "distribution") };
 }
@@ -110,4 +114,31 @@ export async function approveAndEnforce(policyId: string): Promise<{ bundleRevis
 export function skipBecause(ctx: { skip: () => void; task: { name: string } }, reason: string): void {
   process.stderr.write(`SKIPPED "${ctx.task.name}": ${reason}\n`);
   ctx.skip();
+}
+
+const run = promisify(execFile);
+
+async function listenerPids(port: number): Promise<number[]> {
+  try {
+    const { stdout } = await run("lsof", ["-ti", `tcp:${port}`, "-sTCP:LISTEN"]);
+    return stdout.split("\n").map(Number).filter((pid) => pid > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Replaces the protected Ledgerly instance (:4202) with the requested build, the way a deploy would: the old process is
+ * stopped and a new one boots with its own deployment id and registers its agent. The new process outlives the suite.
+ */
+export async function restartProtected(build: keyof typeof BUILDS): Promise<void> {
+  for (const pid of await listenerPids(4202)) process.kill(pid, "SIGTERM");
+  await eventually(() => listenerPids(4202), (pids) => pids.length === 0, 10_000);
+  launch({ variant: "protected", fixed: build === "fixed", stdio: "ignore" }).unref();
+  const status = await eventually(
+    () => demo(PROTECTED, "/__demo/status"),
+    (r) => field(r.json, "app.deploymentId") === BUILDS[build].deploymentId && field(r.json, "immune.agent.registered") === true,
+    30_000,
+  );
+  if (field(status.json, "immune.agent.registered") !== true) throw new Error(`protected instance did not come back as ${BUILDS[build].deploymentId}: ${JSON.stringify(status.json)}`);
 }

@@ -1,12 +1,13 @@
 import { newId } from "@immune/db";
-import { actors, agents, behavioralEvents, dependencies, deployments, endpoints, enforcementRecords, organizations, sessions } from "@immune/db/schema";
+import { actors, agents, behavioralEvents, dependencies, deployments, endpoints, enforcementRecords, incidents, organizations, sessions } from "@immune/db/schema";
 import { AgentHeartbeatSchema, AgentRegisterRequestSchema, type AgentRegisterResponse, BundleAckSchema, type EnforcementRecord, ok, TelemetryBatchSchema } from "@immune/shared-types";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type AgentPrincipal, audit, count, type Ctx, lockApp, notFound, type R } from "../core";
 import type { RouteFn } from "../http";
 import { cutBundle, latestBundle, recordReceipt, signedOf, trustedKeys } from "../services/bundles";
 import { raiseOrFold, type Signal } from "../services/incidents";
+import { loadPolicy } from "../services/policies";
 import { reconcileQuarantines } from "../services/quarantines";
 import { matchApplicationExposures } from "../services/vulnerabilities";
 
@@ -166,20 +167,25 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
         );
       }
 
-      const seenEndpoints = new Map<string, { method: string; route: string; count: number }>();
-      const addEndpoint = (method: string, route: string, n: number) => {
+      const seenEndpoints = new Map<string, { method: string; route: string; count: number; contentTypes: string[] }>();
+      const addEndpoint = (method: string, route: string, n: number, contentTypes: string[] = []) => {
         const key = `${method} ${route}`;
         const cur = seenEndpoints.get(key);
-        if (cur) cur.count += n;
-        else seenEndpoints.set(key, { method: method.slice(0, 16), route: route.slice(0, 512), count: n });
+        if (cur) {
+          cur.count += n;
+          cur.contentTypes = [...new Set([...cur.contentTypes, ...contentTypes])];
+        } else seenEndpoints.set(key, { method: method.slice(0, 16), route: route.slice(0, 512), count: n, contentTypes });
       };
-      if (body.endpoints) for (const e of body.endpoints) addEndpoint(e.method, e.route, e.count);
+      if (body.endpoints) for (const e of body.endpoints) addEndpoint(e.method, e.route, e.count, e.contentTypes);
       else for (const e of body.events) addEndpoint(e.method, e.normalizedRoute, 1);
       for (const part of chunk([...seenEndpoints.values()], 500)) {
         await ctx.db
           .insert(endpoints)
-          .values(part.map((e) => ({ id: newId("ep"), tenantId, applicationId, method: e.method, route: e.route, hits: e.count, firstSeenAt: now, lastSeenAt: now })))
-          .onConflictDoUpdate({ target: [endpoints.applicationId, endpoints.method, endpoints.route], set: { hits: sql`${endpoints.hits} + excluded.hits`, lastSeenAt: now } });
+          .values(part.map((e) => ({ id: newId("ep"), tenantId, applicationId, method: e.method, route: e.route, hits: e.count, contentTypes: e.contentTypes, firstSeenAt: now, lastSeenAt: now })))
+          .onConflictDoUpdate({
+            target: [endpoints.applicationId, endpoints.method, endpoints.route],
+            set: { hits: sql`${endpoints.hits} + excluded.hits`, contentTypes: sql`(select coalesce(jsonb_agg(distinct t), '[]'::jsonb) from jsonb_array_elements("endpoints"."content_types" || excluded.content_types) t)`, lastSeenAt: now },
+          });
       }
 
       interface SessionAgg { userId: string | null; role: string | null; events: number; blocked: number; first: number; last: number; risk?: { level: string; score: number; signals: string[] } }
@@ -244,7 +250,17 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
       count(ctx, "immune_telemetry_dropped_events_total", body.droppedEvents);
 
       const signals = detect(tenantId, applicationId, body.enforcement);
-      for (const signal of signals) await raiseOrFold(ctx, ctx.db, signal, actor);
+      // An agent key speaks for one application: a record can only fold into an incident of that application.
+      const claimed = [...new Set(signals.flatMap((s) => (s.incidentId ? [s.incidentId] : [])))];
+      const own = new Set(claimed.length === 0 ? [] : (await ctx.db.select({ id: incidents.id }).from(incidents).where(and(eq(incidents.tenantId, tenantId), eq(incidents.applicationId, applicationId), inArray(incidents.id, claimed)))).map((r) => r.id));
+      for (const signal of signals) {
+        if (signal.incidentId && !own.has(signal.incidentId)) signal.incidentId = undefined;
+        // A block by a vulnerability mitigation is an incident about that vulnerability: remediation needs the link.
+        const policyId = signal.detectionSource === "runtime-policy" ? signal.activePolicyIds?.[0] : undefined;
+        const policy = policyId ? await loadPolicy(ctx.db, tenantId, policyId) : null;
+        if (policy?.category === "global-vulnerability" && policy.source.kind === "global-intelligence" && policy.source.ref) signal.vulnerabilityId = policy.source.ref;
+        await raiseOrFold(ctx, ctx.db, signal, actor);
+      }
       for (const r of body.enforcement.filter((x) => x.enforced).slice(0, 50)) ctx.events.publish({ type: "enforcement", tenantId, applicationId, at: r.timestamp, data: { ...r, agentId: body.agentId } });
 
       return ok({ status: 202, body: { accepted: { events: body.events.length, enforcement: body.enforcement.length, endpoints: seenEndpoints.size }, droppedEvents: body.droppedEvents } });

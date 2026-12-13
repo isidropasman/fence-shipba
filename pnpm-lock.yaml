@@ -26,12 +26,24 @@ importers:
 
   apps/control-plane:
     dependencies:
+      '@immune/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@immune/behavioral-engine':
         specifier: workspace:*
         version: link:../../packages/behavioral-engine
       '@immune/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@immune/enforcer-cloudflare':
+        specifier: workspace:*
+        version: link:../../packages/enforcer-cloudflare
+      '@immune/enforcer-sdk':
+        specifier: workspace:*
+        version: link:../../packages/enforcer-sdk
+      '@immune/enforcer-vercel':
+        specifier: workspace:*
+        version: link:../../packages/enforcer-vercel
       '@immune/incident-engine':
         specifier: workspace:*
         version: link:../../packages/incident-engine
@@ -50,6 +62,9 @@ importers:
       '@immune/verification':
         specifier: workspace:*
         version: link:../../packages/verification
+      '@immune/vulnerability-intelligence':
+        specifier: workspace:*
+        version: link:../../packages/vulnerability-intelligence
       drizzle-orm:
         specifier: ^0.38.3
         version: 0.38.4(@opentelemetry/api@1.10.0)(@types/react@19.3.3)(postgres@3.4.11)(react@19.3.1)
@@ -182,6 +197,8 @@ importers:
       fastify:
         specifier: ^5.2.0
         version: 5.12.9
+
+  examples/vercel-edge-target: {}
 
   packages/ai:
     dependencies:
@@ -366,6 +383,12 @@ importers:
         version: 7.19.0
       zod:
         specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/log-drain:
+    dependencies:
+      zod:
+        specifier: ^3.25.76
         version: 3.25.76
 
   packages/node-agent:

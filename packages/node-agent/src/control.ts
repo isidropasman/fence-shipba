@@ -33,7 +33,7 @@ export interface Options {
   autoInstrument?: boolean;
   failClosedOnContainmentError?: boolean;
 }
-type Item = { event: TelemetryBatch["events"][number] } | { record: EnforcementRecord };
+type Item = { event: TelemetryBatch["events"][number]; contentType?: string } | { record: EnforcementRecord };
 function revisionOf(input: unknown): number {
   try {
     if (input && typeof input === "object" && "payload" in input && typeof input.payload === "string") {
@@ -398,6 +398,7 @@ export class Control {
       enforcement: [],
     };
     const counts = new Map<string, number>();
+    const contentTypes = new Map<string, Set<string>>();
     for (const item of items) {
       if ("record" in item) batch.enforcement.push(item.record);
       else {
@@ -405,6 +406,10 @@ export class Control {
         if (item.event.statusCode !== undefined) {
           const key = `${item.event.method} ${item.event.normalizedRoute}`;
           counts.set(key, (counts.get(key) ?? 0) + 1);
+          if (item.contentType) {
+            const seen = contentTypes.get(key) ?? new Set<string>();
+            if (seen.size < 8) contentTypes.set(key, seen.add(item.contentType.slice(0, 100)));
+          }
         }
       }
     }
@@ -412,6 +417,7 @@ export class Control {
       method: key.slice(0, key.indexOf(" ")),
       route: key.slice(key.indexOf(" ") + 1),
       count,
+      ...(contentTypes.has(key) ? { contentTypes: [...(contentTypes.get(key) ?? [])] } : {}),
     }));
     return (await this.request("/v1/telemetry", batch, signal))?.status === 202;
   }

@@ -66,7 +66,7 @@ describe("event stream", () => {
     expect((await openStream(h.a.IMMUNE_API_KEY)).status).toBe(401);
     expect((await openStream(h.b.IMMUNE_USER_TOKEN, `?applicationId=${h.a.IMMUNE_APP_ID}`)).status).toBe(200);
     const viaQuery = await fetch(`${base}/v1/events/stream?access_token=${h.a.IMMUNE_USER_TOKEN}`, { signal: AbortSignal.timeout(2000) }).then((r) => r.status);
-    expect(viaQuery).toBe(200);
+    expect(viaQuery).toBe(401);
   });
 });
 

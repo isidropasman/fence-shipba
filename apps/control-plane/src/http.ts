@@ -63,7 +63,10 @@ export async function authenticate(ctx: Ctx, token: string | undefined): Promise
   const role = ROLES.find((r) => r === row.role) ?? null;
   // An MCP token without an explicit allow-list sees nothing rather than everything.
   const applicationIds = row.kind === "mcp" ? (row.applicationIds ?? []) : null;
-  return { kind: row.kind, tokenId: row.id, tenantId: row.tenantId, userId: row.userId, role: role satisfies Role | null, scopes: effectiveScopes(row.kind === "user" ? (role ?? "viewer") : null, row.scopes), applicationIds };
+  const scopes = effectiveScopes(row.kind === "user" ? (role ?? "viewer") : null, row.scopes);
+  // A coding agent may ask for a verification but must never be the one reporting how it went, whatever its token row says.
+  if (row.kind === "mcp") scopes.delete("verification:report");
+  return { kind: row.kind, tokenId: row.id, tenantId: row.tenantId, userId: row.userId, role: role satisfies Role | null, scopes, applicationIds };
 }
 
 export const bearer = (req: FastifyRequest): string | undefined => {

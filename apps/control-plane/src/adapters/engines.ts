@@ -1,12 +1,30 @@
 import { BacktestReportSchema, type BacktestReport, BehaviorProfileSchema, type BehaviorProfile, type BundledPolicy, PolicyProposalSchema, type PolicyProposal } from "@immune/policy-schema";
-import { BehavioralEventSchema, type BehavioralEvent, type Result, VulnerabilitySchema, type Vulnerability } from "@immune/shared-types";
+import { translateExceptionToProposal } from "@immune/ai";
+import { BehavioralEventSchema, type BehavioralEvent, type Dependency, type Result, VulnerabilitySchema, type Vulnerability } from "@immune/shared-types";
 import { err, ok } from "@immune/shared-types";
+import {
+  type Advisory,
+  type AdvisorySource,
+  type AppContext,
+  classifyMitigation as classify,
+  EpssSource,
+  type Feed,
+  FixtureSource,
+  GhsaSource,
+  KevSource,
+  matchInventory as match,
+  mergeVulnerability as merge,
+  normalizeAdvisory as normalize,
+  NvdSource,
+  OsvSource,
+} from "@immune/vulnerability-intelligence";
 import { z } from "zod";
 
 /**
- * Sibling packages are written by other workstreams and may be absent or mid-change. Each engine is loaded lazily by
- * name and probed for the functions in CONTRACTS.md; their output is re-validated here because it crosses a package
- * boundary we do not control. A missing engine degrades the route ("engine unavailable"), never the server.
+ * The behavioral and verification engines are loaded lazily by name and probed for the functions in CONTRACTS.md; a
+ * missing one degrades the route ("engine unavailable"), never the server. Vulnerability intelligence and the AI
+ * workflows are direct workspace dependencies. Every engine output is re-validated here because it crosses a package
+ * boundary.
  */
 export type EngineError = { code: "engine-unavailable"; engine: string } | { code: "engine-failed"; engine: string; message: string };
 
@@ -40,7 +58,6 @@ async function call<T>(engine: string, fn: string, args: unknown[], parse: (out:
 const BEHAVIORAL = "@immune/behavioral-engine";
 const VERIFICATION = "@immune/verification";
 const VULN = "@immune/vulnerability-intelligence";
-const AI = "@immune/ai";
 
 const QualitySchema = z.record(z.unknown());
 const ParsedEventsSchema = z.object({ events: z.array(z.unknown()), quality: QualitySchema });
@@ -91,64 +108,94 @@ export const proposePolicies = (model: unknown, profile: BehaviorProfile, events
 export const backtest = (policy: BundledPolicy, events: readonly BehavioralEvent[], profile: BehaviorProfile) =>
   call(VERIFICATION, "backtest", [policy, events, profile], (out): BacktestReport => BacktestReportSchema.parse(out));
 
-export interface InventoryDependency {
-  name: string;
-  version: string;
-  ecosystem: string;
-  source: "runtime" | "lockfile" | "sbom";
-}
-
-const MatchSchema = z.object({ package: z.string().optional(), name: z.string().optional(), version: z.string().optional(), installedVersion: z.string().optional(), fixedVersion: z.string().nullable().optional() }).passthrough();
 export interface InventoryMatch {
   package: string;
   installedVersion: string;
   fixedVersion: string | null;
 }
 
-export const matchInventory = (vuln: Vulnerability, deps: readonly InventoryDependency[]) =>
-  call(VULN, "matchInventory", [vuln, deps], (out): InventoryMatch[] =>
-    z.array(MatchSchema).parse(out).flatMap((m) => {
-      const pkg = m.package ?? m.name;
-      const installed = m.installedVersion ?? m.version;
-      return pkg && installed ? [{ package: pkg, installedVersion: installed, fixedVersion: m.fixedVersion ?? null }] : [];
-    }),
-  );
+const failed = (fn: string, e: unknown): { ok: false; error: EngineError } =>
+  err({ code: "engine-failed", engine: `${VULN}#${fn}`, message: e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300) });
 
-export const normalizeAdvisory = (raw: unknown, source: string) =>
-  call(VULN, "normalizeAdvisory", [raw, source], (out): Vulnerability => VulnerabilitySchema.parse(out));
-
-export const mergeVulnerability = (existing: Vulnerability, incoming: Vulnerability) =>
-  call(VULN, "mergeVulnerability", [existing, incoming], (out): Vulnerability => VulnerabilitySchema.parse(out));
-
-const MitigationSchema = z.object({ class: z.string(), proposal: z.unknown().optional(), limitations: z.array(z.string()).default([]) });
-export const classifyMitigation = (vuln: Vulnerability, appContext: Record<string, unknown>) =>
-  call(VULN, "classifyMitigation", [vuln, appContext], (out) => {
-    const m = MitigationSchema.parse(out);
-    const proposal = m.proposal === undefined ? null : PolicyProposalSchema.safeParse(m.proposal);
-    return { class: m.class, proposal: proposal?.success ? proposal.data : null, limitations: m.limitations };
-  });
-
-/** Pulls from a live advisory source class exported by the engine (e.g. OsvSource). */
-export async function fetchAdvisories(source: string, cursor: string | null): Promise<Result<{ advisories: unknown[]; nextCursor: string | null }, EngineError>> {
-  const mod = await load(VULN);
-  const className = { osv: "OsvSource", ghsa: "GhsaSource", nvd: "NvdSource", kev: "KevSource", epss: "EpssSource", fixture: "FixtureSource" }[source];
-  const Source = className ? mod?.[className] : undefined;
-  if (typeof Source !== "function") return err({ code: "engine-unavailable", engine: `${VULN}#${className ?? source}` });
+export function matchInventory(vuln: Vulnerability, deps: Dependency[]): Result<InventoryMatch[], EngineError> {
   try {
-    const instance: unknown = Reflect.construct(Source, []);
-    const fetchSince = typeof instance === "object" && instance !== null && "fetchSince" in instance ? instance.fetchSince : undefined;
-    if (typeof fetchSince !== "function") return err({ code: "engine-unavailable", engine: `${VULN}#${className}.fetchSince` });
-    const out = z.object({ advisories: z.array(z.unknown()), nextCursor: z.union([z.string(), z.number(), z.null()]).optional() }).parse(await fetchSince.call(instance, cursor));
-    return ok({ advisories: out.advisories, nextCursor: out.nextCursor === undefined || out.nextCursor === null ? null : String(out.nextCursor) });
+    return ok(match(vuln, deps).map((m) => ({ package: m.package, installedVersion: m.installedVersion, fixedVersion: m.fixedVersion })));
   } catch (e) {
-    return err({ code: "engine-failed", engine: `${VULN}#${className}`, message: e instanceof Error ? e.message.slice(0, 300) : "unknown error" });
+    return failed("matchInventory", e);
   }
 }
 
-/** Natural-language exception → proposal. Only ever yields a DRAFT; unavailable AI is a normal outcome. */
-export const translateException = (text: string, context: Record<string, unknown>) =>
-  call(AI, "translateExceptionToProposal", [text, context], (out) => {
-    const o = z.object({ provider: z.string().default("unknown"), proposal: z.unknown().optional(), limitations: z.array(z.string()).default([]) }).parse(out);
-    const proposal = PolicyProposalSchema.safeParse(o.proposal);
-    return { provider: o.provider, proposal: proposal.success ? proposal.data : null, limitations: o.limitations };
-  });
+export type AdvisorySourceName = "osv" | "ghsa" | "nvd" | "kev" | "epss" | "fixture";
+const FEEDS: Record<AdvisorySourceName, Feed> = { osv: "osv", ghsa: "ghsa", nvd: "nvd", kev: "cisa-kev", epss: "epss", fixture: "fixture" };
+export const isAdvisorySource = (s: unknown): s is AdvisorySourceName => typeof s === "string" && s in FEEDS;
+/** A replayed advisory is either already canonical or a published record in one of these feed formats. */
+const REPLAY_FORMATS: Feed[] = ["fixture", "osv", "ghsa", "nvd"];
+
+export function normalizeAdvisory(raw: unknown, source: AdvisorySourceName, now: number): Result<Vulnerability, EngineError> {
+  const replayed = source === "fixture";
+  for (const feed of replayed ? REPLAY_FORMATS : [FEEDS[source]]) {
+    const advisory: Advisory = { source: feed, data: raw, fetchedAt: now, replayed };
+    const parsed = normalize(advisory);
+    if (parsed.ok) return ok(replayed ? { ...parsed.value, replayed: true } : parsed.value);
+  }
+  return err({ code: "engine-failed", engine: `${VULN}#normalizeAdvisory`, message: `Invalid ${source} advisory` });
+}
+
+export function mergeVulnerability(existing: Vulnerability, incoming: Vulnerability): Result<Vulnerability, EngineError> {
+  try {
+    return ok(VulnerabilitySchema.parse(merge(existing, incoming)));
+  } catch (e) {
+    return failed("mergeVulnerability", e);
+  }
+}
+
+export function classifyMitigation(vuln: Vulnerability, appContext: AppContext): Result<{ class: string; proposal: PolicyProposal | null; limitations: string[] }, EngineError> {
+  try {
+    const m = classify(vuln, appContext);
+    const proposal = m.proposal === undefined ? null : PolicyProposalSchema.safeParse(m.proposal);
+    return ok({ class: m.class, proposal: proposal?.success ? proposal.data : null, limitations: m.limitations });
+  } catch (e) {
+    return failed("classifyMitigation", e);
+  }
+}
+
+export interface FetchInputs {
+  /** Stored inventory: OSV is queried per installed package version. */
+  dependencies: { name: string; version: string }[];
+  /** CVE ids already in the catalogue: EPSS only scores known CVEs. */
+  cves: string[];
+  fixtureFiles: string[];
+  githubToken?: string;
+}
+
+function sourceFor(source: AdvisorySourceName, inputs: FetchInputs): AdvisorySource | null {
+  switch (source) {
+    case "osv":
+      return new OsvSource(inputs.dependencies);
+    case "ghsa":
+      return new GhsaSource({ token: inputs.githubToken });
+    case "nvd":
+      return new NvdSource();
+    case "kev":
+      return new KevSource();
+    case "epss":
+      return new EpssSource(inputs.cves);
+    case "fixture":
+      return inputs.fixtureFiles.length ? new FixtureSource(inputs.fixtureFiles) : null;
+  }
+}
+
+export async function fetchAdvisories(source: AdvisorySourceName, cursor: string | null, inputs: FetchInputs): Promise<Result<{ advisories: unknown[]; nextCursor: string | null }, EngineError>> {
+  const instance = sourceFor(source, inputs);
+  if (!instance) return err({ code: "engine-unavailable", engine: `${VULN}#FixtureSource (set IMMUNE_ADVISORY_FIXTURES or send advisories inline)` });
+  const batch = await instance.fetchSince(cursor);
+  if (!batch.ok) return err({ code: "engine-failed", engine: `${VULN}#${source}`, message: batch.error.slice(0, 300) });
+  return ok({ advisories: batch.value.advisories.map((a) => a.data), nextCursor: batch.value.nextCursor });
+}
+
+/** Customer-written exception → proposal. Deterministic grammar, no model call; only ever yields a DRAFT. */
+export function translateException(text: string, context: { policies: { id: string; category: string }[]; roles: string[]; routes: string[] }): { provider: string; proposal: PolicyProposal | null; limitations: string[] } {
+  const out = translateExceptionToProposal(text, context);
+  const proposal = PolicyProposalSchema.safeParse(out.proposal);
+  return { provider: out.provider, proposal: proposal.success ? proposal.data : null, limitations: out.limitations };
+}

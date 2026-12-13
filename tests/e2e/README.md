@@ -27,8 +27,10 @@ pnpm --filter @immune/appclone test                              # sandbox isola
 
 Each suite resets the Ledgerly instances it uses (`POST /__demo/reset`). Demo state in the control plane accumulates; re-seed for a pristine run.
 
-## Known gaps
+## Notes
 
-- Demo C steps 9–11 (fixed deployment observed, restoration, resolution) are written as explicit skips: they need the protected instance restarted as the fixed build (`start:fixed`) mid-suite and the control plane's deployment view.
-- Demo C steps 6 and 8 pick the MCP tool by name pattern (`/incident/`, `/verif/`) because the tool list was not final when this was written; tighten to exact names once `apps/mcp-server` settles.
-- Demo A step 1 ingests the published OSV record for GHSA-jf85-cpcp-j695 through the `fixture` source, so it is labelled `replayed: true`.
+- Demo C replaces the protected instance mid-suite (`restartProtected` in `helpers.ts`): it stops whatever listens on :4202 and starts the fixed build (`FIXED=1`, deployment `ledgerly-2.3.1-fixed`), then puts the affected build back when the suite ends. Steps 3 and 9 can each take up to ~90 s: a replaced instance still counts as a live agent until `IMMUNE_AGENT_LIVE_MS` (90 s) passes.
+- Demo A and Demo B revoke the policy they enforced when they finish. A suite aborted half-way can leave an enforcing policy or an open quarantine behind; the next run of the same demo then observes that leftover instead of its own. Revoke / restore it through the API (or use a fresh database) before re-running.
+- Demo A first runs `legit-check` so the agent reports `PUT /settings` with `application/json`: the mitigation is scoped only to routes where JSON bodies were observed.
+- Demo A step 1 ingests the published OSV record for GHSA-jf85-cpcp-j695 through the `fixture` source, so it is labelled `replayed: true`. The catalogue stores it under its CVE id; `?q=` also matches aliases.
+- Demo B replays the fixture history shifted to end one hour ago (baselines look at most 90 days back) and uploads it in 10 000-event parts (8 MB body limit).

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { APP_ID, PROTECTED, UNPROTECTED, api, approveAndEnforce, demo, eventually, field, items, missing, skipBecause } from "./helpers";
 
 /** OSV record for the advisory, as published (trimmed). Ingested through the `fixture` source, which flags it as replayed. */
@@ -18,7 +18,15 @@ describe("Demo A — proactive vulnerability protection (SPEC §31)", () => {
   const state: { vulnerabilityId?: string; exposureId?: string; policyId?: string; incidentId?: string } = {};
   beforeAll(async () => {
     blocked = await missing(["control-plane", "seed", "unprotected-app", "protected-app", "registered-agent"]);
-    if (!blocked) for (const instance of [UNPROTECTED, PROTECTED]) await demo(instance, "/__demo/reset");
+    if (blocked) return;
+    for (const instance of [UNPROTECTED, PROTECTED]) await demo(instance, "/__demo/reset");
+    // The mitigation is scoped from what agents observed: ordinary traffic must have reached the JSON routes first.
+    await demo(PROTECTED, "/__demo/scenarios/legit-check");
+    await eventually(() => api("GET", `/v1/endpoints?applicationId=${APP_ID}&limit=100`), (r) => items(r.json).some((e) => e.method === "PUT" && e.route === "/settings" && JSON.stringify(e.contentTypes).includes("application/json")), 30_000);
+  }, 60_000);
+  // An enforcing mitigation left behind would answer the next run's controlled test in place of the policy that run creates.
+  afterAll(async () => {
+    if (state.policyId) await api("POST", `/v1/policies/${state.policyId}/revoke`, { reason: "e2e cleanup" });
   });
 
   it("1. a replayed advisory is ingested and labelled as replayed", async (ctx) => {
@@ -81,9 +89,10 @@ describe("Demo A — proactive vulnerability protection (SPEC §31)", () => {
 
   it("9. an incident and an exposure record exist", async (ctx) => {
     if (blocked) return skipBecause(ctx, blocked);
-    const incidents = await eventually(() => api("GET", `/v1/incidents?applicationId=${APP_ID}`), (r) => items(r.json).length > 0);
-    state.incidentId = String(items(incidents.json)[0]?.id);
-    expect(items(incidents.json).length).toBeGreaterThan(0);
+    const raisedByPolicy = (r: { json: unknown }) => items(r.json).find((incident) => Array.isArray(incident.activePolicyIds) && incident.activePolicyIds.includes(state.policyId));
+    const incidents = await eventually(() => api("GET", `/v1/incidents?applicationId=${APP_ID}`), (r) => raisedByPolicy(r) !== undefined);
+    expect(raisedByPolicy(incidents)).toBeDefined();
+    state.incidentId = String(raisedByPolicy(incidents)?.id);
     expect((await api("GET", `/v1/exposures/${state.exposureId}`)).status).toBe(200);
   });
 

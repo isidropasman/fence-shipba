@@ -21,6 +21,10 @@ export interface Config {
   approvalTtlMs: number;
   rateLimitPerMinute: { user: number; agent: number };
   logLevel: string;
+  /** User ids allowed to act on state shared by every tenant (signing keys, the global advisory catalogue). */
+  platformOperators: readonly string[];
+  /** How long a request waits for the customer's firewall API before answering; the external call keeps running after that. */
+  externalSyncWaitMs: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -37,6 +41,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     approvalTtlMs: 7 * 86_400_000,
     rateLimitPerMinute: { user: num(env.IMMUNE_RATE_LIMIT_USER, 600), agent: num(env.IMMUNE_RATE_LIMIT_AGENT, 6000) },
     logLevel: env.LOG_LEVEL ?? "info",
+    platformOperators: (env.IMMUNE_PLATFORM_OPERATORS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    externalSyncWaitMs: num(env.IMMUNE_EXTERNAL_SYNC_WAIT_MS, 8000),
   };
 }
 
@@ -48,6 +54,8 @@ export interface Ctx {
   slack: SlackNotifier;
   metrics: Map<string, number>;
   now(): number;
+  /** Transport handed to the external firewall enforcers; tests point it at a fake provider. */
+  externalFetch?: typeof fetch;
 }
 
 export const count = (ctx: Ctx, metric: string, by = 1): void => {
@@ -107,6 +115,9 @@ export function effectiveScopes(role: Role | null, tokenScopes: readonly string[
   const allowed = role ? ROLE_SCOPES[role] : ALL;
   return new Set(TOKEN_SCOPES.filter((s) => tokenScopes.includes(s) && allowed.has(s)));
 }
+
+/** Platform operators are named by user id in configuration; MCP tokens and tenant roles never qualify. */
+export const isPlatformOperator = (ctx: Ctx, p: UserPrincipal): boolean => p.kind === "user" && p.userId !== null && ctx.config.platformOperators.includes(p.userId);
 
 export const canSeeApp = (p: UserPrincipal, applicationId: string): boolean => p.applicationIds === null || p.applicationIds.includes(applicationId);
 

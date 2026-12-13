@@ -1,14 +1,17 @@
-import { approvals, policies, policyBundles, policyVersions, signingKeys } from "@immune/db/schema";
+import { actors, approvals, endpoints, policies, policyBundles, policyVersions, signingKeys } from "@immune/db/schema";
 import { POLICY_CATEGORIES, POLICY_STATUSES, type Policy, PolicyProposalSchema, PolicySchema } from "@immune/policy-schema";
 import { ok } from "@immune/shared-types";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import * as engines from "../adapters/engines";
-import { type Actor, appScope, audit, auditDenied, canSeeApp, type Ctx, cursorWhere, fail, getApp, lockApp, notFound, type R, toPage, txResult, type UserPrincipal } from "../core";
+import { type Actor, appScope, audit, auditDenied, canSeeApp, type Ctx, cursorWhere, fail, getApp, isPlatformOperator, lockApp, notFound, type R, toPage, txResult, type UserPrincipal } from "../core";
 import { PageQuerySchema, type RouteFn } from "../http";
 import { distributionOf, rotateKey, signedOf } from "../services/bundles";
+import { afterPolicyChange, externalOf, externalStates, reconcileExternal } from "../services/external-enforcement";
+import { PgIncidentStore } from "../services/incidents";
 import { activatePolicy, createDraft, loadPolicy, policyOf, reviseDraft, revokePolicy, rollbackPolicy, runBacktest, submitPolicy, validatePolicy } from "../services/policies";
-import { decideApproval, viewOf } from "../services/quarantines";
+import { decideApproval, loadQuarantine, viewOf } from "../services/quarantines";
 
 const Id = z.object({ id: z.string().max(128) });
 const Reason = z.object({ reason: z.string().max(500).optional() }).default({});
@@ -27,8 +30,10 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
       return policy ? fn(tx, policy) : notFound("policy");
     });
     if (!result.ok) await auditDenied(ctx, { tenantId: p.tenantId, actor, action: `policy.${action}`, resourceType: "policy", resourceId: id, applicationId }, result.error);
+    else if (applicationId) await afterPolicyChange(ctx, p.tenantId, applicationId, actor);
     return result;
   };
+  const withExternal = async <T extends { policy: Policy }>(tenantId: string, value: T) => ({ ...value, external: await externalOf(ctx.db, tenantId, value.policy.id) });
 
   route({
     method: "GET", path: "/v1/policies", auth: "user", scope: "read", summary: "List policies",
@@ -37,7 +42,8 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
       const scope = appScope(p, policies.applicationId, query.applicationId);
       if (!scope.ok) return scope;
       const rows = await ctx.db.select().from(policies).where(and(eq(policies.tenantId, p.tenantId), scope.value, query.status ? eq(policies.status, query.status) : undefined, query.category ? eq(policies.category, query.category) : undefined, cursorWhere(policies.createdAt, policies.id, query))).orderBy(desc(policies.createdAt), desc(policies.id)).limit(query.limit + 1);
-      return ok({ body: toPage(rows, query, (r) => ({ k: r.createdAt, id: r.id }), policyOf) });
+      const external = await externalStates(ctx.db, p.tenantId, rows.map((r) => r.id));
+      return ok({ body: toPage(rows, query, (r) => ({ k: r.createdAt, id: r.id }), (r) => ({ ...policyOf(r), external: external.get(r.id) ?? [] })) });
     },
   });
 
@@ -47,7 +53,9 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
     handler: async ({ p, body, actor, requestId }) => {
       const app = await getApp(ctx.db, p, body.applicationId);
       if (!app.ok) return app;
-      if (body.supersedes && !(await loadPolicy(ctx.db, p.tenantId, body.supersedes))) return notFound("superseded policy");
+      // Both links are acted on later (the superseded policy is retired, the incident collects signals), so they must be this application's own.
+      if (body.supersedes && (await loadPolicy(ctx.db, p.tenantId, body.supersedes))?.applicationId !== body.applicationId) return notFound("superseded policy");
+      if (body.incidentId && (await new PgIncidentStore(ctx.db).get(p.tenantId, body.incidentId))?.incident.applicationId !== body.applicationId) return notFound("incident");
       const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: body.applicationId, proposal: body.proposal, source: body.source ?? { kind: "customer", generatedBy: "human" }, supersedes: body.supersedes, incidentId: body.incidentId, origin: "api", actor, requestId });
       return created.ok ? ok({ status: 201, body: created.value }) : created;
     },
@@ -59,19 +67,31 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
     handler: async ({ p, body, actor, requestId }) => {
       const app = await getApp(ctx.db, p, body.applicationId);
       if (!app.ok) return app;
-      const translated = await engines.translateException(body.text, { applicationId: body.applicationId });
-      if (!translated.ok) return ok({ body: { provider: "unavailable", proposal: null, policy: null, limitations: [`AI translation is not available (${translated.error.code}); write the exception as a PolicyProposal and POST /v1/policies.`] } });
-      if (!translated.value.proposal) return ok({ body: { provider: translated.value.provider, proposal: null, policy: null, limitations: [...translated.value.limitations, "The model output did not form a valid proposal and was discarded."] } });
-      const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: body.applicationId, proposal: translated.value.proposal, source: { kind: "customer", generatedBy: "llm-proposal" }, origin: "exception-translate", actor, requestId });
+      const appWhere = <T extends { tenantId: AnyPgColumn; applicationId: AnyPgColumn }>(t: T) => and(eq(t.tenantId, p.tenantId), eq(t.applicationId, body.applicationId));
+      const [policyRows, roleRows, routeRows] = await Promise.all([
+        ctx.db.select({ id: policies.id, category: policies.category }).from(policies).where(appWhere(policies)).limit(2000),
+        ctx.db.selectDistinct({ role: actors.role }).from(actors).where(and(appWhere(actors), isNotNull(actors.role))).limit(200),
+        ctx.db.selectDistinct({ route: endpoints.route }).from(endpoints).where(appWhere(endpoints)).limit(2000),
+      ]);
+      const translated = engines.translateException(body.text, { policies: policyRows, roles: roleRows.flatMap((r) => (r.role ? [r.role] : [])), routes: routeRows.map((r) => r.route) });
+      if (!translated.proposal) return ok({ body: { provider: translated.provider, proposal: null, policy: null, limitations: translated.limitations } });
+      const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: body.applicationId, proposal: translated.proposal, source: { kind: "customer", generatedBy: "deterministic" }, origin: "exception-translate", actor, requestId });
       if (!created.ok) return created;
-      return ok({ body: { provider: translated.value.provider, proposal: translated.value.proposal, policy: created.value, limitations: translated.value.limitations } });
+      return ok({ body: { provider: translated.provider, proposal: translated.proposal, policy: created.value, limitations: translated.limitations } });
     },
   });
 
   route({ method: "GET", path: "/v1/policies/:id", auth: "user", scope: "read", summary: "Get a policy", params: Id, handler: async ({ p, params }) => {
     const policy = await loadPolicy(ctx.db, p.tenantId, params.id);
-    return policy && canSeeApp(p, policy.applicationId) ? ok({ body: policy }) : notFound("policy");
+    return policy && canSeeApp(p, policy.applicationId) ? ok({ body: { ...policy, external: await externalOf(ctx.db, p.tenantId, policy.id) } }) : notFound("policy");
   } });
+
+  route({ method: "POST", path: "/v1/policies/:id/external/reconcile", auth: "user", scope: "policies:write", summary: "Compare the customer's firewall with the recorded external deployments and repair", params: Id,
+    handler: async ({ p, params, actor, requestId }) => {
+      const policy = await loadPolicy(ctx.db, p.tenantId, params.id);
+      if (!policy || !canSeeApp(p, policy.applicationId)) return notFound("policy");
+      return ok({ body: { policy, external: await reconcileExternal(ctx, policy, actor, requestId) } });
+    } });
 
   route({
     method: "GET", path: "/v1/policies/:id/versions", auth: "user", scope: "read", summary: "Stored versions of a policy", params: Id, query: PageQuerySchema,
@@ -112,20 +132,20 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
     route({ method: "POST", path: `/v1/policies/:id/${verb}`, auth: "user", scope: "policies:write", summary: `Move an approved policy to ${to}`, params: Id,
       handler: async ({ p, params, actor, requestId }) => {
         const r = await withPolicy(p, params.id, verb, actor, (tx, policy) => activatePolicy(ctx, tx, policy, to, actor, requestId));
-        return r.ok ? ok({ body: r.value }) : r;
+        return r.ok ? ok({ body: await withExternal(p.tenantId, r.value) }) : r;
       } });
   }
 
   route({ method: "POST", path: "/v1/policies/:id/revoke", auth: "user", scope: "policies:write", summary: "Revoke a policy", params: Id, body: Reason,
     handler: async ({ p, params, body, actor, requestId }) => {
       const r = await withPolicy(p, params.id, "revoke", actor, (tx, policy) => revokePolicy(ctx, tx, policy, actor, body.reason, requestId));
-      return r.ok ? ok({ body: r.value }) : r;
+      return r.ok ? ok({ body: await withExternal(p.tenantId, r.value) }) : r;
     } });
 
   route({ method: "POST", path: "/v1/policies/:id/rollback", auth: "user", scope: "policies:write", summary: "Step a policy down (ENFORCING → SHADOW → REVOKED)", params: Id, body: Reason,
     handler: async ({ p, params, body, actor, requestId }) => {
       const r = await withPolicy(p, params.id, "rollback", actor, (tx, policy) => rollbackPolicy(ctx, tx, policy, actor, body.reason, requestId));
-      return r.ok ? ok({ body: r.value }) : r;
+      return r.ok ? ok({ body: await withExternal(p.tenantId, r.value) }) : r;
     } });
 
   /* ── bundles ── */
@@ -140,7 +160,11 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
   } });
 
   route({ method: "POST", path: "/v1/policy-bundles/keys/rotate", auth: "user", scope: "authority:write", summary: "Two-step signing key rotation", handler: async ({ p, actor, requestId }) => {
-    if (p.role !== "owner" && p.role !== "admin") return fail(403, "forbidden", "signing key rotation requires an owner or admin");
+    // Signing keys are shared by every tenant: a tenant's own owner must not be able to rotate them.
+    if (!isPlatformOperator(ctx, p)) {
+      await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "signing-key.rotate", resourceType: "signing-key", resourceId: "active", requestId, outcome: "denied", detail: { reason: "not a platform operator" } });
+      return fail(403, "forbidden", "signing key rotation is a platform operator action");
+    }
     const out = await ctx.db.transaction(async (tx) => {
       const r = await rotateKey(tx, ctx.now());
       await audit(ctx, tx, { tenantId: p.tenantId, actor, action: "signing-key.rotate", resourceType: "signing-key", resourceId: r.published, requestId, detail: r });
@@ -199,8 +223,11 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
       await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: `approval.${decision === "approved" ? "approve" : "reject"}`, resourceType: "approval", resourceId: id, applicationId: peek.applicationId, requestId, outcome: "denied", detail: { code: done.error.code } });
       return done;
     }
-    const quarantine = done.value.quarantine ? await viewOf(ctx, ctx.db, done.value.quarantine, null) : undefined;
-    return ok({ body: { approval: done.value.approval, ...(done.value.policy ? { policy: done.value.policy } : {}), ...(quarantine ? { quarantine } : {}) } });
+    await afterPolicyChange(ctx, p.tenantId, peek.applicationId, actor, requestId);
+    // Re-read: an edge deployment confirmed just now may already have moved the quarantine on.
+    const fresh = done.value.quarantine ? await loadQuarantine(ctx.db, p.tenantId, done.value.quarantine.id) : null;
+    const quarantine = fresh ? await viewOf(ctx, ctx.db, fresh.quarantine, fresh.bundleRevision) : undefined;
+    return ok({ body: { approval: done.value.approval, ...(done.value.policy ? { policy: done.value.policy, external: await externalOf(ctx.db, p.tenantId, done.value.policy.id) } : {}), ...(quarantine ? { quarantine } : {}) } });
   };
   route({ method: "POST", path: "/v1/approvals/:id/approve", auth: "user", scope: "approvals:write", summary: "Approve (bound to policy id + revision + action hash, single use)", params: Id, body: z.object({ actionHash: z.string().max(200), comment: z.string().max(1000).optional() }),
     handler: ({ p, params, body, actor, requestId }) => decide(p, params.id, "approved", body.actionHash, actor, body.comment, requestId) });

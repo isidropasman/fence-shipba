@@ -7,6 +7,7 @@ import { z } from "zod";
 import { type Actor, appScope, audit, auditDenied, canSeeApp, type Ctx, cursorWhere, getApp, lockApp, notFound, type R, toPage, txResult, type UserPrincipal } from "../core";
 import { PageQuerySchema, type RouteFn } from "../http";
 import { activePolicies } from "../services/bundles";
+import { afterPolicyChange } from "../services/external-enforcement";
 import { createManual, listIncidents, mutateIncident, PgIncidentStore, timeline, transitionIncident } from "../services/incidents";
 import { loadQuarantine, missingItems, quarantineOf, requestQuarantine, requestRestoration, restore, updateChecklist, viewOf } from "../services/quarantines";
 import { exposureOf, vulnOf } from "../services/vulnerabilities";
@@ -101,7 +102,10 @@ export function responseRoutes(route: RouteFn, ctx: Ctx): void {
       return result;
     }
     const v = result.value;
-    return ok({ status: v.status === "quarantining" ? 201 : 202, body: { ...v, quarantine: await viewOf(ctx, ctx.db, v.quarantine, v.bundleRevision) } });
+    await afterPolicyChange(ctx, p.tenantId, input.applicationId, actor, requestId);
+    // Re-read: an edge deployment confirmed just now may already have moved the quarantine on.
+    const fresh = await loadQuarantine(ctx.db, p.tenantId, v.quarantine.id);
+    return ok({ status: v.status === "quarantining" ? 201 : 202, body: { ...v, quarantine: await viewOf(ctx, ctx.db, fresh?.quarantine ?? v.quarantine, v.bundleRevision) } });
   };
 
   route({ method: "POST", path: "/v1/incidents/:id/contain", auth: "user", scope: "quarantines:write", summary: "Contain an incident by quarantining its affected endpoints", params: Id, body: QuarantineBody.partial({ scope: true, reason: true }).default({}),
@@ -149,6 +153,7 @@ export function responseRoutes(route: RouteFn, ctx: Ctx): void {
       return locked ? fn(tx, locked.quarantine) : notFound("quarantine");
     });
     if (!result.ok) await auditDenied(ctx, { tenantId: p.tenantId, actor, action: `quarantine.${action}`, resourceType: "quarantine", resourceId: id, applicationId: peek.quarantine.applicationId }, result.error);
+    else if (action === "restore") await afterPolicyChange(ctx, p.tenantId, peek.quarantine.applicationId, actor);
     return result;
   };
   const view = async (p: UserPrincipal, id: string) => {
@@ -232,7 +237,7 @@ export function responseRoutes(route: RouteFn, ctx: Ctx): void {
     return job ? ok({ body: job }) : notFound("verification");
   } });
 
-  route({ method: "POST", path: "/v1/verifications/:id/result", auth: "user", scope: "verification:request", summary: "Report progress or the result of a verification job", params: Id,
+  route({ method: "POST", path: "/v1/verifications/:id/result", auth: "user", scope: "verification:report", summary: "Report progress or the result of a verification job", params: Id,
     body: z.object({ status: z.enum(["running", "completed", "failed", "timed-out"]), result: z.enum(VERIFICATION_RESULTS).optional(), securityTestsPass: z.boolean().optional(), regressionTestsPass: z.boolean().optional(), evidence: VerificationJobSchema.shape.evidence.max(200).optional(), limitations: z.array(z.string().max(1000)).max(50).optional() }),
     handler: async ({ p, params, body, actor, requestId }) => {
       const job = await jobFor(p, params.id);
@@ -247,7 +252,7 @@ export function responseRoutes(route: RouteFn, ctx: Ctx): void {
         await audit(ctx, tx, { tenantId: p.tenantId, actor, action: "verification.result", resourceType: "verification", resourceId: job.id, applicationId: job.applicationId, requestId, detail: { status: next.status, result: next.result } });
         if (next.status === "completed" && job.incidentId && job.kind !== "policy-validation") {
           await timeline(ctx, tx, p.tenantId, job.incidentId, "verification", actor, `Verification ${job.id}: ${next.result ?? "no result"}`, { securityTestsPass: next.securityTestsPass, regressionTestsPass: next.regressionTestsPass });
-          const open = await tx.select().from(quarantines).where(and(eq(quarantines.tenantId, p.tenantId), eq(quarantines.incidentId, job.incidentId), inArray(quarantines.state, ["QUARANTINED", "REMEDIATION_IN_PROGRESS", "VERIFYING", "READY_FOR_RESTORATION"]))).for("update");
+          const open = await tx.select().from(quarantines).where(and(eq(quarantines.tenantId, p.tenantId), eq(quarantines.incidentId, job.incidentId), inArray(quarantines.state, ["QUARANTINING", "PARTIALLY_QUARANTINED", "QUARANTINED", "REMEDIATION_IN_PROGRESS", "VERIFYING", "READY_FOR_RESTORATION"]))).for("update");
           // Test outcomes are copied as reported — a failing run flips the item back to false.
           for (const row of open) await updateChecklist(ctx, tx, quarantineOf(row), { ...(next.securityTestsPass === null ? {} : { securityTestsPass: next.securityTestsPass }), ...(next.regressionTestsPass === null ? {} : { regressionTestsPass: next.regressionTestsPass }) }, actor, `verification ${job.id}`);
         }

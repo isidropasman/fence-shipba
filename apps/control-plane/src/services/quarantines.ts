@@ -1,17 +1,21 @@
 import type { Queryable } from "@immune/db";
 import { newId } from "@immune/db";
-import { agents, approvals, deploymentReceipts, quarantines } from "@immune/db/schema";
+import { agents, approvals, deploymentReceipts, externalDeployments, quarantines } from "@immune/db/schema";
 import type { Policy, PolicyProposal, PolicyScope } from "@immune/policy-schema";
 import { ok, type Quarantine, QUARANTINE_TRANSITIONS, type QuarantineState, type RestorationChecklist, type Severity } from "@immune/shared-types";
 import { and, eq, gt, gte, inArray } from "drizzle-orm";
 import { type Actor, audit, type Ctx, fail, illegalTransition, notFound, type R } from "../core";
 import { authorize } from "./authority";
 import { type Distribution, distributionOf } from "./bundles";
+import { decideExternalApproval, type ExternalState, externalHash, externalOf } from "./external-enforcement";
 import { reflectContainment, timeline } from "./incidents";
 import { actionHash, activatePolicy, type ApprovalRow, createApproval, createDraft, loadPolicy, revokePolicy, transition, validatePolicy } from "./policies";
 
 export const quarantineOf = (row: { data: unknown }): Quarantine => row.data as Quarantine;
-export type QuarantineView = Quarantine & { reviewOverdue: boolean; distribution: Distribution | null; bundleRevision: number | null };
+/** `edge-only`: no live agent confirmed the quarantine; a rule confirmed at the customer's firewall is what blocks the scope. */
+export type Containment = "none" | "unconfirmed" | "agents" | "edge-only" | "agents-and-edge";
+export type QuarantineView = Quarantine & { reviewOverdue: boolean; distribution: Distribution | null; bundleRevision: number | null; external: ExternalState[]; containment: Containment };
+const CONTAINING: readonly QuarantineState[] = ["QUARANTINING", "PARTIALLY_QUARANTINED", "QUARANTINED", "REMEDIATION_IN_PROGRESS", "VERIFYING", "READY_FOR_RESTORATION"];
 
 export const CHECKLIST_ITEMS = ["fixImplemented", "securityTestsPass", "regressionTestsPass", "fixedVersionDeployed", "vulnerableInstancesDrained", "restorationAuthorized"] as const;
 export const missingItems = (c: RestorationChecklist): string[] => CHECKLIST_ITEMS.filter((k) => !c[k]);
@@ -26,7 +30,11 @@ export async function viewOf(ctx: Ctx, q: Queryable, quarantine: Quarantine, bun
   const distribution = bundleRevision === null ? null : (await distributionOf(ctx, q, quarantine.tenantId, quarantine.applicationId, bundleRevision)).summary;
   // A passed review deadline is a prompt for a human. It is deliberately not an input to any state change.
   const reviewOverdue = quarantine.state !== "RESTORED" && ctx.now() > quarantine.reviewAt;
-  return { ...quarantine, reviewOverdue, distribution, bundleRevision };
+  const external = await externalOf(q, quarantine.tenantId, quarantine.policyId);
+  const edge = external.some((e) => e.status === "active");
+  const byAgents = distribution !== null && distribution.liveAgents > 0 && distribution.active > 0;
+  const containment: Containment = !CONTAINING.includes(quarantine.state) ? "none" : byAgents ? (edge ? "agents-and-edge" : "agents") : edge ? "edge-only" : "unconfirmed";
+  return { ...quarantine, reviewOverdue, distribution, bundleRevision, external, containment };
 }
 
 async function save(ctx: Ctx, tx: Queryable, quarantine: Quarantine, bundleRevision?: number | null): Promise<Quarantine> {
@@ -192,6 +200,26 @@ export async function reconcileQuarantines(ctx: Ctx, tx: Queryable, tenantId: st
   }
 }
 
+/**
+ * With no live agent nothing in-process can confirm a quarantine, but a rule confirmed at the customer's firewall blocks
+ * the scope before it reaches the origin. The state becomes QUARANTINED; the view's `containment: "edge-only"` says how.
+ */
+export async function containAtEdge(ctx: Ctx, tx: Queryable, tenantId: string, applicationId: string, policyId: string, actor: Actor): Promise<void> {
+  const [row] = await tx.select().from(quarantines).where(and(eq(quarantines.tenantId, tenantId), eq(quarantines.applicationId, applicationId), eq(quarantines.policyId, policyId), eq(quarantines.state, "QUARANTINING"))).for("update");
+  if (!row) return;
+  const confirmed = await tx.select({ provider: externalDeployments.provider }).from(externalDeployments).where(and(eq(externalDeployments.tenantId, tenantId), eq(externalDeployments.policyId, policyId), eq(externalDeployments.status, "active")));
+  if (confirmed.length === 0) return;
+  const live = await tx.select({ id: agents.id }).from(agents).where(and(eq(agents.tenantId, tenantId), eq(agents.applicationId, applicationId), gt(agents.lastSeenAt, ctx.now() - ctx.config.agentLiveMs))).limit(1);
+  if (live.length > 0) return;
+  const current = quarantineOf(row);
+  const moved = await walk(ctx, tx, current, ["QUARANTINED"], actor);
+  if (!moved.ok) return;
+  const providers = confirmed.map((c) => c.provider);
+  await audit(ctx, tx, { tenantId, actor, action: "quarantine.edge-contained", resourceType: "quarantine", resourceId: current.id, applicationId, detail: { containment: "edge-only", providers, policyId } });
+  await reflectContainment(ctx, tx, tenantId, current.incidentId, "contained", "CONTAINED", policyId, actor);
+  await timeline(ctx, tx, tenantId, current.incidentId, "action", actor, `Contained at the edge only (${providers.join(", ")}): no live agent has confirmed the quarantine`, { quarantineId: current.id, providers });
+}
+
 export async function updateChecklist(ctx: Ctx, tx: Queryable, quarantine: Quarantine, patch: Partial<RestorationChecklist>, actor: Actor, evidence?: string): Promise<Quarantine> {
   const checklist = { ...quarantine.checklist, ...patch };
   let next = await save(ctx, tx, { ...quarantine, checklist });
@@ -263,7 +291,7 @@ export async function decideApproval(ctx: Ctx, tx: Queryable, tenantId: string, 
   if (!policy) return notFound("approval target");
   const loaded = row.resourceType === "quarantine" ? await loadQuarantine(tx, tenantId, row.resourceId, true) : null;
   if (decision === "approved") {
-    const current = row.kind === "restoration" && loaded ? restorationHash(loaded.quarantine, policy) : actionHash(policy);
+    const current = row.kind === "restoration" && loaded ? restorationHash(loaded.quarantine, policy) : row.kind === "external-deployment" ? externalHash(policy) : actionHash(policy);
     if (presentedHash !== row.actionHash || current !== row.actionHash || policy.revision !== row.policyRevision) {
       await deny("approval_binding_mismatch");
       return fail(409, "approval_binding_mismatch", "approval is not bound to the current content of its target");
@@ -275,6 +303,11 @@ export async function decideApproval(ctx: Ctx, tx: Queryable, tenantId: string, 
   ctx.events.publish({ type: "approval.decided", tenantId, applicationId: row.applicationId, data: { approval: decided } });
   const out: Decision = { approval: decided };
 
+  if (row.kind === "external-deployment") {
+    await decideExternalApproval(ctx, tx, policy, id, decision, actor, requestId);
+    out.policy = policy;
+    return ok(out);
+  }
   if (row.kind === "restoration") {
     if (!loaded) return notFound("quarantine");
     out.quarantine = decision === "approved" ? await updateChecklist(ctx, tx, loaded.quarantine, { restorationAuthorized: true }, actor, `approval ${id}`) : loaded.quarantine;

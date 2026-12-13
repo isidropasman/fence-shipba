@@ -15,6 +15,20 @@
       "when": 1797182838877,
       "tag": "0001_mixed_spitfire",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797185700000,
+      "tag": "0002_endpoint_content_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797186300000,
+      "tag": "0003_external_policy_deployments",
+      "breakpoints": true
     }
   ]
 }

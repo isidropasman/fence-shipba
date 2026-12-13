@@ -37,6 +37,8 @@ curl -sN -H "authorization: Bearer $IMMUNE_USER_TOKEN" localhost:4100/v1/events/
 | `IMMUNE_BUNDLE_TTL_SECONDS` | `86400` | Validity of a signed policy bundle |
 | `IMMUNE_RETENTION_EVENTS_DAYS` / `IMMUNE_RETENTION_AUDIT_DAYS` | `30` / `365` | Retention stamped on new rows (see `infrastructure/README.md`) |
 | `LOG_LEVEL` | `info` | pino level |
+| `IMMUNE_PLATFORM_OPERATORS` | empty | Comma-separated user ids allowed to rotate the (global) signing keys and to ingest inline advisories into the (global) catalogue. The seed writes the demo owner's id into `.env.generated`. Empty = nobody. |
+| `IMMUNE_EXTERNAL_SYNC_WAIT_MS` | `8000` | How long a request waits for the customer's firewall API (Vercel / Cloudflare) before answering; the call continues in the background. |
 
 ## Slack
 
@@ -51,6 +53,19 @@ curl -X POST localhost:4100/v1/integrations/slack/connect \
 ```
 
 `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET` and `SLACK_CHANNEL` in the environment act as the fallback for tenants with no stored config. Approvals arriving from Slack buttons are only accepted with a valid request signature and from a user listed in `approverSlackUserIds`.
+
+## External firewalls (Vercel, Cloudflare)
+
+Connect the customer's firewall and Immune mirrors every ENFORCING policy the provider can express exactly as a rule there (and removes it when the policy stops enforcing). Contract and states: "External firewall enforcement" in `docs/architecture/API.md`; code: `src/services/external-enforcement.ts`.
+
+```bash
+curl -X POST localhost:4100/v1/integrations/vercel/connect \
+  -H "authorization: Bearer $IMMUNE_USER_TOKEN" -H 'content-type: application/json' \
+  -d '{"config":{"token":"…","projectId":"prj_…","teamId":"team_…","applicationId":"'$IMMUNE_APP_ID'"}}'
+curl -s -H "authorization: Bearer $IMMUNE_USER_TOKEN" localhost:4100/v1/integrations   # live capabilities, never the token
+```
+
+Cloudflare takes `{"token","zoneId","applicationId"?}`. Deployment is gated by the `apply-external-waf-policies` authority (default ask-first: an approval is created instead of a rule).
 
 ## Engines
 

@@ -2,14 +2,14 @@ import { newId } from "@immune/db";
 import { baselineRevisions, baselines, behavioralEvents, behaviorImports, exposures, organizations, quarantines, sessions, vulnerabilities, workflowModels } from "@immune/db/schema";
 import { BehaviorProfileSchema, RISK_LEVELS } from "@immune/policy-schema";
 import { type BehavioralEvent, type Exposure, ok } from "@immune/shared-types";
-import { and, desc, eq, gt, ilike, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as engines from "../adapters/engines";
-import { appScope, audit, canSeeApp, type Ctx, cursorWhere, fail, getApp, lockApp, notFound, toPage, type UserPrincipal } from "../core";
+import { appScope, audit, canSeeApp, type Ctx, cursorWhere, fail, getApp, isPlatformOperator, lockApp, notFound, toPage, type UserPrincipal } from "../core";
 import { PageQuerySchema, type RouteFn } from "../http";
 import { cutBundle } from "../services/bundles";
 import { createDraft, recentEvents } from "../services/policies";
-import { auditIngest, exposureOf, ingestAdvisories, matchTenantExposures, vulnOf } from "../services/vulnerabilities";
+import { affectedBy, auditIngest, exposureOf, ingestAdvisories, matchTenantExposures, mitigationContext, vulnOf } from "../services/vulnerabilities";
 
 const Id = z.object({ id: z.string().max(128) });
 const engineDown = (e: engines.EngineError) => fail(503, "unavailable", `engine ${e.engine} ${e.code === "engine-unavailable" ? "is not available" : "failed"}`, e);
@@ -21,7 +21,7 @@ export function intelRoutes(route: RouteFn, ctx: Ctx): void {
   route({
     method: "GET", path: "/v1/vulnerabilities", auth: "user", scope: "read", summary: "Vulnerability catalogue", query: PageQuerySchema.extend({ q: z.string().max(100).optional(), knownExploited: z.enum(["true", "false"]).optional() }),
     handler: async ({ query }) => {
-      const rows = await ctx.db.select().from(vulnerabilities).where(and(query.q ? ilike(vulnerabilities.id, `%${query.q.replace(/[%_\\]/g, "\\$&")}%`) : undefined, query.knownExploited ? eq(vulnerabilities.knownExploited, query.knownExploited === "true") : undefined, cursorWhere(vulnerabilities.updatedAt, vulnerabilities.id, query))).orderBy(desc(vulnerabilities.updatedAt), desc(vulnerabilities.id)).limit(query.limit + 1);
+      const rows = await ctx.db.select().from(vulnerabilities).where(and(query.q ? or(ilike(vulnerabilities.id, `%${query.q.replace(/[%_\\]/g, "\\$&")}%`), sql`${vulnerabilities.aliases}::text ilike ${`%${query.q.replace(/[%_\\]/g, "\\$&")}%`}`) : undefined, query.knownExploited ? eq(vulnerabilities.knownExploited, query.knownExploited === "true") : undefined, cursorWhere(vulnerabilities.updatedAt, vulnerabilities.id, query))).orderBy(desc(vulnerabilities.updatedAt), desc(vulnerabilities.id)).limit(query.limit + 1);
       return ok({ body: toPage(rows, query, (r) => ({ k: r.updatedAt, id: r.id }), vulnOf) });
     },
   });
@@ -36,7 +36,13 @@ export function intelRoutes(route: RouteFn, ctx: Ctx): void {
     method: "POST", path: "/v1/vulnerabilities/ingest", auth: "user", scope: "integrations:write", summary: "Ingest advisories from a source and match them against stored inventory",
     body: z.object({ source: z.enum(["osv", "ghsa", "nvd", "kev", "epss", "fixture"]), advisories: z.array(z.unknown()).max(2000).optional() }),
     handler: async ({ p, body, actor, requestId }) => {
-      const result = await ingestAdvisories(ctx, body.source, body.advisories);
+      // The catalogue is shared by every tenant. A tenant may trigger a pull from a configured source, but advisory
+      // content supplied in the request would let it rewrite what every other tenant sees.
+      if (body.advisories && !isPlatformOperator(ctx, p)) {
+        await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "vulnerability.ingest", resourceType: "vulnerability-source", resourceId: body.source, requestId, outcome: "denied", detail: { reason: "inline advisories require a platform operator", count: body.advisories.length } });
+        return fail(403, "forbidden", "inline advisories can only be ingested by a platform operator");
+      }
+      const result = await ingestAdvisories(ctx, body.source, body.advisories, p.tenantId);
       await auditIngest(ctx, p.tenantId, actor, result, requestId);
       const exposuresCreated = await matchTenantExposures(ctx, p.tenantId);
       return ok({ body: { source: result.source, ingested: result.ingested, updated: result.updated, rejected: result.rejected, exposuresCreated, replayed: result.replayed, engine: result.engine } });
@@ -73,7 +79,7 @@ export function intelRoutes(route: RouteFn, ctx: Ctx): void {
     if (!e) return notFound("exposure");
     const [vulnRow] = await ctx.db.select().from(vulnerabilities).where(eq(vulnerabilities.id, e.vulnerabilityId)).limit(1);
     if (!vulnRow) return notFound("vulnerability");
-    const m = await engines.classifyMitigation(vulnOf(vulnRow), { applicationId: e.applicationId, package: e.package, installedVersion: e.installedVersion });
+    const m = engines.classifyMitigation(affectedBy(vulnOf(vulnRow), e.package), await mitigationContext(ctx, p.tenantId, e.applicationId));
     if (!m.ok) return engineDown(m.error);
     let policy = null;
     if (m.value.proposal) {

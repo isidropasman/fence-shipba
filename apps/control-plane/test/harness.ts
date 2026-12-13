@@ -16,14 +16,16 @@ export interface Harness {
 }
 
 /** One migrated scratch database per test file, two seeded tenants, the real server driven through inject(). */
-export async function createHarness(): Promise<Harness> {
+export async function createHarness(options: { externalFetch?: typeof fetch } = {}): Promise<Harness> {
   const scratch = await createScratchDatabase();
   const db = createDb(scratch.url, { max: 4 });
   const a = await seed(db.db, { org: "demo", app: "demo-saas" });
   const b = await seed(db.db, { org: "other", app: "other-app" });
   const clock = { now: Date.now() };
   const cp = await buildControlPlane({
-    config: { databaseUrl: scratch.url, rateLimitPerMinute: { user: 100_000, agent: 100_000 } },
+    // Tenant "demo"'s owner is the platform operator; tenant "other"'s owner is an ordinary tenant owner.
+    config: { databaseUrl: scratch.url, rateLimitPerMinute: { user: 100_000, agent: 100_000 }, platformOperators: [a.IMMUNE_PLATFORM_OPERATORS], externalSyncWaitMs: 5000 },
+    externalFetch: options.externalFetch,
     logger: pino({ level: "silent" }),
     now: () => clock.now,
   });

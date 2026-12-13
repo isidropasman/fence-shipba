@@ -12,7 +12,9 @@ Base URL `http://localhost:4100`. Served by `apps/control-plane` (stream D). Typ
 | `immune_ut_` | user token: role + scopes | everything under "User-facing"; effective scopes = token scopes ∩ role scopes |
 | `immune_mcp_` | MCP token: scopes + application allow-list | same routes as a user token, limited to its scopes and allow-listed applications (others → 404) |
 
-Role → max scopes: `owner`,`admin` all; `security` all except `authority:write`,`integrations:write`; `developer` `read`,`verification:request`,`restoration:request`; `viewer` `read`.
+Role → max scopes: `owner`,`admin` all; `security` all except `authority:write`,`integrations:write`; `developer` `read`,`verification:request`,`restoration:request`; `viewer` `read`. `verification:report` is never effective on an MCP token, whatever scopes the token was issued with.
+
+**Platform operators** — signing keys and the advisory catalogue are shared by every tenant. Actions that write them (`POST /v1/policy-bundles/keys/rotate`, inline `advisories` on `POST /v1/vulnerabilities/ingest`) require a user token whose user id is listed in the control plane's `IMMUNE_PLATFORM_OPERATORS` (comma-separated); a tenant `owner` is not enough → 403 `forbidden`. The seed script lists the seeded demo owner in `.env.generated` for local development.
 
 Every route below lists the scope it needs. Missing/invalid token → 401. Valid token without the scope → 403. A resource of another tenant (or outside an MCP allow-list) → **404**, never 403.
 
@@ -92,7 +94,7 @@ Deployment = { id, tenantId, applicationId, externalId: string, appVersion: stri
 Agent = { id, tenantId, applicationId, deploymentId: string|null, instanceId, agentVersion, runtime: {name,version,platform,arch}, moduleSystem, frameworks: {name,version?}[], capabilities: string[], unsupported: string[],
           status: "live"|"stale"|"offline", activeBundleRevision: number, bundleStale: boolean, protectionPaused: boolean, queueDepth: number, droppedEventsTotal: number, evalP50Us: number|null, evalP99Us: number|null, registeredAt, lastSeenAt }
 InventoryItem = { id, applicationId, deploymentId: string|null, name, version, ecosystem: "npm", direct: boolean|null, source: "runtime"|"lockfile"|"sbom", firstSeenAt, lastSeenAt }
-Endpoint = { id, applicationId, method, route, hits: number, firstSeenAt, lastSeenAt, sensitivity: Sensitivity|null, quarantined: boolean }
+Endpoint = { id, applicationId, method, route, hits: number, contentTypes: string[] (request content types observed by agents), firstSeenAt, lastSeenAt, sensitivity: Sensitivity|null, quarantined: boolean }
 ```
 
 `status`: `live` = heartbeat/telemetry within 90 s, `stale` within 10 min, else `offline`.
@@ -113,7 +115,7 @@ Endpoint = { id, applicationId, method, route, hits: number, firstSeenAt, lastSe
 |---|---|---|---|
 | `GET /v1/vulnerabilities?q=&knownExploited=` | `read` | | `Page<Vulnerability>` |
 | `GET /v1/vulnerabilities/:id` | `read` | | `Vulnerability & { exposures: Exposure[] }` (exposures of the caller's tenant) |
-| `POST /v1/vulnerabilities/ingest` | `integrations:write` | `{ source: "osv"\|"ghsa"\|"nvd"\|"kev"\|"epss"\|"fixture", advisories?: unknown[] }` (`advisories` = inline raw advisories, normalized by the source's parser) | `{ source, ingested, updated, exposuresCreated, replayed: boolean, engine: "vulnerability-intelligence"\|"unavailable" }` |
+| `POST /v1/vulnerabilities/ingest` | `integrations:write` (+ platform operator when `advisories` is present) | `{ source: "osv"\|"ghsa"\|"nvd"\|"kev"\|"epss"\|"fixture", advisories?: unknown[] }` (`advisories` = inline raw advisories, normalized by the source's parser) | `{ source, ingested, updated, exposuresCreated, replayed: boolean, engine: "vulnerability-intelligence"\|"unavailable" }` |
 | `GET /v1/exposures?applicationId=&status=&vulnerabilityId=` | `read` | | `Page<Exposure>` |
 | `GET /v1/exposures/:id` | `read` | | `Exposure` |
 | `POST /v1/exposures/:id/propose-mitigation` | `policies:write` | | `{ exposure: Exposure, class: MitigationClass, policy: Policy\|null (DRAFT), limitations: string[] }` |
@@ -152,8 +154,8 @@ Baseline builds exclude events from sessions linked to an incident, quarantined 
 
 | Route | Scope | Request | Response |
 |---|---|---|---|
-| `GET /v1/policies?applicationId=&status=&category=` | `read` | | `Page<Policy>` |
-| `GET /v1/policies/:id` | `read` | | `Policy` |
+| `GET /v1/policies?applicationId=&status=&category=` | `read` | | `Page<Policy & { external: ExternalState[] }>` |
+| `GET /v1/policies/:id` | `read` | | `Policy & { external: ExternalState[] }` |
 | `GET /v1/policies/:id/versions` | `read` | | `Page<{ revision, status, at, actor, policy: Policy }>` (one entry per stored change) |
 | `POST /v1/policies` | `policies:write` | `{ applicationId, proposal: PolicyProposal, source?: Policy["source"], supersedes?: string, incidentId?: string }` | `201 Policy` (DRAFT, `mode` = `proposal.suggestedMode`) |
 | `PATCH /v1/policies/:id` | `policies:write` | `{ proposal: PolicyProposal }` — only in DRAFT / VALIDATION_FAILED / REJECTED; bumps `revision`, status → DRAFT | `Policy` |
@@ -162,11 +164,34 @@ Baseline builds exclude events from sessions linked to an incident, quarantined 
 | `POST /v1/policies/:id/submit` | `policies:write` | `{ note? }` | `{ policy: Policy, approval: Approval\|null }` — VALIDATED → PENDING_APPROVAL with an approval, or → APPROVED with `approval: null` when authority is `automatic` for the policy's action |
 | `POST /v1/policies/:id/shadow` | `policies:write` | | `{ policy: Policy (SHADOW), bundleRevision }` — from APPROVED or ENFORCING |
 | `POST /v1/policies/:id/enforce` | `policies:write` | | `{ policy: Policy (ENFORCING), bundleRevision }` — from APPROVED or SHADOW; needs a decided approval bound to the current revision + action hash, else 403 `authority_forbidden` |
-| `POST /v1/policies/:id/revoke` | `policies:write` | `{ reason? }` | `{ policy: Policy (REVOKED), bundleRevision: number\|null }` |
+| `POST /v1/policies/:id/revoke` | `policies:write` | `{ reason? }` | `{ policy: Policy (REVOKED), bundleRevision: number\|null, external: ExternalState[] }` |
 | `POST /v1/policies/:id/rollback` | `policies:write` | `{ reason? }` | `{ policy: Policy, bundleRevision }` — ENFORCING → SHADOW; SHADOW → REVOKED |
+| `POST /v1/policies/:id/external/reconcile` | `policies:write` | | `{ policy: Policy, external: ExternalState[] }` — asks each connected firewall what is actually deployed and records it (`active` / `drifted` / `absent` / `unknown`), retries a `failed` deployment or rollback, and deploys to a firewall connected after the policy started enforcing |
 | `POST /v1/policies/exceptions/translate` | `policies:write` | `{ applicationId, text }` | `{ provider: string, proposal: PolicyProposal\|null, policy: Policy\|null (DRAFT), limitations: string[] }` |
 
-Illegal status change → 409 `illegal_transition`. `supersedes`: when the new policy reaches SHADOW/ENFORCING the named policy moves to SUPERSEDED in the same bundle revision. Action hash = `sha256(canonicalJson({ policyId, revision, bundled: <BundledPolicy projection without mode> }))`, hex.
+Illegal status change → 409 `illegal_transition`. `supersedes`: when the new policy reaches SHADOW/ENFORCING the named policy moves to SUPERSEDED in the same bundle revision. Action hash = `sha256(canonicalJson({ policyId, revision, bundled: <BundledPolicy projection without mode> }))`, hex. `supersedes` and `incidentId` on `POST /v1/policies` must name a policy / incident of the same `applicationId`, else 404. The `shadow`, `enforce`, `revoke` and `rollback` responses also carry `external: ExternalState[]`.
+
+#### External firewall enforcement (Vercel Firewall, Cloudflare custom rules)
+
+Immune sits on top of the firewall the customer already has: when a policy is ENFORCING and a firewall is connected for its application (see Integrations), the control plane creates the equivalent rule there through the provider's API, and removes it when the policy stops enforcing (revoked, rolled back to shadow, superseded, quarantine restored). The agent bundle is cut and committed first; the provider is called afterwards, so a provider failure never blocks or fails the local path — it is recorded and shown.
+
+```ts
+ExternalState = { provider: "vercel"|"cloudflare", status: ExternalStatus, resourceId: string|null /* the provider's rule id */, revision: number /* policy revision */, at: number,
+                  reasons?: string[], approvalId?: string }
+ExternalStatus = "active" | "pending"                    // deployed and confirmed / accepted, not confirmed yet
+               | "unsupported" | "invalid"               // not representable at the edge; reasons say why; nothing was deployed
+               | "pending-approval" | "approved" | "rejected" | "forbidden"   // authority for apply-external-waf-policies
+               | "failed"                                // the provider refused or was unreachable; retry with /external/reconcile
+               | "cancelled"                             // the policy stopped enforcing before anything was deployed
+               | "rolled-back" | "rollback-failed"       // rule removed / removal failed (a rule may still exist; retry with /external/reconcile)
+               | "drifted" | "absent" | "unknown"        // set by /external/reconcile: rule changed outside Immune / missing / provider unreachable
+```
+
+- **Exact or nothing.** Each enforcer's `validatePolicy` decides. What a provider can express is whatever its enforcer accepts (see `capabilities` on `GET /v1/integrations`): an enforced `deny` / `quarantine` without expiry, scoped by what the edge can see of a request. Anything that needs application context (roles, sessions, operations, body keys), other actions (rate limits, step-up) or shadow mode is recorded as `unsupported` with `reasons[0] = "not representable at the edge"`; it is never weakened or approximated. SHADOW policies are never sent.
+- **Authority.** Deploying runs `authorize()` for `apply-external-waf-policies` (default `ask-first`). `needs-approval` → one `Approval` of `kind: "external-deployment"` is created (`resourceType: "policy"`, `actionHash = "external:" + <policy action hash>`), the state is `pending-approval` with its `approvalId`, and approving it through `POST /v1/approvals/:id/approve` deploys. `forbidden` → `forbidden`. A local activation approval can never be used for the edge, nor the other way round.
+- **Audit and events.** Audit actions `external.deploy`, `external.rollback`, `external.unsupported`, `external.request-approval`, `external.approve`, `external.reject`, `external.cancel`, `external.reconcile` (resource = the policy; detail `{ provider, status, revision, resourceId, reasons }`; outcome `failed` on provider errors). Every state change also emits the `policy.external` stream event.
+- **Latency.** The request waits up to `IMMUNE_EXTERNAL_SYNC_WAIT_MS` (default 8000) for the provider so the response can show the outcome; a slower provider finishes in the background and reports through the event stream.
+- **Not covered.** `POST /v1/applications/:id/pause` does not remove edge rules; disconnecting an integration does not remove rules already deployed (they become `rollback-failed` when their policy stops enforcing). Runs are serialized per application inside one control-plane process only.
 
 ### Policy bundles — `read`
 
@@ -183,12 +208,12 @@ AgentDistribution = { agentId, instanceId, agentStatus: "live"|"stale"|"offline"
 | `GET /v1/policy-bundles?applicationId=` (required) | `Page<BundleSummary>` |
 | `GET /v1/policy-bundles/:revision?applicationId=` | `BundleSummary & { agents: AgentDistribution[], signed: SignedBundle }` |
 | `GET /v1/policy-bundles/keys` | `{ keys: { keyId, alg, publicKeyPem, status: "active"\|"next"\|"retired", createdAt }[] }` |
-| `POST /v1/policy-bundles/keys/rotate` (`authority:write`) | `{ published: keyId, activated: keyId\|null }` — first call publishes a `next` key in `trustedKeys`; second call activates it and retires the old one |
+| `POST /v1/policy-bundles/keys/rotate` (`authority:write` + platform operator) | `{ published: keyId, activated: keyId\|null }` — first call publishes a `next` key in `trustedKeys`; second call activates it and retires the old one |
 
 ### Approvals
 
 ```ts
-Approval = { id, tenantId, applicationId, kind: "policy-activation"|"quarantine"|"restoration",
+Approval = { id, tenantId, applicationId, kind: "policy-activation"|"quarantine"|"restoration"|"external-deployment",
              action: AuthorityAction, resourceType: "policy"|"quarantine", resourceId: string,
              policyId: string|null, policyRevision: number|null, actionHash: string, summary: string,
              status: "pending"|"approved"|"rejected"|"expired", requestedBy: string, decidedBy: string|null, decidedAt: number|null, comment: string|null,
@@ -228,7 +253,7 @@ Detection: an enforced blocking `EnforcementRecord` (`deny`/`quarantine`/`restri
 
 ### Quarantines
 
-`Quarantine` as in shared-types. Responses add `reviewOverdue: boolean` (a passed `reviewAt` only flags; it never restores) and `distribution: BundleSummary["distribution"] | null`.
+`Quarantine` as in shared-types. Responses add `reviewOverdue: boolean` (a passed `reviewAt` only flags; it never restores) `distribution: BundleSummary["distribution"] | null`, `external: ExternalState[]` (the quarantine policy's rules at the customer's firewall) and `containment: "none"|"unconfirmed"|"agents"|"edge-only"|"agents-and-edge"`.
 
 | Route | Scope | Request | Response |
 |---|---|---|---|
@@ -239,7 +264,7 @@ Detection: an enforced blocking `EnforcementRecord` (`deny`/`quarantine`/`restri
 | `POST /v1/quarantines/:id/request-restoration` | `restoration:request` | `{ note? }` | `202 { status: "pending-approval", quarantine: QuarantineView, approval: Approval, missing: string[] }` (approving it sets `restorationAuthorized`) |
 | `POST /v1/quarantines/:id/restore` | `quarantines:write` | | `{ quarantine: QuarantineView (RESTORED), policy: Policy (REVOKED), bundleRevision }`; 409 `checklist_incomplete` unless all six items are true; 403 `authority_forbidden` if `restore-endpoints` is `never` |
 
-State follows agent acks of the bundle revision carrying the quarantine policy: all live agents `active` → `QUARANTINED`; some → `PARTIALLY_QUARANTINED`; all rejected → `QUARANTINE_FAILED`. With zero live agents it stays `QUARANTINING`. Omitted `incidentId` creates a manual incident. The quarantine policy is `category: "endpoint-quarantine"`, `action: quarantine`, `mode: enforce`, `priority: 1000`.
+State follows agent acks of the bundle revision carrying the quarantine policy: all live agents `active` → `QUARANTINED`; some → `PARTIALLY_QUARANTINED`; all rejected → `QUARANTINE_FAILED`. With zero live agents it stays `QUARANTINING` — unless the quarantine policy has an `active` external deployment: then it becomes `QUARANTINED` with `containment: "edge-only"` (audit `quarantine.edge-contained`; the incident moves to CONTAINED), because the rule at the customer's firewall blocks the scope before it reaches the origin. `containment` is computed on every read: `agents` = at least one live agent has the bundle active, `edge-only` = only a confirmed edge rule, `unconfirmed` = neither yet, `none` = not in a containing state. Restoring removes the edge rule (`external[].status: "rolled-back"`). Omitted `incidentId` creates a manual incident. The quarantine policy is `category: "endpoint-quarantine"`, `action: quarantine`, `mode: enforce`, `priority: 1000`.
 
 ### Verifications
 
@@ -248,17 +273,25 @@ State follows agent acks of the bundle revision carrying the quarantine policy: 
 | `GET /v1/verifications?applicationId=&incidentId=` | `read` | | `Page<VerificationJob>` |
 | `POST /v1/verifications` | `verification:request` | `{ applicationId, kind, incidentId?, target: VerificationJob["target"] }` | `201 VerificationJob` (`queued`) |
 | `GET /v1/verifications/:id` | `read` | | `VerificationJob` |
-| `POST /v1/verifications/:id/result` | `verification:request` | `{ status: "running"\|"completed"\|"failed"\|"timed-out", result?, securityTestsPass?, regressionTestsPass?, evidence?, limitations? }` | `VerificationJob` — a completed job linked to an incident copies the two test flags into that incident's quarantine checklists |
+| `POST /v1/verifications/:id/result` | `verification:report` (never effective on MCP tokens) | `{ status: "running"\|"completed"\|"failed"\|"timed-out", result?, securityTestsPass?, regressionTestsPass?, evidence?, limitations? }` | `VerificationJob` — a completed job linked to an incident copies the two test flags into that incident's quarantine checklists |
 
 ### Integrations
 
 | Route | Scope | Request | Response |
 |---|---|---|---|
-| `GET /v1/integrations` | `read` | | `{ slack: { connected, mode: "local-outbox"\|"web-api", channel: string\|null }, github: { connected }, cloudflare: { connected }, vercel: { connected } }` |
-| `POST /v1/integrations/:provider/connect` (`slack`\|`github`\|`cloudflare`\|`vercel`) | `integrations:write` | `{ config: Record<string,string> }` (slack: `botToken`, `signingSecret`, `channel`) | `{ provider, connected: true }` |
+| `GET /v1/integrations` | `read` | | `{ slack: { connected, mode: "local-outbox"\|"web-api", channel: string\|null }, github: { connected }, cloudflare: ExternalIntegration, vercel: ExternalIntegration }` |
+| `POST /v1/integrations/:provider/connect` (`slack`\|`github`\|`cloudflare`\|`vercel`) | `integrations:write` | `{ config: Record<string,string> }` (slack: `botToken`, `signingSecret`, `channel`; vercel: `token`, `projectId`, `teamId?`, `applicationId?`; cloudflare: `token`, `zoneId`, `applicationId?` — validated, unknown keys → 400, and the stored set is replaced, not merged) | `{ provider, connected: true }` |
 | `DELETE /v1/integrations/:provider` | `integrations:write` | | `204` |
-| `GET /v1/integrations/:provider/status` | `read` | | `{ provider, connected, mode?, detail? }` |
+| `GET /v1/integrations/:provider/status` | `read` | | `{ provider, connected, mode?, detail? }`; for `vercel` / `cloudflare`: `{ provider } & ExternalIntegration` |
 | `GET /v1/integrations/slack/local-outbox?limit=` | `read` | | `{ items: { id, at, channel, text, blocks: unknown[], incidentId: string\|null, approvalId: string\|null }[] }` newest first |
+
+```ts
+ExternalIntegration = { connected: boolean, applicationId?: string|null /* application the firewall is bound to; null = every application of the tenant */,
+                        capabilities?: { fields: string[], actions: string[], limitations: string[], permissions: string[], ruleLimit: number|null, propagation: "immediate"|"eventual"|"unknown", rollback: boolean },
+                        error?: string }
+```
+
+`capabilities` is asked from the provider on every call (`permissions` lists what the token was actually seen to be allowed to do); `error` replaces it when the provider cannot be reached. Credentials are stored like the Slack ones (the `integrations.config` column), are never returned by any route and never written to the audit log (only the key names are). The local outbox is tenant-wide, so tokens with an application allow-list (MCP) get 403 `forbidden` on it.
 
 ### Authority
 
@@ -283,7 +316,7 @@ AuthorityContext = { severity?: Severity, confidence?: number, endpoints?: numbe
 
 ### Event stream — `read`
 
-`GET /v1/events/stream?applicationId=` — `text/event-stream`. Auth by header, or `?access_token=<token>` for browser `EventSource`. Each message: `id: <id>`, `event: <type>`, `data: SecurityEvent`. Comment `: ping` every 15 s. `Last-Event-ID` is not replayed.
+`GET /v1/events/stream?applicationId=` — `text/event-stream`. Auth by the `Authorization` header only (a token in the query string is rejected with 401). Each message: `id: <id>`, `event: <type>`, `data: SecurityEvent`. Comment `: ping` every 15 s. `Last-Event-ID` is not replayed.
 
 ```ts
 SecurityEvent = { id: string, type: SecurityEventType, tenantId: string, applicationId: string|null, at: number, data: Record<string, unknown> }
@@ -291,6 +324,7 @@ SecurityEventType = "enforcement"        // data: EnforcementRecord & { agentId 
                   | "incident.created" | "incident.updated"      // data: { incident: Incident }
                   | "quarantine.updated"                         // data: { quarantine: Quarantine }
                   | "policy.updated"                             // data: { policyId, status, revision, category, title }
+                  | "policy.external"                            // data: { policyId, provider, status: ExternalStatus, revision, resourceId, reasons }
                   | "bundle.published"                           // data: { revision, policyCount, protectionPaused, reason }
                   | "bundle.ack"                                 // data: { revision, agentId, status }
                   | "approval.created" | "approval.decided"      // data: { approval: Approval }
@@ -303,10 +337,10 @@ Events fan out through Redis pub/sub when Redis is up (multi-instance), in-proce
 
 These describe what the server actually does where it differs from, or is more specific than, the sections above.
 
-- **Behavior import** (`POST /v1/behavior/import`): no multipart. Send either a JSON body `{applicationId, format, content}` or the raw log as a text body with `?applicationId=&format=`.
+- **Behavior import** (`POST /v1/behavior/import`): no multipart. Send either a JSON body `{applicationId, format, data}` (8 MB per request; upload larger logs in parts) or the raw log as a text body with `?applicationId=&format=`.
 - **Vulnerability ingest** response carries an extra `rejected` count (advisories that failed normalization).
 - **QuarantineView** adds `bundleRevision` (the bundle that carries the containment policy).
-- **`POST /v1/policy-bundles/keys/rotate`** requires the `owner` or `admin` role in addition to the scope.
+- **`POST /v1/policy-bundles/keys/rotate`** requires a platform operator (see Conventions) in addition to the scope; a denied attempt is audited.
 - **Unhandled failures** return 500 with code `internal_error` in the standard envelope; the cause is only logged.
 - **Slack interactions**: the button `value` must be JSON `{approvalId, actionHash, tenantId}`. The request must carry a valid Slack signature for that tenant's signing secret, and the Slack user must be listed in the integration's `approverSlackUserIds`; otherwise 401/403 and nothing is decided.
 - **Lists without pagination**: policy versions and incident timeline return every row with `nextCursor: null`.
@@ -314,6 +348,6 @@ These describe what the server actually does where it differs from, or is more s
 - **Policy submit under automatic authority** records an approval row already in `approved` state (decided by `authority:automatic`), so activation still requires a bound approval for that revision and action hash.
 - **Validate**: `backtest` is `null` when the verification engine is unavailable or there are no recorded events for the application.
 - **Engine-backed routes** (vulnerability matching, exception translation, advisory fetch) degrade instead of failing the server while the corresponding workspace package is not installed: behavior and vulnerability routes answer 503 `unavailable`, scheduled advisory ingest reports `engine: "unavailable"`, and `POST /v1/policies/exceptions/translate` answers 200 with `provider: "unavailable"` and no proposal.
-- **Event stream**: `GET /v1/events/stream` also accepts `?access_token=` because `EventSource` cannot set headers. Agent keys are rejected (401). Events for other tenants, or for applications the token cannot see, are never written to the stream.
+- **Event stream**: `GET /v1/events/stream` does not accept `?access_token=`: browsers reach it through the dashboard's server-side proxy (`apps/dashboard/src/app/api/events/route.ts`), which sets the header. Agent keys are rejected (401). Events for other tenants, or for applications the token cannot see, are never written to the stream.
 - **Rate limiting** is per process (in memory), not shared across instances.
 

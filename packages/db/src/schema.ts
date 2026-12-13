@@ -173,6 +173,7 @@ export const endpoints = pgTable(
     method: text("method").notNull(),
     route: text("route").notNull(),
     hits: bigint("hits", { mode: "number" }).notNull().default(0),
+    contentTypes: json<string[]>("content_types").notNull().default([]),
     sensitivity: text("sensitivity"),
     firstSeenAt: ms("first_seen_at").notNull(),
     lastSeenAt: ms("last_seen_at").notNull(),
@@ -488,6 +489,28 @@ export const deploymentReceipts = pgTable(
     at: ms("at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.applicationId, t.revision, t.agentId] }), index("receipts_tenant_app_rev").on(t.tenantId, t.applicationId, t.revision)],
+);
+
+/**
+ * One row per (policy, provider): what Immune asked the customer's own firewall to do and what the provider answered.
+ * `resourceId` is the provider's rule id; `reasons` carries why a policy was not deployed or why a call failed.
+ */
+export const externalDeployments = pgTable(
+  "external_policy_deployments",
+  {
+    id: id(),
+    tenantId: tenant(),
+    applicationId: app(),
+    policyId: text("policy_id").notNull(),
+    provider: text("provider").notNull(),
+    status: text("status").notNull(),
+    revision: integer("revision").notNull(),
+    resourceId: text("resource_id"),
+    reasons: json<string[]>("reasons").notNull().default([]),
+    approvalId: text("approval_id"),
+    at: ms("at").notNull(),
+  },
+  (t) => [uniqueIndex("external_deployments_policy_provider").on(t.policyId, t.provider), index("external_deployments_tenant_app").on(t.tenantId, t.applicationId, t.status)],
 );
 
 /** Bundle signing keys. Global: agents receive every non-retired public key as trustedKeys. */

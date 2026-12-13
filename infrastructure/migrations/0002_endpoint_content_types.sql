@@ -1,0 +1,1 @@
+ALTER TABLE "endpoints" ADD COLUMN "content_types" jsonb DEFAULT '[]'::jsonb NOT NULL;

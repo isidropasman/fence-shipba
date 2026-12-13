@@ -1,6 +1,6 @@
 import { newId } from "@immune/db";
-import { applications, dependencies, exposures, vulnerabilities, vulnerabilitySources } from "@immune/db/schema";
-import { type Exposure, MitigationClassSchema, type Vulnerability, VulnerabilitySchema } from "@immune/shared-types";
+import { applications, dependencies, endpoints, exposures, vulnerabilities, vulnerabilitySources } from "@immune/db/schema";
+import { type Exposure, MitigationClassSchema, type Vulnerability } from "@immune/shared-types";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as engines from "../adapters/engines";
 import { type Actor, audit, type Ctx } from "../core";
@@ -8,8 +8,16 @@ import { type Actor, audit, type Ctx } from "../core";
 export const vulnOf = (row: { data: unknown }): Vulnerability => row.data as Vulnerability;
 export const exposureOf = (row: { data: unknown }): Exposure => row.data as Exposure;
 
+/** Evidence the mitigation classifier needs about one application: routes and the request content types agents observed on them. */
+export async function mitigationContext(ctx: Ctx, tenantId: string, applicationId: string): Promise<{ endpoints: { route: string; contentTypes: string[] }[] }> {
+  const rows = await ctx.db.select({ route: endpoints.route, contentTypes: endpoints.contentTypes }).from(endpoints).where(and(eq(endpoints.tenantId, tenantId), eq(endpoints.applicationId, applicationId))).limit(2000);
+  return { endpoints: rows.filter((r) => r.contentTypes.length > 0) };
+}
+
+export const affectedBy = (vuln: Vulnerability, pkg: string): Vulnerability => ({ ...vuln, affected: vuln.affected.filter((a) => a.package === pkg) });
+
 export interface IngestResult {
-  source: string;
+  source: engines.AdvisorySourceName;
   ingested: number;
   updated: number;
   rejected: number;
@@ -22,14 +30,16 @@ export interface IngestResult {
  * Stores advisories in the global catalogue. Normalization and merging belong to @immune/vulnerability-intelligence;
  * without it only advisories already in the canonical Vulnerability shape are accepted — nothing is guessed.
  */
-export async function ingestAdvisories(ctx: Ctx, source: string, inline: unknown[] | undefined): Promise<IngestResult> {
+export async function ingestAdvisories(ctx: Ctx, source: engines.AdvisorySourceName, inline: unknown[] | undefined, tenantId?: string): Promise<IngestResult> {
   const out: IngestResult = { source, ingested: 0, updated: 0, rejected: 0, replayed: source === "fixture", engine: "vulnerability-intelligence", ids: [] };
   const now = ctx.now();
   let raw = inline;
   let nextCursor: string | null | undefined;
   if (!raw) {
     const [state] = await ctx.db.select().from(vulnerabilitySources).where(eq(vulnerabilitySources.source, source)).limit(1);
-    const fetched = await engines.fetchAdvisories(source, state?.cursor ?? null);
+    const deps = source === "osv" ? await ctx.db.selectDistinct({ name: dependencies.name, version: dependencies.version }).from(dependencies).where(and(eq(dependencies.ecosystem, "npm"), tenantId ? eq(dependencies.tenantId, tenantId) : undefined)).limit(20_000) : [];
+    const cves = source === "epss" ? (await ctx.db.select({ id: vulnerabilities.id, aliases: vulnerabilities.aliases }).from(vulnerabilities).limit(20_000)).flatMap((v) => [v.id, ...v.aliases]).filter((id) => id.startsWith("CVE-")) : [];
+    const fetched = await engines.fetchAdvisories(source, state?.cursor ?? null, { dependencies: deps, cves: [...new Set(cves)], fixtureFiles: (process.env.IMMUNE_ADVISORY_FIXTURES ?? "").split(",").filter(Boolean), githubToken: process.env.GITHUB_TOKEN });
     if (!fetched.ok) {
       await ctx.db.insert(vulnerabilitySources).values({ source, lastRunAt: now, lastStatus: fetched.error.code }).onConflictDoUpdate({ target: vulnerabilitySources.source, set: { lastRunAt: now, lastStatus: fetched.error.code } });
       return { ...out, engine: fetched.error.code === "engine-unavailable" ? "unavailable" : "vulnerability-intelligence" };
@@ -39,21 +49,15 @@ export async function ingestAdvisories(ctx: Ctx, source: string, inline: unknown
   }
   for (const advisory of raw) {
     let vuln: Vulnerability | null = null;
-    const normalized = await engines.normalizeAdvisory(advisory, source);
-    if (normalized.ok) vuln = normalized.value;
-    else {
-      if (normalized.error.code === "engine-unavailable") out.engine = "unavailable";
-      const canonical = VulnerabilitySchema.safeParse(advisory);
-      if (canonical.success) vuln = canonical.data;
-    }
-    if (!vuln) {
+    const normalized = engines.normalizeAdvisory(advisory, source, now);
+    if (!normalized.ok) {
       out.rejected++;
       continue;
     }
-    if (source === "fixture") vuln = { ...vuln, replayed: true };
+    vuln = normalized.value;
     const [existing] = await ctx.db.select().from(vulnerabilities).where(eq(vulnerabilities.id, vuln.id)).limit(1);
     if (existing) {
-      const merged = await engines.mergeVulnerability(vulnOf(existing), vuln);
+      const merged = engines.mergeVulnerability(vulnOf(existing), vuln);
       vuln = merged.ok ? merged.value : { ...vuln, revision: vulnOf(existing).revision + 1 };
       out.updated++;
     } else out.ingested++;
@@ -76,17 +80,15 @@ export async function matchApplicationExposures(ctx: Ctx, tenantId: string, appl
   const candidates = await ctx.db.select().from(vulnerabilities).where(sql`${vulnerabilities.packages} ?| ${sql.param(names)}::text[]`).limit(5000);
   let created = 0;
   const now = ctx.now();
+  const context = await mitigationContext(ctx, tenantId, applicationId);
   for (const row of candidates) {
     const vuln = vulnOf(row);
-    const matches = await engines.matchInventory(vuln, deps.map((d) => ({ name: d.name, version: d.version, ecosystem: d.ecosystem, source: d.source })));
-    if (!matches.ok) {
-      if (matches.error.code === "engine-unavailable") return created;
-      continue;
-    }
+    const matches = engines.matchInventory(vuln, deps.flatMap((d) => (d.ecosystem === "npm" ? [{ name: d.name, version: d.version, ecosystem: "npm" as const, source: d.source }] : [])));
+    if (!matches.ok) continue;
     for (const m of matches.value) {
       const evidence = deps.filter((d) => d.name === m.package && d.version === m.installedVersion);
       const presence = evidence.some((d) => d.source === "runtime") ? "runtime" : (evidence[0]?.source ?? "lockfile");
-      const mitigation = await engines.classifyMitigation(vuln, { applicationId });
+      const mitigation = engines.classifyMitigation(affectedBy(vuln, m.package), context);
       const mitigationClass = mitigation.ok ? MitigationClassSchema.safeParse(mitigation.value.class) : null;
       const exposure: Exposure = {
         id: newId("exp"),

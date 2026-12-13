@@ -80,7 +80,10 @@ describe("control plane authorization", () => {
 
   it("an agent key cannot use user routes and an MCP token cannot deploy a policy", async (ctx) => {
     if (cp) return skipBecause(ctx, cp);
-    expect([401, 403]).toContain((await api("GET", "/v1/policies", undefined, generated.IMMUNE_API_KEY)).status);
+    // User routes do not exist for an agent key: the control plane answers 404 without revealing them.
+    const asAgent = await api("GET", "/v1/policies", undefined, generated.IMMUNE_API_KEY);
+    expect(asAgent.status).toBe(404);
+    expect(field(asAgent.json, "items")).toBeUndefined();
     expect((await api("GET", "/v1/policies", undefined, "immune_ut_not_a_real_token")).status).toBe(401);
     const created = await api("POST", "/v1/policies", { applicationId: APP_ID, proposal: { category: "application", title: "x", explanation: "x", scope: { routes: ["/x"] }, action: { type: "deny" }, confidence: 0.5 } }, generated.IMMUNE_MCP_TOKEN);
     expect(created.status).toBe(403);
@@ -105,12 +108,25 @@ describe("control plane authorization", () => {
 
   it("restoration is refused without the checklist and without the scope", async (ctx) => {
     if (cp) return skipBecause(ctx, cp);
-    const quarantine = items((await api("GET", `/v1/quarantines?applicationId=${APP_ID}`)).json).find((q) => q.state !== "RESTORED");
-    if (!quarantine) return skipBecause(ctx, "no active quarantine; run tests/e2e/demo-c first");
+    // Its own quarantine on a route nothing serves, so the check does not depend on Demo C having left one open.
+    const created = await api("POST", "/v1/quarantines", { applicationId: APP_ID, scope: { routes: ["/__security-test/never-served"] }, reason: "security test: restoration guard" });
+    expect([201, 202]).toContain(created.status);
+    const quarantine = { id: String(field(created.json, "quarantine.id")) };
+    const pendingApproval = field(created.json, "approval.id");
     expect((await api("POST", `/v1/quarantines/${quarantine.id}/restore`, undefined, generated.IMMUNE_MCP_TOKEN)).status).toBe(403);
     const direct = await api("POST", `/v1/quarantines/${quarantine.id}/restore`);
     expect(direct.status).toBe(409);
     expect(field(direct.json, "error.code")).toBe("checklist_incomplete");
+    if (typeof pendingApproval === "string") {
+      await api("POST", `/v1/approvals/${pendingApproval}/reject`, { reason: "security test cleanup" });
+      return;
+    }
+    // Leave nothing enforcing: lift it the only way the product allows, with the full checklist and an approved restoration.
+    await api("PATCH", `/v1/quarantines/${quarantine.id}/checklist`, { fixImplemented: true, securityTestsPass: true, regressionTestsPass: true, fixedVersionDeployed: true, vulnerableInstancesDrained: true, evidence: "security test cleanup: the route is not served by any build" });
+    const requested = await api("POST", `/v1/quarantines/${quarantine.id}/request-restoration`, {});
+    await api("POST", `/v1/approvals/${field(requested.json, "approval.id")}/approve`, { actionHash: field(requested.json, "approval.actionHash") });
+    await api("POST", `/v1/quarantines/${quarantine.id}/restore`);
+    expect(field((await api("GET", `/v1/quarantines/${quarantine.id}`)).json, "state")).toBe("RESTORED");
   });
 });
 

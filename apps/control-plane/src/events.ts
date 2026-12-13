@@ -10,6 +10,7 @@ export const SECURITY_EVENT_TYPES = [
   "incident.updated",
   "quarantine.updated",
   "policy.updated",
+  "policy.external",
   "bundle.published",
   "bundle.ack",
   "approval.created",

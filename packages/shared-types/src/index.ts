@@ -119,7 +119,7 @@ export const TelemetryBatchSchema = z.object({
   enforcement: z.array(EnforcementRecordSchema).max(2000),
   /** Events dropped locally because the bounded queue was full, since the previous batch. */
   droppedEvents: z.number().int().min(0),
-  endpoints: z.array(z.object({ method: z.string(), route: z.string(), count: z.number().int() })).max(2000).optional(),
+  endpoints: z.array(z.object({ method: z.string(), route: z.string(), count: z.number().int(), contentTypes: z.array(z.string().max(100)).max(8).optional() })).max(2000).optional(),
 });
 export type TelemetryBatch = z.infer<typeof TelemetryBatchSchema>;
 
@@ -518,5 +518,7 @@ export const TOKEN_SCOPES = [
   "integrations:write",
   "verification:request",
   "restoration:request",
+  /** Reporting verification outcomes flips restoration checklist items, so it is never granted to MCP tokens. */
+  "verification:report",
 ] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];

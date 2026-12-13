@@ -17,6 +17,7 @@ import { intelRoutes } from "./routes/intel";
 import { policyRoutes } from "./routes/policies";
 import { responseRoutes } from "./routes/response";
 import { ensureActiveKey } from "./services/bundles";
+import { afterPolicyChange } from "./services/external-enforcement";
 import { decideApproval } from "./services/quarantines";
 
 export interface ControlPlane {
@@ -29,6 +30,7 @@ export interface BuildOptions {
   config?: Partial<Config>;
   logger?: Logger;
   now?: () => number;
+  externalFetch?: typeof fetch;
 }
 
 function connectRedis(url: string | null, log: Logger): { pub: Redis; sub: Redis } | null {
@@ -62,7 +64,7 @@ export interface Runtime {
 /** Everything except HTTP: shared by the server and the worker so both run the same service code. */
 export async function createRuntime(options: BuildOptions = {}): Promise<Runtime> {
   const config: Config = { ...loadConfig(), ...options.config };
-  const log = options.logger ?? pino({ level: config.logLevel, redact: ["req.headers.authorization", "*.botToken", "*.privateKeyPem", "*.signingSecret"] });
+  const log = options.logger ?? pino({ level: config.logLevel, redact: ["req.headers.authorization", "*.botToken", "*.privateKeyPem", "*.signingSecret", "*.token"] });
   const handle: DbHandle = createDb(config.databaseUrl);
   const redis = connectRedis(config.redisUrl, log);
   const ctx: Ctx = {
@@ -73,6 +75,7 @@ export async function createRuntime(options: BuildOptions = {}): Promise<Runtime
     slack: createSlackNotifier(handle.db),
     metrics: new Map(),
     now: options.now ?? Date.now,
+    externalFetch: options.externalFetch,
   };
   await ensureActiveKey(ctx.db, ctx.now());
   return {
@@ -153,8 +156,9 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
   });
 
   app.get("/v1/events/stream", async (req, reply) => {
-    const q = z.object({ applicationId: z.string().optional(), access_token: z.string().optional() }).safeParse(req.query);
-    const principal = await authenticate(ctx, bearer(req) ?? (q.success ? q.data.access_token : undefined));
+    // Header only: a token in the query string ends up in proxy logs, browser history and Referer headers.
+    const q = z.object({ applicationId: z.string().optional() }).safeParse(req.query);
+    const principal = await authenticate(ctx, bearer(req));
     if (!principal || principal.kind === "agent") return sendError(reply, req.id, { status: 401, code: "unauthorized", message: "missing or invalid bearer token" });
     if (!principal.scopes.has("read")) return sendError(reply, req.id, { status: 403, code: "forbidden", message: "missing scope read" });
     const only = q.success ? q.data.applicationId : undefined;
@@ -221,6 +225,8 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
       await lockApp(tx, value.data.tenantId, target.applicationId);
       return decideApproval(ctx, tx, value.data.tenantId, value.data.approvalId, decision, value.data.actionHash ?? null, actor, "via Slack", req.id);
     });
+    // Slack expects an answer within three seconds; the edge deployment reports through the event stream instead.
+    if (result.ok) void afterPolicyChange(ctx, value.data.tenantId, target.applicationId, actor, req.id);
     return reply.send(result.ok ? { ok: true, text: `Approval ${decision}.` } : { ok: false, text: `Not applied: ${result.error.code}` });
   });
 
