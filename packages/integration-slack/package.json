@@ -1,0 +1,11 @@
+{
+  "name": "@immune/integration-slack",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json", "test": "vitest run --passWithNoTests" },
+  "dependencies": { "@immune/integration-sdk": "workspace:*", "@immune/shared-types": "workspace:*", "@slack/web-api": "^7.8.0", "zod": "^3.24.1" }
+}

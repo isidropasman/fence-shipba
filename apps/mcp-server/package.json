@@ -1,0 +1,17 @@
+{
+  "name": "@immune/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/server.ts",
+  "types": "./src/server.ts",
+  "exports": { ".": "./src/server.ts", "./http": "./src/http.ts", "./control-plane": "./src/control-plane.ts" },
+  "bin": { "immune-mcp": "./src/stdio.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "start": "tsx src/http.ts",
+    "start:stdio": "tsx src/stdio.ts"
+  },
+  "dependencies": { "@immune/incident-engine": "workspace:*", "@immune/shared-types": "workspace:*", "@modelcontextprotocol/sdk": "^1.12.0", "zod": "^3.24.1" }
+}
