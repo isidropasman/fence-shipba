@@ -57,7 +57,10 @@ describe("agent register → bundle → ack", () => {
     expect((await dist()).distribution.state).toBe("active");
 
     const inventory = await h.call(user(), "GET", `/v1/inventory?applicationId=${app()}`);
-    expect(inventory.body.items.map((d: { name: string }) => d.name).sort()).toEqual(["express", "lodash"]);
+    // The runtime itself is inventory now (ecosystem "runtime"), so runtime advisories have something to match.
+    expect(inventory.body.items.map((d: { name: string }) => d.name).sort()).toEqual(["express", "lodash", "node"]);
+    const runtimeRow = inventory.body.items.find((d: { name: string }) => d.name === "node");
+    expect(runtimeRow).toMatchObject({ version: "22.11.0", ecosystem: "runtime", source: "runtime" });
     const agents = await h.call(user(), "GET", `/v1/agents?applicationId=${app()}`);
     expect(agents.body.items).toHaveLength(2);
     expect(agents.body.items[0].status).toBe("live");

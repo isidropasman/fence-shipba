@@ -75,7 +75,8 @@ export type EnforcementRecord = z.infer<typeof EnforcementRecordSchema>;
 export const DependencySchema = z.object({
   name: z.string().max(214),
   version: z.string().max(64),
-  ecosystem: z.literal("npm").default("npm"),
+  /** Lowercase OSV-style ecosystem: "npm", "nuget", "pypi", "rubygems", … Runtime inventory is npm today; SBOM imports carry the real one. */
+  ecosystem: z.string().max(40).default("npm"),
   direct: z.boolean().optional(),
   /** "runtime" = resolved from the running process; "lockfile"/"sbom" = imported, may not be deployed. */
   source: z.enum(["runtime", "lockfile", "sbom"]).default("runtime"),

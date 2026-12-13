@@ -48,6 +48,16 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
           .returning();
         if (!agent) throw new Error("agent upsert returned no row");
         const unique = new Map(body.dependencies.map((d) => [`${d.name}@${d.version}@${d.source}`, d]));
+        // The runtime itself is inventory: exposure matching for runtime advisories (CVE-2019-15605 and friends)
+        // needs a matchable row, not just the informational blob in agents.info. Agents cannot preload on every
+        // runtime they report, so this row may be the only record the deployment exists.
+        const runtimeVersion = body.runtime.version.replace(/^v/, "");
+        unique.set(`runtime:${runtimeVersion}@runtime`, {
+          name: body.runtime.name,
+          version: runtimeVersion,
+          ecosystem: "runtime",
+          source: "runtime",
+        });
         for (const part of chunk([...unique.values()], 500)) {
           await tx
             .insert(dependencies)

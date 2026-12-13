@@ -83,7 +83,7 @@ export async function matchApplicationExposures(ctx: Ctx, tenantId: string, appl
   const context = await mitigationContext(ctx, tenantId, applicationId);
   for (const row of candidates) {
     const vuln = vulnOf(row);
-    const matches = engines.matchInventory(vuln, deps.flatMap((d) => (d.ecosystem === "npm" ? [{ name: d.name, version: d.version, ecosystem: "npm" as const, source: d.source }] : [])));
+    const matches = engines.matchInventory(vuln, deps.flatMap((d) => [{ name: d.name, version: d.version, ecosystem: d.ecosystem, source: d.source }]));
     if (!matches.ok) continue;
     for (const m of matches.value) {
       const evidence = deps.filter((d) => d.name === m.package && d.version === m.installedVersion);
