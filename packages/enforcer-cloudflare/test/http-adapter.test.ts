@@ -2,7 +2,33 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, it } from "vitest";
 import type { SecurityPolicy } from "@immune/enforcer-sdk";
-import { CloudflareEnforcer } from "../src/index";
+import { CloudflareEnforcer, translateCloudflare } from "../src/index";
+
+it("translates endpoint quarantines to path and method expressions without widening to the zone", () => {
+  const quarantine: SecurityPolicy = {
+    id: "q1",
+    revision: 1,
+    title: "Quarantine",
+    mode: "enforce",
+    category: "endpoint-quarantine",
+    action: { type: "quarantine" },
+    scope: { methods: ["GET"], routes: ["/Invoices/Export"] },
+    priority: 500,
+    onMissingContext: "no-match",
+  };
+  expect(translateCloudflare(quarantine)).toEqual({
+    status: "translated",
+    expression: 'http.request.method in {"GET" "HEAD"} and lower(http.request.uri.path) in {"/invoices/export" "/invoices/export/"}',
+  });
+  expect(translateCloudflare({ ...quarantine, scope: { routes: ["/invoices/:id/export", "/files/*"] } })).toEqual({
+    status: "translated",
+    expression:
+      '((lower(http.request.uri.path) wildcard "/invoices/*/export" or lower(http.request.uri.path) wildcard "/invoices/*/export/") or lower(http.request.uri.path) wildcard "/files/*")',
+  });
+  expect(translateCloudflare({ ...quarantine, scope: { routes: ["/x"], sessionIds: ["s"] } }).status).toBe("unsupported");
+  expect(translateCloudflare({ ...quarantine, scope: { routes: ['/users"or(true)'] } }).status).toBe("unsupported");
+  expect(translateCloudflare({ ...quarantine, scope: {} }).status).not.toBe("translated");
+});
 const policy: SecurityPolicy = {
   id: "p1",
   revision: 1,
@@ -67,8 +93,8 @@ it("Cloudflare HTTP adapter only: deployment, idempotence, drift, rollback and f
     expect(await adapter.getPolicyStatus(policy.id)).toMatchObject({ status: "absent" });
     for (const change of [
       { conditions: { field: "request.bodyKeys", operator: "intersects" as const, value: ["x"] } },
-      { scope: { routes: ["/users"] } },
-      { scope: { methods: ["GET"] } },
+      { scope: { routes: ["/users"], roles: ["admin"] } },
+      { conditions: undefined },
       { expiresAt: 1 },
       { mode: "shadow" as const },
     ]) {

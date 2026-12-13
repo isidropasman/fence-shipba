@@ -38,6 +38,28 @@ function inspect(r: Rule, id: string) {
       digest(r.expression) === parts[2],
   };
 }
+const EDGE_SCOPE = new Set(["methods", "routes"]);
+const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~!$&'()+,;=:@/%]*\*?$/;
+const quote = (v: string) => `"${v}"`;
+
+/**
+ * A route becomes an exact, case-insensitive path match with and without trailing slash. `:param` segments
+ * and a trailing `*` use Cloudflare's `wildcard` operator, whose `*` also crosses "/" — so the edge rule can
+ * block more paths than the local engine would, never fewer.
+ */
+function routeExpression(route: string): string | undefined {
+  if (!SAFE_ROUTE.test(route)) return undefined;
+  const prefix = route.endsWith("*");
+  const base = (prefix ? route.slice(0, -1) : route.replace(/\/+$/, "")).toLowerCase();
+  const segments = base.split("/");
+  const dynamic = segments.some((s) => s.startsWith(":"));
+  const path = "lower(http.request.uri.path)";
+  if (!dynamic && !prefix) return `${path} in {${quote(base || "/")} ${quote(`${base}/`)}}`;
+  const pattern = segments.map((s) => (s.startsWith(":") ? "*" : s)).join("/");
+  if (prefix) return `${path} wildcard ${quote(`${pattern}*`)}`;
+  return `(${path} wildcard ${quote(pattern)} or ${path} wildcard ${quote(`${pattern}/`)})`;
+}
+
 export function translateCloudflare(
   p: SecurityPolicy,
 ): Exclude<ValidationResult, { status: "supported" }> | { status: "translated"; expression: string } {
@@ -45,30 +67,45 @@ export function translateCloudflare(
   if (!validation.ok)
     return { status: "invalid", reasons: [validation.issues.map((i) => i.message).join(", ")] };
   if (!validation.edgeRepresentable) return { status: "unsupported", reasons: ["Runtime context required"] };
-  if (
-    p.mode !== "enforce" ||
-    p.action.type !== "deny" ||
-    p.expiresAt !== undefined ||
-    Object.values(p.scope).some((s) => s?.length)
-  )
-    return {
-      status: "unsupported",
-      reasons: ["Requires an unexpired permanent deny with no router or effective-method scope"],
-    };
+  const blocks = p.action.type === "deny" || p.action.type === "quarantine";
+  if (p.mode !== "enforce" || !blocks || p.expiresAt !== undefined)
+    return { status: "unsupported", reasons: ["Requires an enforced deny or quarantine without expiry"] };
+  for (const [dimension, values] of Object.entries(p.scope))
+    if (values?.length && !EDGE_SCOPE.has(dimension))
+      return { status: "unsupported", reasons: [`Scope "${dimension}" needs application context the edge does not have`] };
+
+  const methods = new Set(p.scope.methods ?? []);
   const leaf = p.conditions;
-  if (
-    !leaf ||
-    !("field" in leaf) ||
-    leaf.field !== "request.method" ||
-    leaf.operator !== "equals" ||
-    typeof leaf.value !== "string" ||
-    !/^[A-Z]+$/.test(leaf.value)
-  )
-    return {
-      status: "unsupported",
-      reasons: ["Only literal request.method equality preserves local matching semantics"],
-    };
-  return { status: "translated", expression: `http.request.method eq "${leaf.value}"` };
+  if (leaf) {
+    if (
+      !("field" in leaf) ||
+      leaf.field !== "request.method" ||
+      leaf.operator !== "equals" ||
+      typeof leaf.value !== "string" ||
+      !/^[A-Z]+$/.test(leaf.value)
+    )
+      return { status: "unsupported", reasons: ["Only a literal request.method equality condition can be expressed exactly"] };
+    if (methods.size && !methods.has(leaf.value))
+      return { status: "unsupported", reasons: ["Method condition contradicts the method scope"] };
+    methods.clear();
+    methods.add(leaf.value);
+  }
+  // Origin routers answer HEAD from GET handlers.
+  if (methods.has("GET")) methods.add("HEAD");
+
+  const clauses: string[] = [];
+  if (methods.size) clauses.push(`http.request.method in {${[...methods].sort().map(quote).join(" ")}}`);
+  if (p.scope.routes?.length) {
+    const routes: string[] = [];
+    for (const route of p.scope.routes) {
+      const expression = routeExpression(route);
+      if (!expression) return { status: "unsupported", reasons: [`Route "${route}" cannot be expressed safely`] };
+      routes.push(expression);
+    }
+    clauses.push(routes.length === 1 ? routes[0]! : `(${routes.join(" or ")})`);
+  }
+  if (!clauses.length) return { status: "unsupported", reasons: ["Refusing a rule that would block the whole zone"] };
+  return { status: "translated", expression: clauses.join(" and ") };
 }
 export interface CloudflareOptions {
   zoneId: string;
@@ -123,12 +160,14 @@ export class CloudflareEnforcer implements SecurityEnforcer {
     return {
       provider: "cloudflare",
       plan: zone,
-      fields: ["request.method"],
-      actions: ["deny"],
+      fields: ["request.method", "request.path"],
+      actions: ["deny", "quarantine"],
       ruleLimit,
       limitations: [
         "Existing zone custom ruleset required",
-        "Only method equality, without scope or expiry",
+        "Only method and route scope; no expiry, identity, session, body or operation context",
+        "Route parameters and trailing wildcards may block more paths than the in-process agent",
+        "Path matching relies on Cloudflare URL normalization; the in-process agent remains the exact enforcement point",
         ...(this.write ? [] : ["Write access unverified"]),
       ],
       permissions: [...(readable ? ["rulesets:read"] : []), ...(this.write ? ["rulesets:write"] : [])],
