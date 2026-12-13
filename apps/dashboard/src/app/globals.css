@@ -244,3 +244,12 @@ ul.plain li::before { content: ""; width: 4px; height: 4px; border-radius: 50%; 
 .grid > .section, .grid > .section:first-child { margin-top: 32px; }
 .facts { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
 .fact .name, .fact .state { white-space: nowrap; }
+
+.page:has(.tri) { max-width: none; }
+.tri { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; height: calc(100vh - 150px); min-height: 480px; }
+.tri-panel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.tri-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.tri-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.feed.tri-feed { max-height: none; overflow: visible; }
+.tri-feed .feed-row { padding: 3px 12px; }
+@media (max-width: 1100px) { .tri { grid-template-columns: minmax(0, 1fr); height: auto; } .tri-panel { height: 70vh; } }

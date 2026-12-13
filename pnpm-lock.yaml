@@ -394,6 +394,15 @@ importers:
         specifier: ^3.25.76
         version: 3.25.76
 
+  packages/log-sources:
+    dependencies:
+      '@immune/log-drain':
+        specifier: workspace:*
+        version: link:../log-drain
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+
   packages/node-agent:
     devDependencies:
       '@immune/behavioral-engine':

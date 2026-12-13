@@ -211,7 +211,7 @@ export type BundleDetail = BundleSummary & { agents: AgentDistribution[]; signed
 export interface Approval {
   id: string;
   applicationId: string;
-  kind: "policy-activation" | "quarantine" | "restoration";
+  kind: "policy-activation" | "quarantine" | "restoration" | "external-deployment";
   action: AuthorityAction;
   resourceType: "policy" | "quarantine";
   resourceId: string;
@@ -305,4 +305,64 @@ export interface SecurityEvent {
   applicationId: string | null;
   at: number;
   data: Record<string, unknown>;
+}
+
+/** Event names the control plane emits on `/v1/events/stream`; an EventSource only delivers the ones it listens for. */
+export const SECURITY_EVENT_TYPES = ["enforcement", "incident.created", "incident.updated", "quarantine.updated", "policy.updated", "policy.external", "bundle.published", "bundle.ack", "approval.created", "approval.decided", "agent.registered", "log-drain.batch", "log-drain.finding"] as const;
+
+export interface ExternalState {
+  provider: "vercel" | "cloudflare";
+  status: string;
+  resourceId: string | null;
+  revision: number;
+  at: number;
+  reasons?: string[];
+  approvalId?: string;
+}
+
+export interface ExternalIntegration {
+  connected: boolean;
+  applicationId?: string | null;
+  capabilities?: { fields: string[]; actions: string[]; limitations: string[]; permissions: string[] };
+  error?: string;
+}
+
+export interface LogDrainView {
+  id: string;
+  applicationId: string;
+  provider: string;
+  label: string;
+  ingestUrl: string;
+  createdAt: number;
+  lastReceivedAt: number | null;
+  counters: { batches: number; entriesReceived: number; entriesAccepted: number; entriesSkipped: number; findings: number };
+  baseline: { windowsLearned: number; windowsRequired: number; openWindowStart: number | null };
+  detector: { windowSeconds: number; proposeKinds: ("country" | "cidr" | "user-agent")[] };
+}
+
+export interface OriginStats {
+  requests: number;
+  total: number;
+  share: number;
+  errorRatio: number;
+  sensitiveRatio: number;
+}
+
+export interface LogDrainProposal {
+  id: string;
+  applicationId: string;
+  drainId: string;
+  kind: "country" | "cidr" | "user-agent";
+  value: string;
+  policyId: string;
+  rules: string[];
+  suggestedAction: "deny" | "challenge" | "log";
+  requiresReview: boolean;
+  rationale: string;
+  evidence: { windowStart: number; windowEnd: number; sampleCount: number; observed: OriginStats; baseline: OriginStats & { windows: number; overallErrorRatio: number; overallSensitiveRatio: number } };
+  occurrences: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  policy: { id: string; title: string; status: Policy["status"]; mode: "shadow" | "enforce"; revision: number; action: { type: string }; scope: { routes?: string[]; methods?: string[] }; explanation: string };
+  external: ExternalState[];
 }

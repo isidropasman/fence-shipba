@@ -2,6 +2,7 @@ import { createDb, type DbHandle } from "@immune/db";
 import { createScratchDatabase } from "@immune/db/migrate";
 import { seed, type SeedResult } from "@immune/db/seed";
 import pino from "pino";
+import type { Config } from "../src/core";
 import { buildControlPlane, type ControlPlane } from "../src/server";
 
 export interface Harness {
@@ -16,7 +17,7 @@ export interface Harness {
 }
 
 /** One migrated scratch database per test file, two seeded tenants, the real server driven through inject(). */
-export async function createHarness(options: { externalFetch?: typeof fetch } = {}): Promise<Harness> {
+export async function createHarness(options: { externalFetch?: typeof fetch; config?: Partial<Config> } = {}): Promise<Harness> {
   const scratch = await createScratchDatabase();
   const db = createDb(scratch.url, { max: 4 });
   const a = await seed(db.db, { org: "demo", app: "demo-saas" });
@@ -24,7 +25,7 @@ export async function createHarness(options: { externalFetch?: typeof fetch } = 
   const clock = { now: Date.now() };
   const cp = await buildControlPlane({
     // Tenant "demo"'s owner is the platform operator; tenant "other"'s owner is an ordinary tenant owner.
-    config: { databaseUrl: scratch.url, rateLimitPerMinute: { user: 100_000, agent: 100_000 }, platformOperators: [a.IMMUNE_PLATFORM_OPERATORS], externalSyncWaitMs: 5000 },
+    config: { databaseUrl: scratch.url, rateLimitPerMinute: { user: 100_000, agent: 100_000 }, platformOperators: [a.IMMUNE_PLATFORM_OPERATORS], externalSyncWaitMs: 5000, ...options.config },
     externalFetch: options.externalFetch,
     logger: pino({ level: "silent" }),
     now: () => clock.now,

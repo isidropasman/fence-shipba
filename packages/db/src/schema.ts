@@ -513,6 +513,64 @@ export const externalDeployments = pgTable(
   (t) => [uniqueIndex("external_deployments_policy_provider").on(t.policyId, t.provider), index("external_deployments_tenant_app").on(t.tenantId, t.applicationId, t.status)],
 );
 
+/**
+ * A customer's log drain. `secret` is stored as given, like the firewall credentials in `integrations.config`:
+ * verifying the provider's HMAC needs the raw value. `windowStart` mirrors the open window of
+ * `detectorState` so the worker can find drains to close without reading every snapshot.
+ */
+export const logDrains = pgTable(
+  "log_drains",
+  {
+    id: id(),
+    tenantId: tenant(),
+    applicationId: app(),
+    provider: text("provider").notNull(),
+    label: text("label").notNull(),
+    secret: text("secret").notNull(),
+    /** Per-drain overrides, validated when the drain is registered. Empty = the detector's defaults and every origin kind. */
+    settings: json<{ windowSeconds?: number; proposeKinds?: ("country" | "cidr" | "user-agent")[] }>("settings").notNull().default({}),
+    detectorState: json<unknown>("detector_state"),
+    windowStart: ms("window_start"),
+    batches: integer("batches").notNull().default(0),
+    entriesReceived: ms("entries_received").notNull().default(0),
+    entriesAccepted: ms("entries_accepted").notNull().default(0),
+    entriesSkipped: ms("entries_skipped").notNull().default(0),
+    findings: integer("findings").notNull().default(0),
+    lastReceivedAt: ms("last_received_at"),
+    createdBy: text("created_by").notNull(),
+    createdAt: ms("created_at").notNull(),
+    deletedAt: ms("deleted_at"),
+  },
+  (t) => [index("log_drains_tenant_app").on(t.tenantId, t.applicationId), index("log_drains_open_window").on(t.windowStart, t.lastReceivedAt)],
+);
+
+/**
+ * One row per origin (application, kind, value) a drain detector reported, pointing at the DRAFT policy
+ * proposed for it. The unique index is what keeps a sustained anomaly from producing a policy per window.
+ */
+export const logDrainProposals = pgTable(
+  "log_drain_proposals",
+  {
+    id: id(),
+    tenantId: tenant(),
+    applicationId: app(),
+    drainId: text("drain_id").notNull(),
+    kind: text("kind").$type<"country" | "cidr" | "user-agent">().notNull(),
+    value: text("value").notNull(),
+    policyId: text("policy_id").notNull(),
+    rules: json<string[]>("rules").notNull(),
+    suggestedAction: text("suggested_action").$type<"deny" | "challenge" | "log">().notNull(),
+    requiresReview: boolean("requires_review").notNull(),
+    rationale: text("rationale").notNull(),
+    evidence: json<Json>("evidence").notNull(),
+    occurrences: integer("occurrences").notNull(),
+    lastWindowStart: ms("last_window_start").notNull(),
+    firstSeenAt: ms("first_seen_at").notNull(),
+    lastSeenAt: ms("last_seen_at").notNull(),
+  },
+  (t) => [uniqueIndex("log_drain_proposals_origin").on(t.tenantId, t.applicationId, t.kind, t.value), index("log_drain_proposals_policy").on(t.tenantId, t.policyId)],
+);
+
 /** Bundle signing keys. Global: agents receive every non-retired public key as trustedKeys. */
 export const signingKeys = pgTable("signing_keys", {
   keyId: text("key_id").primaryKey(),

@@ -7,6 +7,7 @@ import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Logger } from "pino";
 import type { EventBus } from "./events";
+import type { GeoResolver } from "@immune/log-drain/geo";
 import type { SlackNotifier } from "./adapters/slack";
 
 export interface Config {
@@ -25,6 +26,15 @@ export interface Config {
   platformOperators: readonly string[];
   /** How long a request waits for the customer's firewall API before answering; the external call keeps running after that. */
   externalSyncWaitMs: number;
+  logDrain: {
+    maxBodyBytes: number;
+    maxBatchesPerMinute: number;
+    /** A drain with no batch for this long gets its finished window closed by the worker. */
+    idleCloseMs: number;
+    /** Local geo table (JSON array of `{ cidr, country?, asn? }`), inline or as a file path. Neither set = no country dimension. */
+    geoRanges: string | null;
+    geoRangesFile: string | null;
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -43,6 +53,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: env.LOG_LEVEL ?? "info",
     platformOperators: (env.IMMUNE_PLATFORM_OPERATORS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     externalSyncWaitMs: num(env.IMMUNE_EXTERNAL_SYNC_WAIT_MS, 8000),
+    logDrain: {
+      maxBodyBytes: num(env.IMMUNE_LOG_DRAIN_MAX_BODY_BYTES, 4 * 1024 * 1024),
+      maxBatchesPerMinute: num(env.IMMUNE_LOG_DRAIN_MAX_BATCHES_PER_MINUTE, 600),
+      idleCloseMs: num(env.IMMUNE_LOG_DRAIN_IDLE_CLOSE_MS, 120_000),
+      geoRanges: env.IMMUNE_GEO_RANGES || null,
+      geoRangesFile: env.IMMUNE_GEO_RANGES_FILE || null,
+    },
   };
 }
 
@@ -56,6 +73,8 @@ export interface Ctx {
   now(): number;
   /** Transport handed to the external firewall enforcers; tests point it at a fake provider. */
   externalFetch?: typeof fetch;
+  /** Country / ASN lookup for log drain entries; absent = the country dimension stays empty. */
+  geo?: GeoResolver;
 }
 
 export const count = (ctx: Ctx, metric: string, by = 1): void => {

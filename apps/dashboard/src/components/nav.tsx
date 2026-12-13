@@ -15,7 +15,9 @@ export function Nav({ items }: { items: NavItem[] }) {
   return (
     <nav className="nav" aria-label="Primary">
       {items.map((item) => {
-        const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        // The most specific item wins, so /demo is not lit while /demo/firewall is open.
+        const matches = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+        const active = matches(item.href) && !items.some((other) => other.href.length > item.href.length && matches(other.href));
         return (
           <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}>
             <span>{item.label}</span>

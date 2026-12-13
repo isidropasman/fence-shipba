@@ -7,6 +7,7 @@ import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import { Redis } from "ioredis";
 import pino, { type Logger } from "pino";
 import { z } from "zod";
+import { loadLocalGeoResolver } from "./adapters/geo.local-adapter";
 import { createSlackNotifier, slackSettings } from "./adapters/slack";
 import { audit, canSeeApp, type Config, type Ctx, loadConfig, lockApp, txResult } from "./core";
 import { createEventBus, type SecurityEvent } from "./events";
@@ -14,6 +15,7 @@ import { authenticate, bearer, createRouter, openApiDocument, sendError } from "
 import { agentRoutes } from "./routes/agent";
 import { appRoutes } from "./routes/apps";
 import { intelRoutes } from "./routes/intel";
+import { LOG_DRAIN_INGEST_ROUTE, logDrainRoutes, registerLogDrainIngest } from "./routes/log-drains";
 import { policyRoutes } from "./routes/policies";
 import { responseRoutes } from "./routes/response";
 import { ensureActiveKey } from "./services/bundles";
@@ -65,6 +67,8 @@ export interface Runtime {
 export async function createRuntime(options: BuildOptions = {}): Promise<Runtime> {
   const config: Config = { ...loadConfig(), ...options.config };
   const log = options.logger ?? pino({ level: config.logLevel, redact: ["req.headers.authorization", "*.botToken", "*.privateKeyPem", "*.signingSecret", "*.token"] });
+  const geo = loadLocalGeoResolver(config.logDrain);
+  if (!geo.ok) throw new Error(`invalid geo configuration: ${geo.error}`);
   const handle: DbHandle = createDb(config.databaseUrl);
   const redis = connectRedis(config.redisUrl, log);
   const ctx: Ctx = {
@@ -76,6 +80,7 @@ export async function createRuntime(options: BuildOptions = {}): Promise<Runtime
     metrics: new Map(),
     now: options.now ?? Date.now,
     externalFetch: options.externalFetch,
+    geo: geo.value ?? undefined,
   };
   await ensureActiveKey(ctx.db, ctx.now());
   return {
@@ -147,7 +152,9 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
   policyRoutes(route, ctx);
   responseRoutes(route, ctx);
   intelRoutes(route, ctx);
-  app.get("/v1/openapi.json", async () => openApiDocument([...registered, { method: "GET", path: "/v1/events/stream", auth: "user", scope: "read", summary: "SSE stream of security events" }], config.publicUrl));
+  logDrainRoutes(route, ctx);
+  await registerLogDrainIngest(app, ctx);
+  app.get("/v1/openapi.json", async () => openApiDocument([...registered, LOG_DRAIN_INGEST_ROUTE, { method: "GET", path: "/v1/events/stream", auth: "user", scope: "read", summary: "SSE stream of security events" }], config.publicUrl));
 
   // Open streams would otherwise keep close() waiting forever on shutdown.
   const openStreams = new Set<ServerResponse>();

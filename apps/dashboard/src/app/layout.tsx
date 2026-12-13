@@ -47,7 +47,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <Nav items={items} />
             <div>
               <div className="nav-label">Demo</div>
-              <Nav items={[{ href: "/demo", label: "Split-screen demo" }]} />
+              <Nav items={[{ href: "/demo", label: "Split-screen demo" }, { href: "/demo/firewall", label: "Firewall demo" }]} />
             </div>
             <div className="sidebar-foot">
               <span className="row tight">

@@ -11,6 +11,8 @@ export interface DashboardEnv {
   demoProtectedUrl: string;
   demoUnprotectedControlUrl: string;
   demoProtectedControlUrl: string;
+  /** Application shown in the left panel of /demo/firewall. The only source of that URL: nothing from the request is ever framed. */
+  demoTargetUrl: string | null;
 }
 
 let cache: { file: string; mtimeMs: number; values: Record<string, string> } | null = null;
@@ -64,5 +66,6 @@ export function getEnv(): DashboardEnv {
     demoProtectedUrl: (pick("IMMUNE_DEMO_PROTECTED_URL") ?? "http://localhost:4202").replace(/\/+$/, ""),
     demoUnprotectedControlUrl: (pick("IMMUNE_DEMO_UNPROTECTED_CONTROL_URL") ?? "http://localhost:4211").replace(/\/+$/, ""),
     demoProtectedControlUrl: (pick("IMMUNE_DEMO_PROTECTED_CONTROL_URL") ?? "http://localhost:4212").replace(/\/+$/, ""),
+    demoTargetUrl: pick("IMMUNE_DEMO_TARGET_URL"),
   };
 }

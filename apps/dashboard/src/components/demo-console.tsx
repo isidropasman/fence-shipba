@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callControlPlane } from "@/lib/browser-api";
 import { fmtClock } from "@/lib/format";
-import type { QuarantineView, SecurityEvent } from "@/lib/types";
+import { type QuarantineView, SECURITY_EVENT_TYPES, type SecurityEvent } from "@/lib/types";
 
 type Side = "unprotected" | "protected";
 type Rec = Record<string, unknown>;
@@ -78,8 +78,6 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-const EVENT_TYPES = ["enforcement", "incident.created", "incident.updated", "quarantine.updated", "policy.updated", "bundle.published", "bundle.ack", "approval.created", "approval.decided", "agent.registered"] as const;
-
 function describeEvent(e: SecurityEvent): { tone: Tone; label: string; text: string } {
   const d = e.data;
   switch (e.type) {
@@ -105,6 +103,12 @@ function describeEvent(e: SecurityEvent): { tone: Tone; label: string; text: str
       const a = rec(d.approval);
       return { tone: "warn", label: "APPROVAL", text: `${str(a, "status") ?? ""} · ${str(a, "summary") ?? ""}` };
     }
+    case "policy.external":
+      return { tone: str(d, "status") === "active" ? "ok" : "warn", label: "FIREWALL", text: `${str(d, "provider") ?? ""} ${str(d, "status") ?? ""}${str(d, "resourceId") ? ` · rule ${str(d, "resourceId")}` : ""}` };
+    case "log-drain.batch":
+      return { tone: "neutral", label: "LOGS", text: `${num(d, "accepted") ?? 0} entries accepted · ${num(d, "skipped") ?? 0} skipped · ${num(d, "findings") ?? 0} findings` };
+    case "log-drain.finding":
+      return { tone: "warn", label: "FINDING", text: `${str(d, "kind") ?? ""} ${str(d, "value") ?? ""} · suggested ${str(d, "suggestedAction") ?? "?"}` };
     default:
       return { tone: "neutral", label: e.type.slice(0, 8).toUpperCase(), text: JSON.stringify(d).slice(0, 120) };
   }
@@ -212,7 +216,7 @@ export function DemoConsole({ applicationId, controlPlaneError, unprotected, pro
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       refreshTimer.current = setTimeout(() => void refreshControlPlane(), 400);
     };
-    for (const type of EVENT_TYPES) source.addEventListener(type, onEvent);
+    for (const type of SECURITY_EVENT_TYPES) source.addEventListener(type, onEvent);
     return () => source.close();
   }, [applicationId, refreshControlPlane]);
 

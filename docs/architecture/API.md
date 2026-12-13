@@ -51,6 +51,7 @@ Every route below lists the scope it needs. Missing/invalid token → 401. Valid
 | `GET /v1/openapi.json` | OpenAPI 3.1 document |
 | `POST /v1/integrations/slack/interactions` | Slack-signed (`X-Slack-Signature`, `X-Slack-Request-Timestamp`), `application/x-www-form-urlencoded` with `payload=`; `200 { ok: true, text }` |
 | `POST /v1/integrations/slack/events` | Slack-signed JSON; answers `url_verification` with `{ challenge }`, otherwise `200 { ok: true }` |
+| `POST /v1/integrations/vercel/log-drain/:drainId` | Vercel log drain delivery (NDJSON or JSON array). Authenticated by `x-vercel-signature` (hex HMAC-SHA1 of the raw body with the drain's secret); a bearer token is ignored. `202 IngestSummary`; see "Log drains" |
 
 ## Agent-facing (agent key)
 
@@ -293,6 +294,47 @@ ExternalIntegration = { connected: boolean, applicationId?: string|null /* appli
 
 `capabilities` is asked from the provider on every call (`permissions` lists what the token was actually seen to be allowed to do); `error` replaces it when the provider cannot be reached. Credentials are stored like the Slack ones (the `integrations.config` column), are never returned by any route and never written to the audit log (only the key names are). The local outbox is tenant-wide, so tokens with an application allow-list (MCP) get 403 `forbidden` on it.
 
+### Log drains (Vercel) — traffic by origin → rule proposals
+
+A drain delivers the customer's request logs; a deterministic detector (`@immune/log-drain`) keeps a baseline per origin (country, `/24` or `/48` network, user-agent family) and reports the origins that deviate from it when a 5-minute window closes. Each reported origin becomes one **DRAFT** policy through the ordinary proposal pipeline; nothing is enforced or sent to a firewall until a person walks it through validate → submit → approve → enforce.
+
+```ts
+LogDrain = { id, applicationId, provider: "vercel", label, ingestUrl, createdAt, lastReceivedAt: number|null,
+             counters: { batches, entriesReceived, entriesAccepted, entriesSkipped, findings },
+             baseline: { windowsLearned, windowsRequired /* no finding before this many */, openWindowStart: number|null },
+             detector: { windowSeconds /* 300 unless set at registration */, proposeKinds: ("country"|"cidr"|"user-agent")[] } }
+IngestSummary = { drainId, format: "ndjson"|"json-array", received, accepted, skipped, late /* older than the previous window, dropped */, findings,
+                  suppressed /* findings for an origin kind this drain does not propose */,
+                  proposals: { proposalId, policyId, kind, value, deduplicated: boolean, occurrences }[] }
+DrainProposal = { id, applicationId, drainId, kind: "country"|"cidr"|"user-agent", value, policyId, rules: string[] /* detector rules that fired */,
+                  suggestedAction: "deny"|"challenge"|"log", requiresReview: boolean, rationale,
+                  evidence: { windowStart, windowEnd, sampleCount, observed: { requests, total, share, errorRatio, sensitiveRatio },
+                              baseline: { requests, total, share, errorRatio, sensitiveRatio, windows, overallErrorRatio, overallSensitiveRatio } },
+                  occurrences /* windows in which the origin was reported */, lastWindowStart, firstSeenAt, lastSeenAt,
+                  policy: { id, title, status, mode, revision, action, scope, conditions, explanation }, external: ExternalState[] }
+```
+
+| Route | Scope | Request | Response |
+|---|---|---|---|
+| `POST /v1/integrations/vercel/log-drains` | `integrations:write` | `{ applicationId, label?, secret? (16–256 chars: the secret Vercel already holds; omitted = one is generated), detector?: { windowSeconds? (integer 10–3600, default 300), proposeKinds? (non-empty subset of "country", "cidr", "user-agent"; default all) } }` | `201 { drain: LogDrain, ingestUrl, secret, signatureHeader: "x-vercel-signature" }` — the only response that ever carries the secret |
+| `GET /v1/integrations/vercel/log-drains?applicationId=` | `read` | | `{ items: LogDrain[] }` (newest first, max 200) |
+| `DELETE /v1/integrations/vercel/log-drains/:id` | `integrations:write` | | `204`; the secret and the learned baseline are erased, deliveries answer 404 |
+| `GET /v1/integrations/vercel/log-drains/proposals?applicationId=&limit=` | `read` | | `{ items: DrainProposal[] }` (most recently seen first) |
+
+**Ingest** (`POST /v1/integrations/vercel/log-drain/:drainId`, listed under Unauthenticated): 404 unknown or deleted drain · 403 `forbidden` "invalid drain signature" for a missing, malformed or wrong signature alike · 413 body over `IMMUNE_LOG_DRAIN_MAX_BODY_BYTES` (default 4 MiB) · 429 + `Retry-After` over `IMMUNE_LOG_DRAIN_MAX_BATCHES_PER_MINUTE` (default 600, counted per drain after the signature is verified, per process) · 400 a body that starts with `[` and is not a JSON array · 202 otherwise. At most 20 000 records per batch are read; records without `proxy` (build output) or without `proxy.clientIp` are counted in `skipped`. Batches of one drain are serialized with a row lock and the detector state is stored with each batch.
+
+**Finding → policy.** `country` → `request.country in [value]`; `cidr` → `request.ip in-cidr [value]`; `user-agent` → `request.userAgent contains value`. Category `application`, action always `deny` (there is no challenge action), `source = { kind: "behavioral-learning", generatedBy: "deterministic", ref: "log-drain:<drainId>" }`, the evidence line and the detector's rationale are copied into the policy, and `scope.routes` is `<prefix>*` for each sensitive prefix when the proposal came from the sensitive-path rule. When several detector rules fire for one origin in one window, the one with the strongest suggestion decides scope and wording. `suggestedAction: "challenge"` or `"log"` sets `requiresReview: true` and says so in the policy's explanation; `"log"` also proposes `mode: "shadow"`. `confidence` is an ordinal restatement of the suggestion (deny 0.8, challenge 0.6, log 0.3), not a measured probability. The candidate passes `validatePolicyStatic` before it is stored; a finding the policy language cannot express (requests without a user agent) is dropped and counted in the batch event.
+
+**Per-drain detector settings.** `detector.windowSeconds` changes the window length for that drain only; every threshold stays the `@immune/log-drain` default. `detector.proposeKinds` limits which origin kinds become proposals: findings of the other kinds are still detected (and kept out of the baseline) but are only counted in `suppressed`. Use `["user-agent"]` when the traffic a drain carries shares one origin address, so that a network or country rule could only describe the sender. Settings are fixed at registration (delete and register again to change them).
+
+**Deduplication.** One `DrainProposal` per `(application, kind, value)`. While its policy is in any status other than `REVOKED` / `SUPERSEDED`, a new finding for that origin only updates `evidence`, `rules`, `occurrences` and `lastSeenAt`; the policy is not touched. After that a new DRAFT is created and the row points at it.
+
+**Country.** Vercel's drain carries no client country. It is resolved from a local range table (`IMMUNE_GEO_RANGES` inline JSON or `IMMUNE_GEO_RANGES_FILE`, an array of `{ cidr, country?, asn? }`) — a local adapter, not a geolocation database. Without a table there are no country findings, only network and user-agent ones.
+
+**Quiet drains.** A window is evaluated when a later entry arrives. The worker job `log-drain-window-close` (every minute) closes the window of a drain whose window is over and that received nothing for `IMMUNE_LOG_DRAIN_IDLE_CLOSE_MS` (default 120 000).
+
+**Limitations.** The drain secret is stored as given, like the other integration credentials (`integrations.config`): verifying the HMAC needs the raw value. There is no secret rotation (delete and register again). Revoking a DRAFT proposal does not silence its origin: if the anomaly persists it is proposed again.
+
 ### Authority
 
 | Route | Scope | Request | Response |
@@ -329,6 +371,9 @@ SecurityEventType = "enforcement"        // data: EnforcementRecord & { agentId 
                   | "bundle.ack"                                 // data: { revision, agentId, status }
                   | "approval.created" | "approval.decided"      // data: { approval: Approval }
                   | "agent.registered"                           // data: { agentId, instanceId }
+                  | "log-drain.batch"                            // data: { drainId, format, received, accepted, skipped, skippedByReason, late, findings, suppressed, unrepresentable, openWindowStart,
+                                                                 //         sample: { at, method, path, status, network /* /24 or /48, never the address */, country, userAgent /* family */ }[] (last 20 lines), sampleOmitted }
+                  | "log-drain.finding"                          // data: { drainId, proposalId, policyId, kind, value, rules, suggestedAction, requiresReview, deduplicated, occurrences, rationale, evidence }
 ```
 
 Events fan out through Redis pub/sub when Redis is up (multi-instance), in-process otherwise.

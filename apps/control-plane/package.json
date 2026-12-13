@@ -22,6 +22,7 @@
     "@immune/enforcer-sdk": "workspace:*",
     "@immune/enforcer-vercel": "workspace:*",
     "@immune/incident-engine": "workspace:*",
+    "@immune/log-drain": "workspace:*",
     "@immune/policy-engine": "workspace:*",
     "@immune/policy-schema": "workspace:*",
     "@immune/security": "workspace:*",
