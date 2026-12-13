@@ -9,6 +9,7 @@
   "scripts": {
     "typecheck": "pnpm -r --parallel --if-present typecheck",
     "test": "pnpm -r --workspace-concurrency=4 --if-present test",
+    "test:compat": "pnpm --filter @immune/tests-compat test:compat",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "infra:up": "docker compose up -d --wait",

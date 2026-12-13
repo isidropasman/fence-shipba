@@ -36,6 +36,8 @@ export interface RouteDef<A extends AuthKind, Q extends z.ZodTypeAny, B extends 
   query?: Q;
   body?: B;
   params?: P;
+  /** Overrides the server-wide body limit for this route. */
+  bodyLimit?: number;
   handler(input: Handled<A, z.infer<Q>, z.infer<B>, z.infer<P>>): Promise<R<Reply>>;
 }
 
@@ -99,6 +101,7 @@ export function createRouter(app: FastifyInstance, ctx: Ctx) {
     app.route({
       method: def.method,
       url: def.path,
+      ...(def.bodyLimit === undefined ? {} : { bodyLimit: def.bodyLimit }),
       handler: async (req, reply) => {
         const requestId = req.id;
         let principal: Principal | null = null;

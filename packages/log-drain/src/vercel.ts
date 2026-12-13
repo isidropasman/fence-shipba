@@ -12,6 +12,8 @@ export interface NormalizedLogEntry {
   method: string;
   /** Without query string. */
   path: string;
+  /** Raw query string without the leading "?", when the source delivers one. Absent when the request had none. */
+  query?: string;
   status: number;
 }
 
@@ -49,6 +51,7 @@ export interface DrainParseReport {
 
 const MAX_USER_AGENT_LENGTH = 512;
 const MAX_PATH_LENGTH = 2048;
+const MAX_QUERY_LENGTH = 2048;
 
 const proxySchema = z.object({
   timestamp: z.number().finite().positive(),
@@ -96,6 +99,9 @@ function normalize(record: unknown): Outcome {
     path: path.length === 0 ? "/" : path,
     status,
   };
+  // Vercel documents `proxy.path` as the request path with its query parameters.
+  const query = queryStart === -1 ? "" : rawPath.slice(queryStart + 1, queryStart + 1 + MAX_QUERY_LENGTH);
+  if (query.length > 0) entry.query = query;
   if (rawUserAgent !== undefined) entry.userAgent = rawUserAgent.slice(0, MAX_USER_AGENT_LENGTH);
   return { kind: "entry", entry, requestKey: log.requestId ?? proxy.vercelId };
 }

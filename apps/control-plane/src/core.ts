@@ -26,6 +26,9 @@ export interface Config {
   platformOperators: readonly string[];
   /** How long a request waits for the customer's firewall API before answering; the external call keeps running after that. */
   externalSyncWaitMs: number;
+  /** API roots for the repository link; overridden for GitHub Enterprise Server or a private registry. */
+  githubApiUrl: string;
+  npmRegistryUrl: string;
   logDrain: {
     maxBodyBytes: number;
     maxBatchesPerMinute: number;
@@ -34,6 +37,21 @@ export interface Config {
     /** Local geo table (JSON array of `{ cidr, country?, asn? }`), inline or as a file path. Neither set = no country dimension. */
     geoRanges: string | null;
     geoRangesFile: string | null;
+  };
+  codeInventory: {
+    maxBodyBytes: number;
+    /** DRAFT policies one publish may create; the rest stay as rows without a policy and are drafted by the next publish. */
+    maxDraftsPerPublish: number;
+    historyKept: number;
+  };
+  logSources: {
+    pullIntervalMs: number;
+    /** A pull never asks for events newer than now minus this: the provider needs time to index them. */
+    indexingMarginMs: number;
+    /** Each pull re-reads this much before its cursor, to catch events indexed late; event ids keep them from counting twice. */
+    overlapMs: number;
+    maxEventsPerRun: number;
+    maxBackoffMs: number;
   };
 }
 
@@ -53,12 +71,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: env.LOG_LEVEL ?? "info",
     platformOperators: (env.IMMUNE_PLATFORM_OPERATORS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     externalSyncWaitMs: num(env.IMMUNE_EXTERNAL_SYNC_WAIT_MS, 8000),
+    githubApiUrl: env.IMMUNE_GITHUB_API_URL || "https://api.github.com",
+    npmRegistryUrl: env.IMMUNE_NPM_REGISTRY_URL || "https://registry.npmjs.org",
     logDrain: {
       maxBodyBytes: num(env.IMMUNE_LOG_DRAIN_MAX_BODY_BYTES, 4 * 1024 * 1024),
       maxBatchesPerMinute: num(env.IMMUNE_LOG_DRAIN_MAX_BATCHES_PER_MINUTE, 600),
       idleCloseMs: num(env.IMMUNE_LOG_DRAIN_IDLE_CLOSE_MS, 120_000),
       geoRanges: env.IMMUNE_GEO_RANGES || null,
       geoRangesFile: env.IMMUNE_GEO_RANGES_FILE || null,
+    },
+    codeInventory: {
+      maxBodyBytes: num(env.IMMUNE_CODE_INVENTORY_MAX_BODY_BYTES, 2 * 1024 * 1024),
+      maxDraftsPerPublish: num(env.IMMUNE_CODE_INVENTORY_MAX_DRAFTS, 200),
+      historyKept: 20,
+    },
+    logSources: {
+      pullIntervalMs: num(env.IMMUNE_LOG_SOURCE_PULL_INTERVAL_MS, 60_000),
+      indexingMarginMs: num(env.IMMUNE_LOG_SOURCE_INDEXING_MARGIN_MS, 60_000),
+      overlapMs: num(env.IMMUNE_LOG_SOURCE_OVERLAP_MS, 120_000),
+      maxEventsPerRun: num(env.IMMUNE_LOG_SOURCE_MAX_EVENTS, 5000),
+      maxBackoffMs: num(env.IMMUNE_LOG_SOURCE_MAX_BACKOFF_MS, 15 * 60_000),
     },
   };
 }

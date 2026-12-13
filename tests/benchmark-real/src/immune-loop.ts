@@ -85,6 +85,11 @@ export interface ImmuneLoopOptions {
    * lifecycle. false: everything is computed and nothing is applied.
    */
   enforce: boolean;
+  /**
+   * true: the learning-phase log is skipped entirely, as if Immune had been connected the moment the
+   * measurement starts. No profile, no allowlist, no detector baseline.
+   */
+  coldStart?: boolean;
   funnel?: FunnelConfig;
   learner?: LearnerConfig;
   detector?: DetectorConfig;
@@ -232,6 +237,18 @@ export function createImmuneLoop(options: ImmuneLoopOptions): ImmuneLoop {
       offset = chunk.value.nextOffset;
       const lab = parseLabDrain(chunk.value.text);
       invalid += lab.invalid;
+      if (options.coldStart === true) {
+        return {
+          ok: true,
+          value: {
+            logEntries: lab.entries.length,
+            learnedFrom: 0,
+            skippedDeniedAtEdge: 0,
+            skippedSignatureHit: 0,
+            profile: buildProfile(learner, learnerConfig, "partial"),
+          },
+        };
+      }
       let skippedDeniedAtEdge = 0;
       let skippedSignatureHit = 0;
       for (const entry of lab.entries) {

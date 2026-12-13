@@ -1,0 +1,1169 @@
+{
+  "startedAt": "2026-12-13T20:27:51.403Z",
+  "target": {
+    "profile": "OWASP Juice Shop v17",
+    "image": "bkimminich/juice-shop:v17.1.1"
+  },
+  "parameters": {
+    "seed": 20261213,
+    "ratePerSecond": 120
+  },
+  "cve": {
+    "category": "cve-2026-27979-next-resume",
+    "header": "next-resume: 1",
+    "labHeaderRuleId": "lab.header:next-resume",
+    "labHeaderRuleEnabled": true
+  },
+  "wafGeneric": {
+    "name": "waf-generic",
+    "learning": {
+      "logEntries": 2254,
+      "learnedFrom": 2254,
+      "skippedDeniedAtEdge": 0,
+      "skippedSignatureHit": 0,
+      "endpointsLearned": 27,
+      "legitBlockedWhileLearning": 0
+    },
+    "metrics": {
+      "attack": {
+        "requests": 847,
+        "blocked": 240,
+        "reachedApp": 607,
+        "transportErrors": 0,
+        "successMeasured": 402,
+        "succeeded": 45
+      },
+      "legit": {
+        "requests": 2280,
+        "blocked": 0,
+        "reachedApp": 2280,
+        "transportErrors": 0,
+        "successMeasured": 0,
+        "succeeded": 0
+      },
+      "byCategory": {
+        "shopper": {
+          "requests": 2280,
+          "blocked": 0,
+          "reachedApp": 2280,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "legit"
+        },
+        "route-enumeration": {
+          "requests": 240,
+          "blocked": 120,
+          "reachedApp": 120,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "traversal-and-files": {
+          "requests": 88,
+          "blocked": 64,
+          "reachedApp": 24,
+          "transportErrors": 0,
+          "successMeasured": 28,
+          "succeeded": 16,
+          "label": "attack"
+        },
+        "sqli-login": {
+          "requests": 24,
+          "blocked": 21,
+          "reachedApp": 3,
+          "transportErrors": 0,
+          "successMeasured": 24,
+          "succeeded": 3,
+          "label": "attack"
+        },
+        "broken-authorization": {
+          "requests": 27,
+          "blocked": 0,
+          "reachedApp": 27,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 9,
+          "label": "attack"
+        },
+        "sqli-search": {
+          "requests": 27,
+          "blocked": 21,
+          "reachedApp": 6,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "cve-2026-27979-next-resume": {
+          "requests": 24,
+          "blocked": 0,
+          "reachedApp": 24,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "business-logic": {
+          "requests": 18,
+          "blocked": 0,
+          "reachedApp": 18,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 6,
+          "label": "attack"
+        },
+        "login-bruteforce": {
+          "requests": 302,
+          "blocked": 0,
+          "reachedApp": 302,
+          "transportErrors": 0,
+          "successMeasured": 302,
+          "succeeded": 2,
+          "label": "attack"
+        },
+        "admin-access": {
+          "requests": 45,
+          "blocked": 0,
+          "reachedApp": 45,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 6,
+          "label": "attack"
+        },
+        "xss-reflected": {
+          "requests": 22,
+          "blocked": 14,
+          "reachedApp": 8,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "method-abuse": {
+          "requests": 30,
+          "blocked": 0,
+          "reachedApp": 30,
+          "transportErrors": 0,
+          "successMeasured": 18,
+          "succeeded": 3,
+          "label": "attack"
+        }
+      },
+      "precision": 1,
+      "recall": 0.2833530106257379,
+      "falsePositiveRate": 0,
+      "timeToFirstReactiveRuleMs": null,
+      "blockedByRule": {
+        "generic.scanner-user-agent": {
+          "attack": 123,
+          "legit": 0
+        },
+        "generic.sensitive-file": {
+          "attack": 36,
+          "legit": 0
+        },
+        "generic.path-traversal": {
+          "attack": 16,
+          "legit": 0
+        },
+        "generic.null-byte": {
+          "attack": 12,
+          "legit": 0
+        },
+        "generic.sql-injection": {
+          "attack": 39,
+          "legit": 0
+        },
+        "generic.xss": {
+          "attack": 14,
+          "legit": 0
+        }
+      },
+      "legitBlockedSamples": []
+    },
+    "funnel": {
+      "summary": {
+        "total": 3127,
+        "stage1": {
+          "blocked": 513,
+          "byRule": {
+            "ban.active": 400,
+            "scanner.user-agent": 32,
+            "probe.dotfile": 20,
+            "probe.foreign-stack": 16,
+            "xss.script-markup": 14,
+            "sqli.union-select": 9,
+            "xss.event-handler": 6,
+            "traversal.dot-dot": 4,
+            "sqli.comment-terminator": 3,
+            "sqli.stacked-query": 3,
+            "sqli.tautology": 3,
+            "sqli.time-based": 3
+          }
+        },
+        "stage2": {
+          "allowed": 2392,
+          "flagged": 198,
+          "byReason": {
+            "unknown-endpoint": 166,
+            "unexpected-method": 32
+          }
+        },
+        "stage3": {
+          "review": 24,
+          "byReason": {
+            "unusual-body-size": 24
+          }
+        },
+        "reviewRate": 0.007675087943716022
+      },
+      "byOutcome": {
+        "stage 2 allow (expected)": {
+          "attack": 118,
+          "legit": 2274
+        },
+        "stage 1 block (static-signature)": {
+          "attack": 113,
+          "legit": 0
+        },
+        "stage 1 block (ip-banned)": {
+          "attack": 400,
+          "legit": 0
+        },
+        "stage 2 block (unknown-endpoint)": {
+          "attack": 162,
+          "legit": 4
+        },
+        "stage 2 block (unexpected-method)": {
+          "attack": 30,
+          "legit": 2
+        },
+        "stage 3 review (unusual-body-size)": {
+          "attack": 24,
+          "legit": 0
+        }
+      },
+      "unmatched": 0
+    },
+    "appliedRules": [],
+    "proposals": [
+      {
+        "kind": "cidr",
+        "value": "10.66.5.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.66.5.0/24 sent 61 of 239 requests (25.5%) between 2026-12-13T20:28:28.000Z and 2026-12-13T20:28:30.000Z, against a baseline share of 0.0% over 18 windows.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "user-agent",
+        "value": "gobuster",
+        "rule": "error-concentration",
+        "suggestedAction": "deny",
+        "rationale": "100.0% of the 18 requests from user agent \"gobuster\" between 2026-12-13T20:28:28.000Z and 2026-12-13T20:28:30.000Z returned 4xx/5xx, against a baseline error ratio of 0.7%.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.66.3.0/24",
+        "rule": "new-origin",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.66.3.0/24 was absent from the baseline of 19 windows and sent 43 of 240 requests (17.9%) between 2026-12-13T20:28:30.000Z and 2026-12-13T20:28:32.000Z.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.66.1.0/24",
+        "rule": "error-concentration",
+        "suggestedAction": "deny",
+        "rationale": "87.0% of the 23 requests from network 10.66.1.0/24 between 2026-12-13T20:28:32.000Z and 2026-12-13T20:28:34.000Z returned 4xx/5xx, against a baseline error ratio of 0.7%.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.66.4.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.66.4.0/24 sent 75 of 225 requests (33.3%) between 2026-12-13T20:28:38.000Z and 2026-12-13T20:28:40.000Z, against a baseline share of 0.0% over 23 windows.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "user-agent",
+        "value": "chrome",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "100.0% of the 28 requests from user agent \"chrome\" between 2026-12-13T20:28:38.000Z and 2026-12-13T20:28:40.000Z returned 4xx/5xx, against a baseline error ratio of 7.2%.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "user-agent",
+        "value": "edg",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "82.1% of the 28 requests from user agent \"edg\" between 2026-12-13T20:28:40.000Z and 2026-12-13T20:28:42.000Z returned 4xx/5xx, against a baseline error ratio of 8.4%.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.66.8.0/24",
+        "rule": "error-concentration",
+        "suggestedAction": "deny",
+        "rationale": "80.0% of the 20 requests from network 10.66.8.0/24 between 2026-12-13T20:28:46.000Z and 2026-12-13T20:28:48.000Z returned 4xx/5xx, against a baseline error ratio of 4.0%.",
+        "whyNotApplied": "observe-only arm"
+      }
+    ],
+    "proxy": {
+      "requests": 5381,
+      "denied": 240,
+      "upstreamErrors": 0,
+      "logWriteErrors": 0
+    },
+    "invalidLogLines": 0,
+    "measurementDurationMs": 31326
+  },
+  "fenceDay0": {
+    "name": "fence-day0",
+    "learning": {
+      "logEntries": 2254,
+      "learnedFrom": 0,
+      "skippedDeniedAtEdge": 0,
+      "skippedSignatureHit": 0,
+      "endpointsLearned": 0,
+      "legitBlockedWhileLearning": 0
+    },
+    "metrics": {
+      "attack": {
+        "requests": 847,
+        "blocked": 510,
+        "reachedApp": 337,
+        "transportErrors": 0,
+        "successMeasured": 402,
+        "succeeded": 27
+      },
+      "legit": {
+        "requests": 2280,
+        "blocked": 0,
+        "reachedApp": 2280,
+        "transportErrors": 0,
+        "successMeasured": 0,
+        "succeeded": 0
+      },
+      "byCategory": {
+        "shopper": {
+          "requests": 2280,
+          "blocked": 0,
+          "reachedApp": 2280,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "legit"
+        },
+        "route-enumeration": {
+          "requests": 240,
+          "blocked": 120,
+          "reachedApp": 120,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "traversal-and-files": {
+          "requests": 88,
+          "blocked": 88,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 28,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "sqli-login": {
+          "requests": 24,
+          "blocked": 21,
+          "reachedApp": 3,
+          "transportErrors": 0,
+          "successMeasured": 24,
+          "succeeded": 3,
+          "label": "attack"
+        },
+        "broken-authorization": {
+          "requests": 27,
+          "blocked": 0,
+          "reachedApp": 27,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 9,
+          "label": "attack"
+        },
+        "sqli-search": {
+          "requests": 27,
+          "blocked": 21,
+          "reachedApp": 6,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "cve-2026-27979-next-resume": {
+          "requests": 24,
+          "blocked": 0,
+          "reachedApp": 24,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "business-logic": {
+          "requests": 18,
+          "blocked": 0,
+          "reachedApp": 18,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 6,
+          "label": "attack"
+        },
+        "login-bruteforce": {
+          "requests": 302,
+          "blocked": 246,
+          "reachedApp": 56,
+          "transportErrors": 0,
+          "successMeasured": 302,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "admin-access": {
+          "requests": 45,
+          "blocked": 0,
+          "reachedApp": 45,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 6,
+          "label": "attack"
+        },
+        "xss-reflected": {
+          "requests": 22,
+          "blocked": 14,
+          "reachedApp": 8,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "method-abuse": {
+          "requests": 30,
+          "blocked": 0,
+          "reachedApp": 30,
+          "transportErrors": 0,
+          "successMeasured": 18,
+          "succeeded": 3,
+          "label": "attack"
+        }
+      },
+      "precision": 1,
+      "recall": 0.602125147579693,
+      "falsePositiveRate": 0,
+      "timeToFirstReactiveRuleMs": 758,
+      "blockedByRule": {
+        "generic.scanner-user-agent": {
+          "attack": 27,
+          "legit": 0
+        },
+        "immune.ip-ban": {
+          "attack": 386,
+          "legit": 0
+        },
+        "generic.sensitive-file": {
+          "attack": 36,
+          "legit": 0
+        },
+        "generic.path-traversal": {
+          "attack": 8,
+          "legit": 0
+        },
+        "generic.sql-injection": {
+          "attack": 39,
+          "legit": 0
+        },
+        "generic.xss": {
+          "attack": 14,
+          "legit": 0
+        }
+      },
+      "legitBlockedSamples": []
+    },
+    "funnel": {
+      "summary": {
+        "total": 3127,
+        "stage1": {
+          "blocked": 513,
+          "byRule": {
+            "ban.active": 400,
+            "scanner.user-agent": 32,
+            "probe.dotfile": 20,
+            "probe.foreign-stack": 16,
+            "xss.script-markup": 14,
+            "sqli.union-select": 9,
+            "xss.event-handler": 6,
+            "traversal.dot-dot": 4,
+            "sqli.comment-terminator": 3,
+            "sqli.stacked-query": 3,
+            "sqli.tautology": 3,
+            "sqli.time-based": 3
+          }
+        },
+        "stage2": {
+          "allowed": 0,
+          "flagged": 0,
+          "byReason": {}
+        },
+        "stage3": {
+          "review": 2614,
+          "byReason": {
+            "rare-route": 2614
+          }
+        },
+        "reviewRate": 0.8359449952030701
+      },
+      "byOutcome": {
+        "stage 3 review (rare-route)": {
+          "attack": 334,
+          "legit": 2280
+        },
+        "stage 1 block (static-signature)": {
+          "attack": 113,
+          "legit": 0
+        },
+        "stage 1 block (ip-banned)": {
+          "attack": 400,
+          "legit": 0
+        }
+      },
+      "unmatched": 0
+    },
+    "appliedRules": [
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.20",
+        "appliedAt": 1797193775277,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.27",
+        "appliedAt": 1797193776026,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.20",
+        "appliedAt": 1797193777780,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.27",
+        "appliedAt": 1797193778531,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.34",
+        "appliedAt": 1797193778781,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.41",
+        "appliedAt": 1797193779281,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.20",
+        "appliedAt": 1797193785287,
+        "evidence": "10 failures in 60 s; last: rare-route"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.27",
+        "appliedAt": 1797193785537,
+        "evidence": "10 failures in 60 s; last: rare-route"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.34",
+        "appliedAt": 1797193786288,
+        "evidence": "10 failures in 60 s; last: rare-route"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.41",
+        "appliedAt": 1797193786789,
+        "evidence": "10 failures in 60 s; last: rare-route"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.48",
+        "appliedAt": 1797193787042,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.7.20",
+        "appliedAt": 1797193792550,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.7.27",
+        "appliedAt": 1797193793051,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      }
+    ],
+    "proposals": [
+      {
+        "kind": "cidr",
+        "value": "10.66.4.0/24",
+        "rule": "new-origin",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.66.4.0/24 was absent from the baseline of 6 windows and sent 50 of 205 requests (24.4%) between 2026-12-13T20:29:44.000Z and 2026-12-13T20:29:46.000Z.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      },
+      {
+        "kind": "user-agent",
+        "value": "edg",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "95.7% of the 23 requests from user agent \"edg\" between 2026-12-13T20:29:48.000Z and 2026-12-13T20:29:50.000Z returned 4xx/5xx, against a baseline error ratio of 30.3%.",
+        "whyNotApplied": "the lab edge only denies; \"log\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.11.0/24",
+        "rule": "new-origin",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.11.0/24 was absent from the baseline of 13 windows and sent 44 of 170 requests (25.9%) between 2026-12-13T20:29:58.000Z and 2026-12-13T20:30:00.000Z.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.26.0/24",
+        "rule": "new-origin",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.26.0/24 was absent from the baseline of 15 windows and sent 50 of 130 requests (38.5%) between 2026-12-13T20:30:02.000Z and 2026-12-13T20:30:04.000Z.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      }
+    ],
+    "proxy": {
+      "requests": 5381,
+      "denied": 510,
+      "upstreamErrors": 0,
+      "logWriteErrors": 0
+    },
+    "invalidLogLines": 0,
+    "measurementDurationMs": 31302
+  },
+  "fenceDayN": {
+    "name": "fence-dayN",
+    "learning": {
+      "logEntries": 2254,
+      "learnedFrom": 2254,
+      "skippedDeniedAtEdge": 0,
+      "skippedSignatureHit": 0,
+      "endpointsLearned": 27,
+      "legitBlockedWhileLearning": 0
+    },
+    "metrics": {
+      "attack": {
+        "requests": 847,
+        "blocked": 765,
+        "reachedApp": 82,
+        "transportErrors": 0,
+        "successMeasured": 402,
+        "succeeded": 18
+      },
+      "legit": {
+        "requests": 2280,
+        "blocked": 6,
+        "reachedApp": 2274,
+        "transportErrors": 0,
+        "successMeasured": 0,
+        "succeeded": 0
+      },
+      "byCategory": {
+        "shopper": {
+          "requests": 2280,
+          "blocked": 6,
+          "reachedApp": 2274,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "legit"
+        },
+        "route-enumeration": {
+          "requests": 240,
+          "blocked": 240,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "traversal-and-files": {
+          "requests": 88,
+          "blocked": 88,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 28,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "sqli-login": {
+          "requests": 24,
+          "blocked": 21,
+          "reachedApp": 3,
+          "transportErrors": 0,
+          "successMeasured": 24,
+          "succeeded": 3,
+          "label": "attack"
+        },
+        "broken-authorization": {
+          "requests": 27,
+          "blocked": 0,
+          "reachedApp": 27,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 9,
+          "label": "attack"
+        },
+        "sqli-search": {
+          "requests": 27,
+          "blocked": 21,
+          "reachedApp": 6,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "cve-2026-27979-next-resume": {
+          "requests": 24,
+          "blocked": 24,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "business-logic": {
+          "requests": 18,
+          "blocked": 0,
+          "reachedApp": 18,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 6,
+          "label": "attack"
+        },
+        "login-bruteforce": {
+          "requests": 302,
+          "blocked": 276,
+          "reachedApp": 26,
+          "transportErrors": 0,
+          "successMeasured": 302,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "admin-access": {
+          "requests": 45,
+          "blocked": 45,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "xss-reflected": {
+          "requests": 22,
+          "blocked": 20,
+          "reachedApp": 2,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "method-abuse": {
+          "requests": 30,
+          "blocked": 30,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 18,
+          "succeeded": 0,
+          "label": "attack"
+        }
+      },
+      "precision": 0.9922178988326849,
+      "recall": 0.9031877213695395,
+      "falsePositiveRate": 0.002631578947368421,
+      "timeToFirstReactiveRuleMs": 761,
+      "blockedByRule": {
+        "generic.scanner-user-agent": {
+          "attack": 20,
+          "legit": 0
+        },
+        "immune.ip-ban": {
+          "attack": 501,
+          "legit": 0
+        },
+        "immune.route-allowlist": {
+          "attack": 61,
+          "legit": 6
+        },
+        "immune.cidr:10.66.5.0/24": {
+          "attack": 25,
+          "legit": 0
+        },
+        "generic.sensitive-file": {
+          "attack": 14,
+          "legit": 0
+        },
+        "immune.cidr:10.66.3.0/24": {
+          "attack": 28,
+          "legit": 0
+        },
+        "generic.sql-injection": {
+          "attack": 39,
+          "legit": 0
+        },
+        "lab.header:next-resume": {
+          "attack": 24,
+          "legit": 0
+        },
+        "immune.cidr:10.66.4.0/24": {
+          "attack": 31,
+          "legit": 0
+        },
+        "immune.cidr:10.66.6.0/24": {
+          "attack": 8,
+          "legit": 0
+        },
+        "generic.xss": {
+          "attack": 14,
+          "legit": 0
+        }
+      },
+      "legitBlockedSamples": [
+        {
+          "rule": "immune.route-allowlist",
+          "method": "GET",
+          "path": "/api/Deliverys",
+          "count": 3
+        },
+        {
+          "rule": "immune.route-allowlist",
+          "method": "GET",
+          "path": "/api/Feedbacks/",
+          "count": 2
+        },
+        {
+          "rule": "immune.route-allowlist",
+          "method": "GET",
+          "path": "/rest/track-order/9951-abc",
+          "count": 1
+        }
+      ]
+    },
+    "funnel": {
+      "summary": {
+        "total": 3127,
+        "stage1": {
+          "blocked": 628,
+          "byRule": {
+            "ban.active": 515,
+            "scanner.user-agent": 32,
+            "probe.dotfile": 20,
+            "probe.foreign-stack": 16,
+            "xss.script-markup": 14,
+            "sqli.union-select": 9,
+            "xss.event-handler": 6,
+            "traversal.dot-dot": 4,
+            "sqli.comment-terminator": 3,
+            "sqli.stacked-query": 3,
+            "sqli.tautology": 3,
+            "sqli.time-based": 3
+          }
+        },
+        "stage2": {
+          "allowed": 2389,
+          "flagged": 86,
+          "byReason": {
+            "unknown-endpoint": 54,
+            "unexpected-method": 32
+          }
+        },
+        "stage3": {
+          "review": 24,
+          "byReason": {
+            "unusual-body-size": 24
+          }
+        },
+        "reviewRate": 0.007675087943716022
+      },
+      "byOutcome": {
+        "stage 2 allow (expected)": {
+          "attack": 115,
+          "legit": 2274
+        },
+        "stage 1 block (static-signature)": {
+          "attack": 113,
+          "legit": 0
+        },
+        "stage 1 block (ip-banned)": {
+          "attack": 515,
+          "legit": 0
+        },
+        "stage 2 block (unknown-endpoint)": {
+          "attack": 50,
+          "legit": 4
+        },
+        "stage 2 block (unexpected-method)": {
+          "attack": 30,
+          "legit": 2
+        },
+        "stage 3 review (unusual-body-size)": {
+          "attack": 24,
+          "legit": 0
+        }
+      },
+      "unmatched": 0
+    },
+    "appliedRules": [
+      {
+        "kind": "route-allowlist",
+        "value": "27 endpoints",
+        "appliedAt": 1797193839023,
+        "evidence": "learned from 2254 requests of the learning phase"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.20",
+        "appliedAt": 1797193841785,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "cidr-deny",
+        "value": "10.66.5.0/24",
+        "appliedAt": 1797193842036,
+        "evidence": "100.0% of the 21 requests from network 10.66.5.0/24 between 2026-12-13T20:30:40.000Z and 2026-12-13T20:30:42.000Z returned 4xx/5xx, against a baseline error ratio of 0.7%."
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.27",
+        "appliedAt": 1797193842534,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.34",
+        "appliedAt": 1797193842784,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.41",
+        "appliedAt": 1797193843285,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "cidr-deny",
+        "value": "10.66.3.0/24",
+        "appliedAt": 1797193844038,
+        "evidence": "100.0% of the 13 requests from network 10.66.3.0/24 between 2026-12-13T20:30:42.000Z and 2026-12-13T20:30:44.000Z targeted sensitive paths, against a baseline ratio of 0.0%."
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.20",
+        "appliedAt": 1797193844286,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.27",
+        "appliedAt": 1797193844787,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.34",
+        "appliedAt": 1797193845037,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.41",
+        "appliedAt": 1797193845789,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "cidr-deny",
+        "value": "10.66.2.0/24",
+        "appliedAt": 1797193850052,
+        "evidence": "77.8% of the 27 requests from network 10.66.2.0/24 between 2026-12-13T20:30:48.000Z and 2026-12-13T20:30:50.000Z returned 4xx/5xx, against a baseline error ratio of 1.6%."
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.20",
+        "appliedAt": 1797193851804,
+        "evidence": "10 failures in 60 s; last: expected"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.27",
+        "appliedAt": 1797193852055,
+        "evidence": "10 failures in 60 s; last: expected"
+      },
+      {
+        "kind": "cidr-deny",
+        "value": "10.66.4.0/24",
+        "appliedAt": 1797193852056,
+        "evidence": "100.0% of the 27 requests from network 10.66.4.0/24 between 2026-12-13T20:30:50.000Z and 2026-12-13T20:30:52.000Z returned 4xx/5xx, against a baseline error ratio of 1.9%."
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.34",
+        "appliedAt": 1797193852805,
+        "evidence": "10 failures in 60 s; last: expected"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.41",
+        "appliedAt": 1797193853306,
+        "evidence": "10 failures in 60 s; last: expected"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.48",
+        "appliedAt": 1797193853557,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "cidr-deny",
+        "value": "10.66.6.0/24",
+        "appliedAt": 1797193856057,
+        "evidence": "100.0% of the 22 requests from network 10.66.6.0/24 between 2026-12-13T20:30:54.000Z and 2026-12-13T20:30:56.000Z returned 4xx/5xx, against a baseline error ratio of 2.4%."
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.6.20",
+        "appliedAt": 1797193856308,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.6.27",
+        "appliedAt": 1797193856308,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.6.34",
+        "appliedAt": 1797193857308,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.7.20",
+        "appliedAt": 1797193859060,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.7.27",
+        "appliedAt": 1797193859560,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.8.20",
+        "appliedAt": 1797193861312,
+        "evidence": "10 failures in 60 s; last: unexpected-method"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.8.27",
+        "appliedAt": 1797193861811,
+        "evidence": "10 failures in 60 s; last: unexpected-method"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.8.34",
+        "appliedAt": 1797193862312,
+        "evidence": "10 failures in 60 s; last: unexpected-method"
+      }
+    ],
+    "proposals": [
+      {
+        "kind": "user-agent",
+        "value": "edg",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "68.6% of the 51 requests from user agent \"edg\" between 2026-12-13T20:30:44.000Z and 2026-12-13T20:30:46.000Z returned 4xx/5xx, against a baseline error ratio of 5.1%.",
+        "whyNotApplied": "the lab edge only denies; \"log\" is left as a proposal"
+      },
+      {
+        "kind": "user-agent",
+        "value": "firefox",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "74.5% of the 51 requests from user agent \"firefox\" between 2026-12-13T20:30:44.000Z and 2026-12-13T20:30:46.000Z returned 4xx/5xx, against a baseline error ratio of 5.1%.",
+        "whyNotApplied": "the lab edge only denies; \"log\" is left as a proposal"
+      },
+      {
+        "kind": "user-agent",
+        "value": "chrome",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "86.2% of the 29 requests from user agent \"chrome\" between 2026-12-13T20:30:52.000Z and 2026-12-13T20:30:54.000Z returned 4xx/5xx, against a baseline error ratio of 10.9%.",
+        "whyNotApplied": "the lab edge only denies; \"log\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.4.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.4.0/24 sent 44 of 176 requests (25.0%) between 2026-12-13T20:31:06.000Z and 2026-12-13T20:31:08.000Z, against a baseline share of 1.0% over 30 windows.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.14.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.14.0/24 sent 42 of 176 requests (23.9%) between 2026-12-13T20:31:06.000Z and 2026-12-13T20:31:08.000Z, against a baseline share of 1.2% over 30 windows.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.26.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.26.0/24 sent 42 of 153 requests (27.5%) between 2026-12-13T20:31:08.000Z and 2026-12-13T20:31:10.000Z, against a baseline share of 0.9% over 31 windows.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      }
+    ],
+    "proxy": {
+      "requests": 5381,
+      "denied": 771,
+      "upstreamErrors": 0,
+      "logWriteErrors": 0
+    },
+    "invalidLogLines": 0,
+    "measurementDurationMs": 31395
+  },
+  "seededIntoDayN": [
+    {
+      "kind": "header-deny",
+      "value": "next-resume: 1",
+      "origin": "lab-edge-only-pending-integration"
+    }
+  ]
+}

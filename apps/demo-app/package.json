@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@immune/appclone": "workspace:*",
+    "@immune/log-drain": "workspace:*",
     "@types/express": "^5.0.0",
     "@types/lodash": "^4.17.13",
     "esbuild": "^0.25.0"

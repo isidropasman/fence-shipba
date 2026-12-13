@@ -50,6 +50,12 @@ const CATEGORY_RANK: Record<PolicyCategory, number> = Object.fromEntries(
 
 const EXEMPTIBLE: ReadonlySet<PolicyCategory> = new Set(["behavioral", "application"]);
 
+// Query, header and counter names come from the policy: without the own-property check, `constructor` or
+// `__proto__` would read Object.prototype and a field the request never carried would count as present.
+function own<V>(record: Record<string, V> | undefined, key: string): V | undefined {
+  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function readField(ctx: EvaluationContext, field: string): FieldValue {
   switch (field) {
     case "request.method":
@@ -103,9 +109,9 @@ function readField(ctx: EvaluationContext, field: string): FieldValue {
     case "deployment.version":
       return ctx.deployment?.version;
   }
-  if (field.startsWith("request.query.")) return ctx.request.query?.[field.slice(14)];
-  if (field.startsWith("request.headers.")) return ctx.request.headers?.[field.slice(16).toLowerCase()];
-  if (field.startsWith("session.counters.")) return ctx.session?.counters?.[field.slice(17)];
+  if (field.startsWith("request.query.")) return own(ctx.request.query, field.slice(14));
+  if (field.startsWith("request.headers.")) return own(ctx.request.headers, field.slice(16).toLowerCase());
+  if (field.startsWith("session.counters.")) return own(ctx.session?.counters, field.slice(17));
   return undefined;
 }
 
@@ -270,9 +276,34 @@ export interface StaticValidation {
   edgeRepresentable: boolean;
 }
 
+// Far above MAX_CONDITION_DEPTH and far below what the recursive schema parse can take before the stack runs out.
+const MAX_PARSED_NESTING = 64;
+
+/** Iterative on purpose: this is the guard for the recursive code that follows. */
+function nestsDeeperThan(conditions: unknown, limit: number): boolean {
+  let level: unknown[] = [conditions];
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > limit) return true;
+    const next: unknown[] = [];
+    for (const node of level) {
+      if (typeof node !== "object" || node === null) continue;
+      for (const child of Object.values(node)) {
+        if (Array.isArray(child)) for (const item of child) next.push(item);
+        else next.push(child);
+      }
+    }
+    level = next;
+  }
+  return false;
+}
+
 export function validatePolicyStatic(input: unknown): StaticValidation {
   const issues: ValidationIssue[] = [];
   const err = (code: string, message: string, path?: string) => issues.push({ code, message, path, severity: "error" });
+  if (typeof input === "object" && input !== null && "conditions" in input && nestsDeeperThan(input.conditions, MAX_PARSED_NESTING)) {
+    err("complexity", `Condition depth exceeds ${MAX_CONDITION_DEPTH}`, "conditions");
+    return { ok: false, issues, hook: "request", requiredFields: [], edgeRepresentable: false };
+  }
   const parsed = BundledPolicySchema.safeParse(input);
   if (!parsed.success) {
     for (const i of parsed.error.issues) err("schema", i.message, i.path.join("."));
@@ -291,11 +322,14 @@ export function validatePolicyStatic(input: unknown): StaticValidation {
     const depth = walkLeaves(policy.conditions, 1, (leaf) => {
       leaves++;
       const spec: FieldSpec | undefined = resolveField(leaf.field);
-      if (!spec) return err("unknown-field", `Unsupported field "${leaf.field}"`, leaf.field);
+      // `resolveField` indexes a plain object, so "__proto__" or "constructor" come back as something that is
+      // not a spec; the operator table has no entry for it.
+      const operators: readonly string[] | undefined = spec ? OPERATORS_BY_TYPE[spec.type] : undefined;
+      if (!spec || !operators) return err("unknown-field", `Unsupported field "${leaf.field}"`, leaf.field);
       required.add(leaf.field);
       raise(spec.hook);
       if (!spec.edge) edge = false;
-      if (!OPERATORS_BY_TYPE[spec.type].includes(leaf.operator))
+      if (!operators.includes(leaf.operator))
         return err("operator-type", `Operator "${leaf.operator}" is not valid for ${spec.type} field "${leaf.field}"`, leaf.field);
       if (leaf.operator === "exists") return;
       const v = leaf.value;

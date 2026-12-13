@@ -1,3 +1,4 @@
+import { createLogShipper } from "./access-log";
 import { createApp } from "./app";
 import { createControlApp } from "./control";
 
@@ -14,16 +15,25 @@ const appPort = port("PORT", variant === "protected" ? 4202 : 4201);
 const controlPort = port("CONTROL_PORT", appPort + 10);
 const host = process.env.HOST ?? "127.0.0.1";
 
-const { app, state } = createApp({ variant, fixed, appVersion, deploymentId });
+const drainUrl = process.env.LEDGERLY_LOG_DRAIN_URL;
+const drainSecret = process.env.LEDGERLY_LOG_DRAIN_SECRET;
+const shipper = drainUrl && drainSecret ? createLogShipper({ url: drainUrl, secret: drainSecret }) : null;
+const accessLogEnabled = process.env.LEDGERLY_ACCESS_LOG === "1" || shipper !== null;
+
+const { app, state } = createApp({ variant, fixed, appVersion, deploymentId, ...(accessLogEnabled ? { accessLog: { ship: shipper?.push } } : {}) });
 const server = app.listen(appPort, host);
 const control = createControlApp(state, `http://127.0.0.1:${appPort}`).listen(controlPort, host);
 
-process.stdout.write(`${JSON.stringify({ msg: "ledgerly listening", variant, appPort, controlPort, appVersion, deploymentId, fixed })}\n`);
+process.stdout.write(`${JSON.stringify({ msg: "ledgerly listening", variant, appPort, controlPort, appVersion, deploymentId, fixed, accessLog: accessLogEnabled, logShipping: shipper !== null })}\n`);
 
 function shutdown(): void {
   server.close();
   control.close();
-  setTimeout(() => process.exit(0), 500).unref();
+  const exitSoon = () => setTimeout(() => process.exit(0), 500).unref();
+  if (!shipper) return void exitSoon();
+  // The last flush may take as long as the shipper's request timeout.
+  setTimeout(() => process.exit(0), 6000).unref();
+  void shipper.stop().then(exitSoon);
 }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

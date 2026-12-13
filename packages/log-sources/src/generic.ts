@@ -1,5 +1,5 @@
 import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
-import { type FieldMapping, isRecord, readFirst } from "./fields";
+import { type FieldMapping, type FieldPaths, isRecord, readFirst } from "./fields";
 import { type NormalizeOptions, type NormalizeSkipReason, normalizeFields } from "./normalize";
 import type { Result } from "./result";
 
@@ -24,7 +24,8 @@ export type GenericSkipReason =
   | "invalid_json"
   | "not_an_object"
   | "oversized_line"
-  | "over_entry_limit";
+  | "over_entry_limit"
+  | "duplicate";
 
 export interface GenericParseReport {
   format: "ndjson" | "json-array";
@@ -64,11 +65,21 @@ function tryParseJson(text: string): Result<unknown, "invalid_json"> {
   }
 }
 
-/** `mapping` is trusted here; validate it with `fieldMappingSchema` where it enters the system. */
+export interface GenericParseOptions {
+  limits?: GenericParseLimits;
+  normalize?: NormalizeOptions;
+  /** Records after the first one carrying the same value here are dropped. Records without the field are all kept. */
+  dedupeBy?: FieldPaths;
+}
+
+/**
+ * `mapping` is trusted here; validate it with `fieldMappingSchema` where it enters the system.
+ * A function picks the mapping per record, for a source whose records are not all encoded alike.
+ */
 export function parseGenericLogs(
   rawBody: string,
-  mapping: FieldMapping,
-  options: { limits?: GenericParseLimits; normalize?: NormalizeOptions } = {},
+  mapping: FieldMapping | ((record: unknown) => FieldMapping),
+  options: GenericParseOptions = {},
 ): Result<GenericParseReport, GenericParseError> {
   const limits = options.limits ?? DEFAULT_GENERIC_PARSE_LIMITS;
   const bytes = Buffer.byteLength(rawBody, "utf8");
@@ -79,10 +90,26 @@ export function parseGenericLogs(
   const skip = (reason: GenericSkipReason, count = 1): void => {
     if (count > 0) report.skipped[reason] = (report.skipped[reason] ?? 0) + count;
   };
+  const seen = new Set<string>();
   const accept = (record: unknown): void => {
-    const outcome = mapGenericRecord(record, mapping, options.normalize);
-    if (outcome.ok) report.entries.push(outcome.value);
-    else skip(outcome.error);
+    const outcome = mapGenericRecord(
+      record,
+      typeof mapping === "function" ? mapping(record) : mapping,
+      options.normalize,
+    );
+    if (!outcome.ok) {
+      skip(outcome.error);
+      return;
+    }
+    const key = readFirst(record, options.dedupeBy);
+    if (typeof key === "string" || typeof key === "number") {
+      if (seen.has(String(key))) {
+        skip("duplicate");
+        return;
+      }
+      seen.add(String(key));
+    }
+    report.entries.push(outcome.value);
   };
 
   if (rawBody.trimStart().startsWith("[")) {

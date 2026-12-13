@@ -155,6 +155,8 @@ export interface Signal extends NewIncident {
   summary: string;
   /** Fold into this incident when it is still open (policy already tied to an incident). */
   incidentId?: string;
+  /** False when the caller sends its own, more specific notification for a newly opened incident. */
+  notify?: boolean;
 }
 
 /**
@@ -193,7 +195,7 @@ export async function raiseOrFold(ctx: Ctx, db: Db, signal: Signal, actor: Actor
     return { incident: next, created: false };
   });
   ctx.events.publish({ type: result.created ? "incident.created" : "incident.updated", tenantId: signal.tenantId, applicationId: signal.applicationId, data: { incident: result.incident } });
-  if (result.created) await notifyIncident(ctx, result.incident);
+  if (result.created && signal.notify !== false) await notifyIncident(ctx, result.incident);
   return result;
 }
 

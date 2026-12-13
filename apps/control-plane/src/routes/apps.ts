@@ -28,7 +28,7 @@ function ecosystemFromPurl(purl: unknown): string {
   return ecosystem || "npm";
 }
 
-function parseInventory(format: string, data: unknown): { deps: { name: string; version: string; ecosystem: string; direct: boolean | null }[]; source: "lockfile" | "sbom" } | null {
+export function parseInventory(format: string, data: unknown): { deps: { name: string; version: string; ecosystem: string; direct: boolean | null }[]; source: "lockfile" | "sbom" } | null {
   let doc: unknown = data;
   if (typeof data === "string") {
     try {

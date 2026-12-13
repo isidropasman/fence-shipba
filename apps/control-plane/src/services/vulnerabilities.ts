@@ -4,6 +4,7 @@ import { type Exposure, MitigationClassSchema, type Vulnerability } from "@immun
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as engines from "../adapters/engines";
 import { type Actor, audit, type Ctx } from "../core";
+import { respondToNewExposures } from "./exposure-response";
 
 export const vulnOf = (row: { data: unknown }): Vulnerability => row.data as Vulnerability;
 export const exposureOf = (row: { data: unknown }): Exposure => row.data as Exposure;
@@ -79,6 +80,7 @@ export async function matchApplicationExposures(ctx: Ctx, tenantId: string, appl
   const names = [...new Set(deps.map((d) => d.name))];
   const candidates = await ctx.db.select().from(vulnerabilities).where(sql`${vulnerabilities.packages} ?| ${sql.param(names)}::text[]`).limit(5000);
   let created = 0;
+  const fresh: Exposure[] = [];
   const now = ctx.now();
   const context = await mitigationContext(ctx, tenantId, applicationId);
   for (const row of candidates) {
@@ -113,8 +115,10 @@ export async function matchApplicationExposures(ctx: Ctx, tenantId: string, appl
         .onConflictDoNothing()
         .returning({ id: exposures.id });
       created += inserted.length;
+      if (inserted.length > 0) fresh.push(exposure);
     }
   }
+  await respondToNewExposures(ctx, tenantId, applicationId, fresh);
   return created;
 }
 

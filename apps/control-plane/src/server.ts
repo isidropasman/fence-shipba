@@ -6,6 +6,7 @@ import { and, eq, sql } from "drizzle-orm";
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import { Redis } from "ioredis";
 import pino, { type Logger } from "pino";
+import { ok } from "@immune/shared-types";
 import { z } from "zod";
 import { loadLocalGeoResolver } from "./adapters/geo.local-adapter";
 import { createSlackNotifier, slackSettings } from "./adapters/slack";
@@ -14,13 +15,19 @@ import { createEventBus, type SecurityEvent } from "./events";
 import { authenticate, bearer, createRouter, openApiDocument, sendError } from "./http";
 import { agentRoutes } from "./routes/agent";
 import { appRoutes } from "./routes/apps";
+import { codeInventoryRoutes } from "./routes/code-inventory";
 import { intelRoutes } from "./routes/intel";
-import { LOG_DRAIN_INGEST_ROUTE, logDrainRoutes, registerLogDrainIngest } from "./routes/log-drains";
+import { LOG_DRAIN_INGEST_ROUTE, logDrainRoutes, ORIGIN_LOG_DRAIN_INGEST_ROUTE, registerLogDrainIngest } from "./routes/log-drains";
+import { logSourceRoutes } from "./routes/log-sources";
+import { originLogDrainRoutes } from "./routes/origin-log-drains";
 import { policyRoutes } from "./routes/policies";
+import { repositoryRoutes } from "./routes/repository";
 import { responseRoutes } from "./routes/response";
 import { ensureActiveKey } from "./services/bundles";
 import { afterPolicyChange } from "./services/external-enforcement";
+import { activatePolicy } from "./services/policies";
 import { decideApproval } from "./services/quarantines";
+import { reportDecision, SLACK_APPROVE_ACTIVATE } from "./services/slack-reviews";
 
 export interface ControlPlane {
   app: FastifyInstance;
@@ -54,7 +61,7 @@ function connectRedis(url: string | null, log: Logger): { pub: Redis; sub: Redis
   return { pub, sub };
 }
 
-const SlackUser = z.object({ user: z.object({ id: z.string() }), actions: z.array(z.object({ action_id: z.string(), value: z.string().optional() })).min(1) });
+const SlackUser = z.object({ user: z.object({ id: z.string() }), actions: z.array(z.object({ action_id: z.string(), value: z.string().optional() })).min(1), response_url: z.string().max(2000).optional(), message: z.object({ blocks: z.array(z.unknown()).max(50).optional() }).optional() });
 const SlackValue = z.object({ approvalId: z.string(), actionHash: z.string().optional(), tenantId: z.string() });
 
 export interface Runtime {
@@ -153,8 +160,12 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
   responseRoutes(route, ctx);
   intelRoutes(route, ctx);
   logDrainRoutes(route, ctx);
+  logSourceRoutes(route, ctx);
+  originLogDrainRoutes(route, ctx);
+  repositoryRoutes(route, ctx);
+  codeInventoryRoutes(route, ctx);
   await registerLogDrainIngest(app, ctx);
-  app.get("/v1/openapi.json", async () => openApiDocument([...registered, LOG_DRAIN_INGEST_ROUTE, { method: "GET", path: "/v1/events/stream", auth: "user", scope: "read", summary: "SSE stream of security events" }], config.publicUrl));
+  app.get("/v1/openapi.json", async () => openApiDocument([...registered, LOG_DRAIN_INGEST_ROUTE, ORIGIN_LOG_DRAIN_INGEST_ROUTE, { method: "GET", path: "/v1/events/stream", auth: "user", scope: "read", summary: "SSE stream of security events" }], config.publicUrl));
 
   // Open streams would otherwise keep close() waiting forever on shutdown.
   const openStreams = new Set<ServerResponse>();
@@ -230,10 +241,18 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
     if (!target) return reply.send({ ok: false, text: "Approval not found." });
     const result = await txResult(ctx, async (tx) => {
       await lockApp(tx, value.data.tenantId, target.applicationId);
-      return decideApproval(ctx, tx, value.data.tenantId, value.data.approvalId, decision, value.data.actionHash ?? null, actor, "via Slack", req.id);
+      const decided = await decideApproval(ctx, tx, value.data.tenantId, value.data.approvalId, decision, value.data.actionHash ?? null, actor, "via Slack", req.id);
+      if (!decided.ok || decision !== "approved" || action.action_id !== SLACK_APPROVE_ACTIVATE || decided.value.approval.kind !== "policy-activation" || !decided.value.policy) return decided;
+      const active = await activatePolicy(ctx, tx, decided.value.policy, decided.value.policy.mode === "enforce" ? "ENFORCING" : "SHADOW", actor, req.id);
+      return active.ok ? ok({ ...decided.value, policy: active.value.policy }) : active;
     });
-    // Slack expects an answer within three seconds; the edge deployment reports through the event stream instead.
-    if (result.ok) void afterPolicyChange(ctx, value.data.tenantId, target.applicationId, actor, req.id);
+    // Slack expects an answer within three seconds: the firewall is called afterwards and the message is then replaced with the outcome.
+    if (result.ok) {
+      const notice = { tenantId: value.data.tenantId, approval: result.value.approval, policyId: result.value.approval.policyId, verdict: decision, actor, responseUrl: parsed.data.response_url ?? null, originalBlocks: parsed.data.message?.blocks ?? [] };
+      void afterPolicyChange(ctx, value.data.tenantId, target.applicationId, actor, req.id)
+        .then(() => reportDecision(ctx, notice))
+        .catch((e: unknown) => ctx.log.warn({ err: e, approvalId: value.data.approvalId }, "Slack decision follow-up failed"));
+    }
     return reply.send(result.ok ? { ok: true, text: `Approval ${decision}.` } : { ok: false, text: `Not applied: ${result.error.code}` });
   });
 
