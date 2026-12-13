@@ -149,15 +149,27 @@ export function translateCloudflare(
   if (!clauses.length) return { status: "unsupported", reasons: ["Refusing a rule that would block the whole zone"] };
   return { status: "translated", expression: clauses.join(" and ") };
 }
+const HOSTNAME = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
 export interface CloudflareOptions {
   zoneId: string;
   token: string;
+  /** A zone usually serves more than one application: without this every rule applies to all of its hostnames. */
+  hostnames?: string[];
   fetch?: typeof fetch;
 }
 export class CloudflareEnforcer implements SecurityEnforcer {
   private write = false;
   private expected = new Map<string, string>();
   constructor(private options: CloudflareOptions) {}
+  private translate(p: SecurityPolicy): ReturnType<typeof translateCloudflare> {
+    const t = translateCloudflare(p);
+    const hosts = this.options.hostnames;
+    if (t.status !== "translated" || hosts === undefined) return t;
+    const names = hosts.map((h) => h.toLowerCase());
+    if (!names.length || !names.every((h) => HOSTNAME.test(h)))
+      return { status: "unsupported", reasons: ["Configured hostnames are not valid host names"] };
+    return { status: "translated", expression: `http.host in {${names.map(quote).join(" ")}} and (${t.expression})` };
+  }
   private async request(path: string, method = "GET", body?: unknown) {
     const res = await (this.options.fetch ?? fetch)(
       `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(this.options.zoneId)}${path}`,
@@ -221,11 +233,11 @@ export class CloudflareEnforcer implements SecurityEnforcer {
     };
   }
   async validatePolicy(p: SecurityPolicy): Promise<ValidationResult> {
-    const t = translateCloudflare(p);
+    const t = this.translate(p);
     return t.status === "translated" ? { status: "supported" } : t;
   }
   async deployPolicy(p: SecurityPolicy): Promise<DeploymentReceipt> {
-    const t = translateCloudflare(p);
+    const t = this.translate(p);
     if (t.status !== "translated") return { ok: false, error: t.reasons.join(", ") };
     try {
       const { path, current } = await this.read(p.id);
@@ -280,7 +292,7 @@ export class CloudflareEnforcer implements SecurityEnforcer {
     }
   }
   async reconcile(p: SecurityPolicy): Promise<PolicyDeploymentStatus> {
-    const t = translateCloudflare(p);
+    const t = this.translate(p);
     if (t.status !== "translated") return { policyId: p.id, status: "unknown", error: "Unsupported policy" };
     this.expected.set(p.id, `immune:${p.revision}:${digest(t.expression)}`);
     return this.getPolicyStatus(p.id);
