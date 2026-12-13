@@ -1,0 +1,25 @@
+{
+  "name": "@immune/log-sources",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./fields": "./src/fields.ts",
+    "./normalize": "./src/normalize.ts",
+    "./datadog-site": "./src/datadog-site.ts",
+    "./datadog-http": "./src/datadog-http.ts",
+    "./datadog": "./src/datadog.ts",
+    "./datadog-intake": "./src/datadog-intake.ts",
+    "./generic": "./src/generic.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "datadog:seed": "tsx scripts/datadog-live.ts seed",
+    "datadog:pull": "tsx scripts/datadog-live.ts pull"
+  },
+  "dependencies": {
+    "@immune/log-drain": "workspace:*",
+    "zod": "^3.25.76"
+  }
+}
