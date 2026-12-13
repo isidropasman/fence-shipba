@@ -181,13 +181,62 @@ function walkLeaves(node: ConditionNode, depth: number, visit: (leaf: ConditionL
   return depth;
 }
 
+/** Case-insensitive and trailing-slash tolerant, matching the default behaviour of Express/Fastify routers. */
 export function compileRoutePattern(pattern: string): RegExp {
   const wildcard = pattern.endsWith("*");
-  const body = (wildcard ? pattern.slice(0, -1) : pattern)
+  const body = (wildcard ? pattern.slice(0, -1) : pattern.replace(/\/+$/, ""))
     .split("/")
     .map((seg) => (seg.startsWith(":") ? "[^/]+" : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
     .join("/");
-  return new RegExp(`^${body}${wildcard ? ".*" : "/?"}$`);
+  return new RegExp(`^${body}${wildcard ? ".*" : "/?"}$`, "i");
+}
+
+const NEEDS_CANONICALIZATION = /%|\/\/|\/\.|\\|;/;
+
+/**
+ * Policies must see the path the way the most permissive router would resolve it, otherwise `/API//x/%2e%2e/y`
+ * reaches a handler that a deny policy for `/api/y` never matched. Over-matching is the safe direction here:
+ * allow actions cannot grant access, they can only exempt behavioral policies.
+ */
+export function canonicalizePath(path: string): string {
+  if (!NEEDS_CANONICALIZATION.test(path)) return path;
+  let p = path;
+  for (let i = 0; i < 2 && p.includes("%"); i++) {
+    try {
+      const decoded = decodeURIComponent(p);
+      if (decoded === p) break;
+      p = decoded;
+    } catch {
+      break;
+    }
+  }
+  const out: string[] = [];
+  for (const raw of p.replace(/\\/g, "/").split("/")) {
+    const seg = raw.split(";")[0] ?? "";
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") out.pop();
+    else out.push(seg);
+  }
+  return `/${out.join("/")}`;
+}
+
+const METHOD_OVERRIDE_HEADERS = ["x-http-method-override", "x-http-method", "x-method-override"] as const;
+const KNOWN_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+
+/**
+ * Every method the host may end up dispatching this request as: routers serve HEAD from GET handlers, and
+ * method-override middleware rewrites the verb after our listener hook has already run.
+ */
+export function effectiveMethods(request: EvaluationContext["request"]): string[] {
+  const methods = [request.method.toUpperCase()];
+  const add = (m: string | undefined) => {
+    const upper = m?.toUpperCase();
+    if (upper && KNOWN_METHODS.has(upper) && !methods.includes(upper)) methods.push(upper);
+  };
+  if (methods[0] === "HEAD") add("GET");
+  for (const h of METHOD_OVERRIDE_HEADERS) add(request.headers?.[h]);
+  add(request.query?._method);
+  return methods;
 }
 
 export interface StaticValidation {
@@ -336,8 +385,9 @@ export function compilePolicies(policies: readonly unknown[]): CompiledPolicySet
   return { size, rejected, index };
 }
 
-function inScope(c: CompiledPolicy, ctx: EvaluationContext): boolean | undefined {
-  if (c.routes && !c.routes.some((r) => r.test(ctx.request.path))) return false;
+function inScope(c: CompiledPolicy, ctx: EvaluationContext, path: string): boolean | undefined {
+  const route = ctx.request.route;
+  if (c.routes && !c.routes.some((r) => r.test(path) || (route !== undefined && r.test(route)))) return false;
   if (c.deploymentIds && !(ctx.deployment?.id !== undefined && c.deploymentIds.has(ctx.deployment.id))) return false;
   let unknown = false;
   const dim = (set: Set<string> | undefined, value: string | undefined) => {
@@ -376,18 +426,22 @@ const ALLOW: Decision = Object.freeze({ action: "allow", matches: [] }) as Decis
  */
 export function evaluate(set: CompiledPolicySet, ctx: EvaluationContext, hook: Hook, opts: EvaluateOptions = {}): Decision {
   const byMethod = set.index[hook];
-  const specific = byMethod.get(ctx.request.method);
-  const any = byMethod.get("*");
-  if (!specific && !any) return ALLOW;
+  if (byMethod.size === 0) return ALLOW;
+  const path = canonicalizePath(ctx.request.path);
+  const canonical: EvaluationContext = path === ctx.request.path ? ctx : { ...ctx, request: { ...ctx.request, path } };
 
   const matched: CompiledPolicy[] = [];
-  for (const list of [specific, any]) {
+  const seen = new Set<CompiledPolicy>();
+  for (const method of [...effectiveMethods(ctx.request), "*"]) {
+    const list = byMethod.get(method);
     if (!list) continue;
     for (const c of list) {
+      if (seen.has(c)) continue;
+      seen.add(c);
       if (c.policy.expiresAt !== undefined && c.policy.expiresAt <= ctx.now) continue;
-      const scope = inScope(c, ctx);
+      const scope = inScope(c, canonical, path);
       if (scope === false) continue;
-      const cond = c.predicate ? c.predicate(ctx) : true;
+      const cond = c.predicate ? c.predicate(canonical) : true;
       if (cond === false) continue;
       if ((scope === undefined || cond === undefined) && c.policy.onMissingContext !== "match") continue;
       matched.push(c);
@@ -410,7 +464,7 @@ export function evaluate(set: CompiledPolicySet, ctx: EvaluationContext, hook: H
     let retryAfter: number | undefined;
 
     if (!suppressedBy && action === "rate-limit" && p.action.rateLimit) {
-      const key = rateKey(c, ctx);
+      const key = rateKey(c, canonical);
       if (key === undefined || !opts.rateLimiter) continue;
       // Shadow policies still count, so the shadow report reflects what enforcement would have done.
       const r = opts.rateLimiter.hit(key, p.action.rateLimit.limit, p.action.rateLimit.windowSeconds, ctx.now);

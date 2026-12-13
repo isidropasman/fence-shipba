@@ -33,6 +33,37 @@ describe("policy engine", () => {
     expect(evaluate(set, ctx({ request: { method: "POST", path: "/api/invoices" } }), "request").action).toBe("allow");
   });
 
+  it("cannot be bypassed with path or method tricks the router would still dispatch", () => {
+    const set = compilePolicies([quarantine, { ...quarantine, id: "q-get", scope: { methods: ["GET"], routes: ["/api/reports"] } }]);
+    const post = (path: string) => evaluate(set, { now: 1, request: { method: "POST", path } }, "request").action;
+    for (const p of [
+      "/API/Invoices/42/Export",
+      "/api/invoices/42/export/",
+      "//api///invoices/42/export",
+      "/api/./invoices/42/export",
+      "/api/x/../invoices/42/export",
+      "/api/invoices/42/%65xport",
+      "/api/invoices/42/%2565xport",
+      "/api/x/%2e%2e/invoices/42/export",
+      "/api/invoices/42/export;jsessionid=1",
+      "\\api\\invoices\\42\\export",
+    ])
+      expect(post(p), p).toBe("quarantine");
+    expect(post("/api/invoices/42/exports")).toBe("allow");
+    expect(post("/api/invoices/42/export/../view")).toBe("allow");
+
+    const as = (method: string, extra: Partial<EvaluationContext["request"]> = {}) =>
+      evaluate(set, { now: 1, request: { method, path: "/api/reports", ...extra } }, "request").action;
+    expect(as("get")).toBe("quarantine");
+    expect(as("HEAD")).toBe("quarantine");
+    expect(as("POST")).toBe("allow");
+    expect(as("POST", { headers: { "x-http-method-override": "GET" } })).toBe("quarantine");
+    expect(as("POST", { query: { _method: "get" } })).toBe("quarantine");
+    expect(
+      evaluate(set, { now: 1, request: { method: "POST", path: "/internal/alias", route: "/api/invoices/:id/export" } }, "request").action,
+    ).toBe("quarantine");
+  });
+
   it("does not match when required context is missing unless the policy says so", () => {
     const set = compilePolicies([behavioral, { ...behavioral, id: "b2", onMissingContext: "match" }]);
     const d = evaluate(set, ctx({ operation: { action: "invoice.export" } }), "operation");
