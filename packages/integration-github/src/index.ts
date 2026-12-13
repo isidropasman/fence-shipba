@@ -361,7 +361,7 @@ function sections(input: RemediationDocumentInput, kind: "issue" | "pull-request
   const { context } = input;
   const vuln = context.vulnerabilityReferences;
   // Inside a code span nothing is linked or mentioned; a backtick in the value is the only way out of it.
-  const code = (value: string): string => `\`${value.replace(/`/g, "'")}\``;
+  const code = (value: string): string => `\`${value.replace(/`/g, "'").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ")}\``;
   const endpoints = context.affectedComponents.endpoints.map((e) => code(`${e.method} ${e.route}`));
   const packages = context.affectedComponents.packages.map((p) => `${code(`${p.package}@${p.installedVersion}`)}${p.fixedVersion ? ` → fixed in ${code(p.fixedVersion)}` : " (no fixed version known)"}`);
   const components = [...endpoints, ...packages];
@@ -383,7 +383,7 @@ function sections(input: RemediationDocumentInput, kind: "issue" | "pull-request
     "",
     "## Affected components",
     components.length === 0 ? "_None identified._" : components.map((c) => `- ${c}`).join("\n"),
-    context.deploymentVersion.gitCommit ? `\nDeployed commit: \`${context.deploymentVersion.gitCommit}\`${context.deploymentVersion.appVersion ? ` (version ${context.deploymentVersion.appVersion})` : ""}` : "",
+    context.deploymentVersion.gitCommit ? `\nDeployed commit: ${code(context.deploymentVersion.gitCommit)}${context.deploymentVersion.appVersion ? ` (version ${code(context.deploymentVersion.appVersion)})` : ""}` : "",
     "",
     "## Root cause",
     rootCause,

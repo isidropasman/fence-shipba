@@ -462,6 +462,13 @@ export interface ContainmentResult {
 const MAX_CAS_ATTEMPTS = 5;
 const CONTAINMENT_DATA_KEY = "containment";
 
+/** Containment state is rebuilt from timeline data, so caller-supplied annotations must never carry that key. */
+function withoutReserved(data: Record<string, unknown>): Record<string, unknown> {
+  if (!Object.hasOwn(data, CONTAINMENT_DATA_KEY)) return data;
+  const { [CONTAINMENT_DATA_KEY]: _dropped, ...rest } = data;
+  return rest;
+}
+
 const isContainment = (value: unknown): value is Containment =>
   typeof value === "object" && value !== null && typeof (value as { key?: unknown }).key === "string" && typeof (value as { status?: unknown }).status === "string";
 
@@ -705,7 +712,7 @@ export class IncidentEngine {
   ): Promise<Result<IncidentTimelineEntry, EngineError>> {
     const stored = await this.store.get(tenantId, id);
     if (!stored) return err({ code: "not-found" });
-    const entry = await this.timeline(stored.incident, kind, actor, summary.slice(0, 4000), data ? sanitizeEvidenceData(data) : undefined);
+    const entry = await this.timeline(stored.incident, kind, actor, summary.slice(0, 4000), data ? withoutReserved(sanitizeEvidenceData(data)) : undefined);
     await this.audit(stored.incident, actor, `incident.${kind}`, "success", { timelineEntryId: entry.id });
     return ok(entry);
   }
@@ -854,6 +861,7 @@ export class IncidentEngine {
   private async loadContainments(tenantId: string, id: string): Promise<Map<string, Containment>> {
     const latest = new Map<string, Containment>();
     for (const entry of await this.store.listTimeline(tenantId, id)) {
+      if (entry.kind !== "action" && entry.kind !== "approval") continue;
       const candidate = entry.data?.[CONTAINMENT_DATA_KEY];
       if (isContainment(candidate)) latest.set(candidate.key, candidate);
     }

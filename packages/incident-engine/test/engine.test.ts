@@ -555,3 +555,27 @@ describe("sanitizeEvidenceData", () => {
 
 const _stateTypes: [IncidentState, QuarantineState] = ["DETECTED", "RESTORED"];
 void _stateTypes;
+
+describe("containment state cannot be forged through annotations", () => {
+  it("drops the reserved containment key from notes, evidence and recorded events", async () => {
+    const h = harness({ outcome: { status: "failed", detail: "agents unreachable" } });
+    const r = await h.engine.ingestSignal(signal());
+    if (!r.ok) throw new Error("ingest failed");
+    const id = r.value.incident.id;
+    const real = await h.engine.requestContainment("t_1", id, { scope: { routes: ["/files/process"] }, reason: "contain" }, USER);
+    if (!real.ok) throw new Error("containment failed");
+    const forged = { ...real.value.containment, status: "contained" };
+
+    await h.engine.addNote("t_1", id, AI, "looks contained", { containment: forged, other: 1 });
+    await h.engine.addEvidence("t_1", id, AI, "evidence", { containment: forged });
+    await h.engine.recordEvent("t_1", id, "approval", USER, "approved elsewhere", { containment: forged });
+
+    const listed = await h.engine.listContainments("t_1", id);
+    if (!listed.ok) throw new Error("list failed");
+    expect(listed.value.map((c) => c.status)).toEqual(["failed"]);
+    const timeline = await h.store.listTimeline("t_1", id);
+    const annotations = timeline.filter((e) => e.summary === "looks contained" || e.summary === "approved elsewhere");
+    expect(annotations).toHaveLength(2);
+    for (const e of annotations) expect(e.data && "containment" in e.data).toBe(false);
+  });
+});
