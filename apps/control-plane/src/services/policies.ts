@@ -12,7 +12,7 @@ import { type Actor, audit, type Ctx, fail, illegalTransition, notFound, type R 
 import { authorize } from "./authority";
 import { activePolicies, cutBundle, toBundled } from "./bundles";
 import { type FeedbackInput, type FeedbackOutcome, type LearnedConfidence, learnedConfidence, recordFeedback } from "./rule-feedback";
-import { templateFeedback } from "./rule-templates";
+import { conditionHashOf, templateFeedback } from "./rule-templates";
 
 export type ApprovalRow = typeof approvals.$inferSelect;
 export const policyOf = (row: { data: unknown }): Policy => row.data as Policy;
@@ -23,11 +23,12 @@ export async function loadPolicy(q: Queryable, tenantId: string, id: string, loc
   return row ? policyOf(row) : null;
 }
 
-async function persist(ctx: Ctx, tx: Queryable, policy: Policy, actor: Actor, supersedes?: string | null): Promise<void> {
+async function persist(ctx: Ctx, tx: Queryable, policy: Policy, actor: Actor, supersedes?: string | null, provenance?: PlatformProvenance): Promise<void> {
   const now = ctx.now();
+  // The provenance columns are written by this insert only; the update branch must never touch them.
   await tx
     .insert(policies)
-    .values({ id: policy.id, tenantId: policy.tenantId, applicationId: policy.applicationId, status: policy.status, category: policy.category, revision: policy.revision, supersedes: supersedes ?? null, data: policy, createdAt: policy.createdAt, updatedAt: now })
+    .values({ id: policy.id, tenantId: policy.tenantId, applicationId: policy.applicationId, status: policy.status, category: policy.category, revision: policy.revision, supersedes: supersedes ?? null, data: policy, platformConditionHash: provenance ? conditionHashOf(policy) : null, adoptedFromTemplateId: provenance?.adoptedFromTemplateId ?? null, createdAt: policy.createdAt, updatedAt: now })
     .onConflictDoUpdate({ target: policies.id, set: { status: policy.status, revision: policy.revision, data: policy, updatedAt: now } });
   await tx.insert(policyVersions).values({ tenantId: policy.tenantId, policyId: policy.id, revision: policy.revision, status: policy.status, actor: `${actor.type}:${actor.id}`, at: now, data: policy });
   ctx.events.publish({ type: "policy.updated", tenantId: policy.tenantId, applicationId: policy.applicationId, data: { policyId: policy.id, status: policy.status, revision: policy.revision, category: policy.category, title: policy.title } });
@@ -37,6 +38,11 @@ async function persist(ctx: Ctx, tx: Queryable, policy: Policy, actor: Actor, su
 export function actionHash(policy: Policy): string {
   const { mode: _mode, ...bundled } = toBundled(policy);
   return createHash("sha256").update(canonicalJson({ policyId: policy.id, revision: policy.revision, bundled })).digest("hex");
+}
+
+/** Present only when the platform itself derived the rule logic (advisory mitigation or shared template). Never built from request input. */
+export interface PlatformProvenance {
+  adoptedFromTemplateId?: string;
 }
 
 export interface DraftInput {
@@ -49,6 +55,7 @@ export interface DraftInput {
   origin: string;
   actor: Actor;
   requestId?: string | null;
+  provenance?: PlatformProvenance;
 }
 
 /** The only way a policy comes into existence. Everything — LLM output included — starts as a DRAFT. */
@@ -82,8 +89,9 @@ export async function createDraft(ctx: Ctx, tx: Queryable, input: DraftInput): P
   });
   if (!parsed.success) return fail(400, "validation_failed", "proposal does not form a valid policy", parsed.error.issues);
   const policy = parsed.data;
+  if ((policy.source.kind === "global-intelligence") !== (input.provenance !== undefined)) throw new Error("global-intelligence drafts and platform provenance must come together");
   await tx.insert(policyProposals).values({ id: newId("prp"), tenantId: input.tenantId, applicationId: input.applicationId, origin: input.origin, proposal: p, policyId: policy.id, createdBy: `${input.actor.type}:${input.actor.id}`, createdAt: now });
-  await persist(ctx, tx, policy, input.actor, input.supersedes);
+  await persist(ctx, tx, policy, input.actor, input.supersedes, input.provenance);
   await audit(ctx, tx, { tenantId: input.tenantId, actor: input.actor, action: "policy.create", resourceType: "policy", resourceId: policy.id, applicationId: input.applicationId, requestId: input.requestId, detail: { category: policy.category, action: policy.action.type, origin: input.origin, generatedBy: input.source.generatedBy, learnedConfidence: learning.learnedConfidence, disposition: learning.disposition } });
   return ok(policy);
 }

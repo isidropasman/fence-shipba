@@ -86,7 +86,7 @@ export function intelRoutes(route: RouteFn, ctx: Ctx): void {
     if (!m.ok) return engineDown(m.error);
     let policy = null;
     if (m.value.proposal) {
-      const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: e.applicationId, proposal: m.value.proposal, source: { kind: "global-intelligence", generatedBy: "deterministic", ref: e.vulnerabilityId }, origin: "vulnerability-mitigation", actor, requestId });
+      const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: e.applicationId, proposal: m.value.proposal, source: { kind: "global-intelligence", generatedBy: "deterministic", ref: e.vulnerabilityId }, provenance: {}, origin: "vulnerability-mitigation", actor, requestId });
       if (!created.ok) return created;
       policy = created.value;
     }

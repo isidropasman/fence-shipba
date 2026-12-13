@@ -1,7 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import type { Queryable } from "@immune/db";
 import { newId } from "@immune/db";
-import { enforcementRecords, exposures, organizations, ruleTemplates } from "@immune/db/schema";
+import { enforcementRecords, exposures, organizations, policies, ruleTemplates, vulnerabilities } from "@immune/db/schema";
 import { type Policy, type PolicyProposal, PolicyProposalSchema } from "@immune/policy-schema";
 import { canonicalJson } from "@immune/security";
 import { ok } from "@immune/shared-types";
@@ -54,18 +54,31 @@ function conditionOf(policy: Policy): TemplateCondition {
   return { category: policy.category, action: policy.action, methods: [...(policy.scope.methods ?? [])].sort(), conditions: policy.conditions ?? null, onMissingContext: policy.onMissingContext };
 }
 
-async function validatorHash(q: Queryable, tenantId: string, vulnerabilityId: string, conditionHash: string): Promise<string | null> {
+export const conditionHashOf = (policy: Policy): string => createHash("sha256").update(canonicalJson(conditionOf(policy))).digest("hex");
+
+async function tenantDigest(q: Queryable, tenantId: string, label: string): Promise<string | null> {
   const [org] = await q.select({ key: organizations.pseudonymKey }).from(organizations).where(eq(organizations.id, tenantId)).limit(1);
-  return org ? createHmac("sha256", org.key).update(`${vulnerabilityId}:${conditionHash}`).digest("hex") : null;
+  return org ? createHmac("sha256", org.key).update(label).digest("hex") : null;
 }
+
+const validatorHash = (q: Queryable, tenantId: string, vulnerabilityId: string, conditionHash: string) => tenantDigest(q, tenantId, `${vulnerabilityId}:${conditionHash}`);
+// A different label than the validator digest, so the two sets of one template cannot be joined to tell that a validator also reported.
+const fpReporterHash = (q: Queryable, tenantId: string, templateId: string) => tenantDigest(q, tenantId, `fp:${templateId}`);
 
 /**
  * Promotes a rule this tenant has proven (enforcing, blocked real requests, no false positive or rollback) into the
  * global catalogue. Only rules derived from a public advisory qualify: their logic comes from the advisory, not from the tenant.
+ * `policy.source` is not proof of that on its own: the advisory must be in the catalogue and the rule logic must still be
+ * exactly what the platform derived when it created the draft. `reviewedByOperator` is what lets the template be offered.
  */
-export async function promoteToTemplate(ctx: Ctx, tx: Queryable, policy: Policy): Promise<R<{ template: RuleTemplateView; counted: boolean }>> {
+export async function promoteToTemplate(ctx: Ctx, tx: Queryable, policy: Policy, reviewedByOperator: boolean): Promise<R<{ template: RuleTemplateView; counted: boolean }>> {
   const refuse = (reason: string) => fail(422, "not_promotable", reason);
   if (policy.source.kind !== "global-intelligence" || !policy.source.ref) return refuse("only rules derived from a public advisory can become a shared template");
+  const [provenance] = await tx.select({ hash: policies.platformConditionHash }).from(policies).where(and(eq(policies.tenantId, policy.tenantId), eq(policies.id, policy.id))).limit(1);
+  if (!provenance?.hash) return refuse("the rule was not derived by the platform from a public advisory");
+  const [advisory] = await tx.select({ id: vulnerabilities.id }).from(vulnerabilities).where(eq(vulnerabilities.id, policy.source.ref)).limit(1);
+  if (!advisory) return refuse("the advisory this rule refers to is not in the catalogue");
+  if (conditionHashOf(policy) !== provenance.hash) return refuse("the rule no longer matches the mitigation the platform derived for this advisory");
   if (policy.status !== "ENFORCING") return refuse(`the rule must be enforcing (it is ${policy.status})`);
   if ((await negativeFeedbackForPolicy(tx, policy.tenantId, policy.id)) > 0) return refuse("the rule has false positives or rollbacks on record");
   const [hits] = await tx
@@ -77,7 +90,7 @@ export async function promoteToTemplate(ctx: Ctx, tx: Queryable, policy: Policy)
 
   const vulnerabilityId = policy.source.ref;
   const condition = conditionOf(policy);
-  const conditionHash = createHash("sha256").update(canonicalJson(condition)).digest("hex");
+  const conditionHash = provenance.hash;
   const validator = await validatorHash(tx, policy.tenantId, vulnerabilityId, conditionHash);
   if (!validator) return notFound("policy");
   const now = ctx.now();
@@ -87,12 +100,18 @@ export async function promoteToTemplate(ctx: Ctx, tx: Queryable, policy: Policy)
     .onConflictDoNothing();
   const [row] = await tx.select().from(ruleTemplates).where(and(eq(ruleTemplates.vulnerabilityId, vulnerabilityId), eq(ruleTemplates.conditionHash, conditionHash))).for("update");
   if (!row) throw new Error("rule template upsert returned no row");
-  if (row.validatorHashes.includes(validator)) return ok({ template: templateView(row), counted: false });
+  const reviewedAt = row.reviewedAt ?? (reviewedByOperator ? now : null);
+  if (row.validatorHashes.includes(validator)) {
+    if (reviewedAt === row.reviewedAt) return ok({ template: templateView(row), counted: false });
+    const [reviewed] = await tx.update(ruleTemplates).set({ reviewedAt, updatedAt: now }).where(eq(ruleTemplates.id, row.id)).returning();
+    if (!reviewed) throw new Error("rule template update returned no row");
+    return ok({ template: templateView(reviewed), counted: false });
+  }
   const tenantsValidated = row.tenantsValidated + 1;
   const blockedCount = row.blockedCount + blocked;
   const [updated] = await tx
     .update(ruleTemplates)
-    .set({ tenantsValidated, blockedCount, validatorHashes: [...row.validatorHashes, validator], confidence: templateConfidence(tenantsValidated, blockedCount, row.fpCount), updatedAt: now })
+    .set({ tenantsValidated, blockedCount, validatorHashes: [...row.validatorHashes, validator], reviewedAt, confidence: templateConfidence(tenantsValidated, blockedCount, row.fpCount), updatedAt: now })
     .where(eq(ruleTemplates.id, row.id))
     .returning();
   if (!updated) throw new Error("rule template update returned no row");
@@ -109,6 +128,7 @@ function proposalFrom(row: TemplateRow): R<PolicyProposal> {
     ...(c.conditions ? { conditions: c.conditions } : {}),
     onMissingContext: c.onMissingContext,
     action: c.action,
+    // Display only. Which template a policy came from is `policies.adopted_from_template_id`, written by the adopt endpoint.
     evidence: [{ kind: "runtime", summary: `Shared template: ${row.tenantsValidated} organisation(s) validated, ${row.blockedCount} request(s) blocked, ${row.fpCount} false positive(s) reported.`, ref: `${TEMPLATE_REF}${row.id}` }],
     confidence: row.confidence,
     suggestedMode: "shadow",
@@ -130,7 +150,7 @@ export async function offerTemplates(ctx: Ctx, tenantId: string, applicationId: 
   const rows = await ctx.db.select().from(ruleTemplates).where(inArray(ruleTemplates.vulnerabilityId, [...new Set(open.map((e) => e.vulnerabilityId))])).limit(500);
   const offers: TemplateOffer[] = [];
   for (const row of rows) {
-    if (row.tenantsValidated === 0) continue;
+    if (row.tenantsValidated === 0 || row.reviewedAt === null) continue;
     const mine = await validatorHash(ctx.db, tenantId, row.vulnerabilityId, row.conditionHash);
     if (mine && row.validatorHashes.includes(mine)) continue;
     const proposal = proposalFrom(row);
@@ -143,20 +163,36 @@ export async function offerTemplates(ctx: Ctx, tenantId: string, applicationId: 
 /** The proposal a tenant gets when it takes a template; the caller turns it into a DRAFT through the normal lifecycle. */
 export async function templateProposal(ctx: Ctx, tenantId: string, applicationId: string, templateId: string): Promise<R<{ template: RuleTemplateView; proposal: PolicyProposal }>> {
   const [row] = await ctx.db.select().from(ruleTemplates).where(eq(ruleTemplates.id, templateId)).limit(1);
-  if (!row || row.tenantsValidated === 0) return notFound("rule template");
+  if (!row || row.tenantsValidated === 0 || row.reviewedAt === null) return notFound("rule template");
   const [exposure] = await ctx.db.select({ id: exposures.id }).from(exposures).where(and(eq(exposures.tenantId, tenantId), eq(exposures.applicationId, applicationId), eq(exposures.vulnerabilityId, row.vulnerabilityId))).limit(1);
   if (!exposure) return fail(409, "template_not_applicable", "this application has no exposure the template answers");
   const proposal = proposalFrom(row);
   return proposal.ok ? ok({ template: templateView(row), proposal: proposal.value }) : proposal;
 }
 
-/** A false positive or rollback on an adopted copy counts against the shared template, without recording who reported it. */
+/** A platform operator's review is what makes a promoted template visible to other tenants. */
+export async function reviewTemplate(ctx: Ctx, q: Queryable, templateId: string): Promise<R<RuleTemplateView>> {
+  const [row] = await q.select().from(ruleTemplates).where(eq(ruleTemplates.id, templateId)).for("update");
+  if (!row) return notFound("rule template");
+  if (row.reviewedAt !== null) return ok(templateView(row));
+  const now = ctx.now();
+  const [updated] = await q.update(ruleTemplates).set({ reviewedAt: now, updatedAt: now }).where(eq(ruleTemplates.id, row.id)).returning();
+  if (!updated) throw new Error("rule template update returned no row");
+  return ok(templateView(updated));
+}
+
+/**
+ * A false positive or rollback on an adopted copy counts against the shared template, without recording who reported it.
+ * The template is the one the adopt endpoint recorded for this policy, and each adopting tenant moves the counter at most once.
+ */
 export async function templateFeedback(ctx: Ctx, q: Queryable, policy: Policy, outcome: FeedbackOutcome): Promise<void> {
   if (outcome === "true_positive") return;
-  const ref = policy.evidence.find((e) => e.ref?.startsWith(TEMPLATE_REF))?.ref;
-  if (!ref) return;
-  const [row] = await q.select().from(ruleTemplates).where(eq(ruleTemplates.id, ref.slice(TEMPLATE_REF.length))).for("update");
+  const [adopted] = await q.select({ templateId: policies.adoptedFromTemplateId }).from(policies).where(and(eq(policies.tenantId, policy.tenantId), eq(policies.id, policy.id))).limit(1);
+  if (!adopted?.templateId) return;
+  const [row] = await q.select().from(ruleTemplates).where(eq(ruleTemplates.id, adopted.templateId)).for("update");
   if (!row) return;
+  const reporter = await fpReporterHash(q, policy.tenantId, row.id);
+  if (!reporter || row.fpReporterHashes.includes(reporter)) return;
   const fpCount = row.fpCount + 1;
-  await q.update(ruleTemplates).set({ fpCount, confidence: templateConfidence(row.tenantsValidated, row.blockedCount, fpCount), updatedAt: ctx.now() }).where(eq(ruleTemplates.id, row.id));
+  await q.update(ruleTemplates).set({ fpCount, fpReporterHashes: [...row.fpReporterHashes, reporter], confidence: templateConfidence(row.tenantsValidated, row.blockedCount, fpCount), updatedAt: ctx.now() }).where(eq(ruleTemplates.id, row.id));
 }

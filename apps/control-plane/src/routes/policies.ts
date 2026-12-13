@@ -13,9 +13,11 @@ import { PgIncidentStore } from "../services/incidents";
 import { activatePolicy, createDraft, learnFrom, loadPolicy, policyOf, reviseDraft, revokePolicy, rollbackPolicy, runBacktest, submitPolicy, validatePolicy } from "../services/policies";
 import { decideApproval, loadQuarantine, viewOf } from "../services/quarantines";
 import { learnedConfidence } from "../services/rule-feedback";
-import { offerTemplates, promoteToTemplate, templateProposal } from "../services/rule-templates";
+import { offerTemplates, promoteToTemplate, reviewTemplate, templateProposal } from "../services/rule-templates";
 
 const Id = z.object({ id: z.string().max(128) });
+// Every other origin is stated by the service that derives the rule (advisory mitigation, baseline, incident, code scan); a request may only claim its own.
+const ClientSource = PolicySchema.shape.source.extend({ kind: z.literal("customer") }).strict();
 const Reason = z.object({ reason: z.string().max(500).optional() }).default({});
 type Tx = Parameters<Parameters<Ctx["db"]["transaction"]>[0]>[0];
 
@@ -57,7 +59,7 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
 
   route({
     method: "POST", path: "/v1/policies", auth: "user", scope: "policies:write", summary: "Create a DRAFT policy from a proposal",
-    body: z.object({ applicationId: z.string(), proposal: PolicyProposalSchema, source: PolicySchema.shape.source.optional(), supersedes: z.string().max(128).optional(), incidentId: z.string().max(128).optional() }),
+    body: z.object({ applicationId: z.string(), proposal: PolicyProposalSchema, source: ClientSource.optional(), supersedes: z.string().max(128).optional(), incidentId: z.string().max(128).optional() }),
     handler: async ({ p, body, actor, requestId }) => {
       const app = await getApp(ctx.db, p, body.applicationId);
       if (!app.ok) return app;
@@ -169,7 +171,7 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
   route({ method: "POST", path: "/v1/policies/:id/promote-template", auth: "user", scope: "policies:write", summary: "Share a proven rule as an anonymous cross-tenant template", params: Id,
     handler: async ({ p, params, actor }) => {
       const r = await withPolicy(p, params.id, "promote-template", actor, async (tx, policy) => {
-        const promoted = await promoteToTemplate(ctx, tx, policy);
+        const promoted = await promoteToTemplate(ctx, tx, policy, isPlatformOperator(ctx, p));
         if (promoted.ok) await audit(ctx, tx, { tenantId: p.tenantId, actor, action: "policy.promote-template", resourceType: "policy", resourceId: policy.id, applicationId: policy.applicationId, detail: { templateId: promoted.value.template.id, counted: promoted.value.counted } });
         return promoted;
       });
@@ -189,8 +191,21 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
       if (!app.ok) return app;
       const offer = await templateProposal(ctx, p.tenantId, body.applicationId, params.id);
       if (!offer.ok) return offer;
-      const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: body.applicationId, proposal: offer.value.proposal, source: { kind: "global-intelligence", generatedBy: "deterministic", ref: offer.value.template.vulnerabilityId }, origin: "rule-template", actor, requestId });
+      const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: body.applicationId, proposal: offer.value.proposal, source: { kind: "global-intelligence", generatedBy: "deterministic", ref: offer.value.template.vulnerabilityId }, provenance: { adoptedFromTemplateId: offer.value.template.id }, origin: "rule-template", actor, requestId });
       return created.ok ? ok({ status: 201, body: { template: offer.value.template, policy: await proposed(created.value) } }) : created;
+    } });
+
+  route({ method: "POST", path: "/v1/rule-templates/:id/review", auth: "user", scope: "policies:write", summary: "Platform operator review: lets a promoted template be offered to other tenants", params: Id,
+    handler: async ({ p, params, actor, requestId }) => {
+      // The catalogue is shared by every tenant: what enters it is not a tenant owner's call.
+      if (!isPlatformOperator(ctx, p)) {
+        await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "rule-template.review", resourceType: "rule-template", resourceId: params.id, requestId, outcome: "denied", detail: { reason: "not a platform operator" } });
+        return fail(403, "forbidden", "reviewing a shared template is a platform operator action");
+      }
+      const reviewed = await txResult(ctx, (tx) => reviewTemplate(ctx, tx, params.id));
+      if (!reviewed.ok) return reviewed;
+      await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "rule-template.review", resourceType: "rule-template", resourceId: params.id, requestId });
+      return ok({ body: { template: reviewed.value } });
     } });
 
   /* ── bundles ── */

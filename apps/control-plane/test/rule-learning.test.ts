@@ -1,7 +1,9 @@
 import { newId } from "@immune/db";
-import { enforcementRecords, exposures, ruleFeedback, ruleTemplates } from "@immune/db/schema";
+import { enforcementRecords, exposures, policies, ruleFeedback, ruleTemplates, vulnerabilities } from "@immune/db/schema";
+import { PolicyProposalSchema } from "@immune/policy-schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDraft } from "../src/services/policies";
 import { createHarness, type Harness, proposal } from "./harness";
 
 let h: Harness;
@@ -106,16 +108,31 @@ describe("rule feedback and learned confidence", () => {
 
 describe("cross-tenant rule templates", () => {
   const CVE = "CVE-2099-0001";
-  const advisoryRule = (seed: Seed) => ({
-    applicationId: seed.IMMUNE_APP_ID,
-    source: { kind: "global-intelligence", generatedBy: "deterministic", ref: CVE },
-    proposal: proposal({ category: "global-vulnerability", title: "Block oversized multipart upload", scope: { routes: ["/tenant-a/private-upload"], methods: ["POST"] }, conditions: { field: "request.contentType", operator: "starts-with", value: "multipart/form-data" } }),
-  });
+  const advisoryProposal = (routes: string[]) => proposal({ category: "global-vulnerability", title: "Block oversized multipart upload", scope: { routes, methods: ["POST"] }, conditions: { field: "request.contentType", operator: "starts-with", value: "multipart/form-data" } });
+  const advisoryRule = (seed: Seed) => ({ applicationId: seed.IMMUNE_APP_ID, source: { kind: "global-intelligence", generatedBy: "deterministic", ref: CVE }, proposal: advisoryProposal(["/tenant-a/private-upload"]) });
+  /** The same call `POST /v1/exposures/:id/propose-mitigation` makes: the only way a draft gets advisory provenance. */
+  const derivedDraft = async (seed: Seed, ref: string, routes: string[]): Promise<string> => {
+    const created = await createDraft(h.cp.ctx, h.db.db, { tenantId: seed.IMMUNE_TENANT_ID, applicationId: seed.IMMUNE_APP_ID, proposal: PolicyProposalSchema.parse(advisoryProposal(routes)), source: { kind: "global-intelligence", generatedBy: "deterministic", ref }, provenance: {}, origin: "vulnerability-mitigation", actor: { type: "user", id: "usr_test" } });
+    if (!created.ok) throw new Error(`derive draft: ${JSON.stringify(created.error)}`);
+    return created.value.id;
+  };
+  const template = async (id: string) => (await h.db.db.select().from(ruleTemplates).where(eq(ruleTemplates.id, id)))[0];
   let templateId = "";
+  let adoptedByB = "";
+
+  it("refuses a server-only origin in a client-created policy", async () => {
+    const forged = await h.call(h.b.IMMUNE_USER_TOKEN, "POST", "/v1/policies", { ...advisoryRule(h.b), applicationId: h.b.IMMUNE_APP_ID });
+    expect(forged.status).toBe(400);
+    for (const kind of ["behavioral-learning", "incident-response", "system"]) {
+      expect((await h.call(h.b.IMMUNE_USER_TOKEN, "POST", "/v1/policies", { applicationId: h.b.IMMUNE_APP_ID, source: { kind, generatedBy: "deterministic" }, proposal: proposal() })).status).toBe(400);
+    }
+    expect((await h.db.db.select().from(policies).where(eq(policies.tenantId, h.b.IMMUNE_TENANT_ID))).filter((r) => r.category === "global-vulnerability")).toEqual([]);
+  });
 
   it("promotes only a rule that enforced, blocked a real request and has no false positive", async () => {
     const t = h.a.IMMUNE_USER_TOKEN;
-    const id = await enforcing(h.a, advisoryRule(h.a));
+    await h.db.db.insert(vulnerabilities).values({ id: CVE, aliases: [], packages: ["busboy"], data: {}, createdAt: h.clock.now, updatedAt: h.clock.now });
+    const id = await enforceExisting(h.a, await derivedDraft(h.a, CVE, ["/tenant-a/private-upload"]));
     const early = await h.call(t, "POST", `/v1/policies/${id}/promote-template`);
     expect(early.status).toBe(422);
     expect(early.body.error.code).toBe("not_promotable");
@@ -177,6 +194,7 @@ describe("cross-tenant rule templates", () => {
     expect(adopted.status).toBe(201);
     expect(adopted.body.policy).toMatchObject({ status: "DRAFT", mode: "shadow", tenantId: h.b.IMMUNE_TENANT_ID, confidence: 0.6 });
 
+    adoptedByB = adopted.body.policy.id;
     const id = await enforceExisting(h.b, adopted.body.policy.id);
     await blockedRequest(h.b, id);
     const promoted = await h.call(tb, "POST", `/v1/policies/${id}/promote-template`);
@@ -187,5 +205,90 @@ describe("cross-tenant rule templates", () => {
     const [row] = await h.db.db.select().from(ruleTemplates).where(eq(ruleTemplates.id, templateId));
     expect(row?.fpCount).toBe(1);
     expect(row?.confidence).toBeLessThan(0.8);
+  });
+
+  it("counts one false positive per adopting tenant, however often it reports", async () => {
+    const tb = h.b.IMMUNE_USER_TOKEN;
+    const before = await template(templateId);
+    expect(before?.fpCount).toBe(1);
+    for (let i = 0; i < 3; i++) expect((await h.call(tb, "POST", `/v1/policies/${adoptedByB}/feedback`, { outcome: "false_positive" })).status).toBe(201);
+    expect((await h.call(tb, "POST", `/v1/policies/${adoptedByB}/rollback`, {})).status).toBe(200);
+    const after = await template(templateId);
+    expect(after?.fpCount).toBe(1);
+    expect(after?.confidence).toBe(before?.confidence);
+    expect(after?.fpReporterHashes).toHaveLength(1);
+    expect(JSON.stringify(after)).not.toContain(h.b.IMMUNE_TENANT_ID);
+    expect(after?.fpReporterHashes.some((x) => after.validatorHashes.includes(x))).toBe(false);
+  });
+
+  it("ignores a template reference a tenant writes into its own evidence", async () => {
+    const tb = h.b.IMMUNE_USER_TOKEN;
+    const before = await template(templateId);
+    const forged = await enforcing(h.b, { applicationId: h.b.IMMUNE_APP_ID, proposal: proposal({ scope: { routes: ["/forged/ref"], methods: ["PUT"] }, evidence: [{ kind: "runtime", summary: "Shared template", ref: `rule-template:${templateId}` }] }) });
+    const [row] = await h.db.db.select().from(policies).where(eq(policies.id, forged));
+    expect(row?.adoptedFromTemplateId).toBeNull();
+    expect((await h.call(tb, "POST", `/v1/policies/${forged}/feedback`, { outcome: "false_positive" })).status).toBe(201);
+    expect((await h.call(tb, "POST", `/v1/policies/${forged}/rollback`, {})).status).toBe(200);
+    expect(await template(templateId)).toEqual(before);
+
+    const [adopted] = await h.db.db.select().from(policies).where(eq(policies.id, adoptedByB));
+    expect(adopted?.adoptedFromTemplateId).toBe(templateId);
+  });
+
+  it("refuses to promote a derived rule whose logic the tenant changed", async () => {
+    const tb = h.b.IMMUNE_USER_TOKEN;
+    const id = await derivedDraft(h.b, CVE, ["/tenant-b/upload"]);
+    const revised = await h.call(tb, "PATCH", `/v1/policies/${id}`, { proposal: proposal({ category: "global-vulnerability", scope: { routes: ["/tenant-b/upload"], methods: ["POST"] }, conditions: { field: "request.contentType", operator: "starts-with", value: "application/json" } }) });
+    expect(revised.status).toBe(200);
+    await enforceExisting(h.b, id);
+    await blockedRequest(h.b, id);
+    const before = await h.db.db.select().from(ruleTemplates);
+    const refused = await h.call(tb, "POST", `/v1/policies/${id}/promote-template`);
+    expect(refused.status).toBe(422);
+    expect(refused.body.error.message).toContain("no longer matches");
+    expect(await h.db.db.select().from(ruleTemplates)).toEqual(before);
+  });
+
+  it("refuses to promote a rule whose advisory is not in the catalogue, or whose provenance was never recorded", async () => {
+    const tb = h.b.IMMUNE_USER_TOKEN;
+    const unknown = await enforceExisting(h.b, await derivedDraft(h.b, "CVE-2099-9999", ["/tenant-b/unknown"]));
+    await blockedRequest(h.b, unknown);
+    const noAdvisory = await h.call(tb, "POST", `/v1/policies/${unknown}/promote-template`);
+    expect(noAdvisory.status).toBe(422);
+    expect(noAdvisory.body.error.message).toContain("not in the catalogue");
+
+    // A row written before provenance was recorded: `source` alone says global-intelligence, the server-side column is empty.
+    const legacy = await enforceExisting(h.b, await derivedDraft(h.b, CVE, ["/tenant-b/legacy"]));
+    await h.db.db.update(policies).set({ platformConditionHash: null }).where(eq(policies.id, legacy));
+    await blockedRequest(h.b, legacy);
+    const unproven = await h.call(tb, "POST", `/v1/policies/${legacy}/promote-template`);
+    expect(unproven.status).toBe(422);
+    expect(unproven.body.error.message).toContain("not derived by the platform");
+  });
+
+  it("keeps a template promoted by an ordinary tenant out of every offer until a platform operator reviews it", async () => {
+    const OTHER = "CVE-2099-0002";
+    const ta = h.a.IMMUNE_USER_TOKEN;
+    const tb = h.b.IMMUNE_USER_TOKEN;
+    await h.db.db.insert(vulnerabilities).values({ id: OTHER, aliases: [], packages: ["busboy"], data: {}, createdAt: h.clock.now, updatedAt: h.clock.now });
+    const id = await enforceExisting(h.b, await derivedDraft(h.b, OTHER, ["/tenant-b/review"]));
+    await blockedRequest(h.b, id);
+    const promoted = await h.call(tb, "POST", `/v1/policies/${id}/promote-template`);
+    expect(promoted.status).toBe(200);
+    expect(promoted.body.counted).toBe(true);
+    const pending: string = promoted.body.template.id;
+    expect((await template(pending))?.reviewedAt).toBeNull();
+
+    await h.db.db.insert(exposures).values({ id: newId("exp"), tenantId: h.a.IMMUNE_TENANT_ID, applicationId: h.a.IMMUNE_APP_ID, vulnerabilityId: OTHER, package: "busboy", installedVersion: "0.2.0", status: "open", data: {}, createdAt: h.clock.now, updatedAt: h.clock.now });
+    const hidden = await h.call(ta, "GET", `/v1/rule-templates?applicationId=${h.a.IMMUNE_APP_ID}`);
+    expect(hidden.body.items.map((o: { template: { id: string } }) => o.template.id)).not.toContain(pending);
+    expect((await h.call(ta, "POST", `/v1/rule-templates/${pending}/adopt`, { applicationId: h.a.IMMUNE_APP_ID })).status).toBe(404);
+
+    expect((await h.call(tb, "POST", `/v1/rule-templates/${pending}/review`)).status).toBe(403);
+    expect((await template(pending))?.reviewedAt).toBeNull();
+    expect((await h.call(ta, "POST", "/v1/rule-templates/tpl_missing/review")).status).toBe(404);
+    expect((await h.call(ta, "POST", `/v1/rule-templates/${pending}/review`)).status).toBe(200);
+    const offered = await h.call(ta, "GET", `/v1/rule-templates?applicationId=${h.a.IMMUNE_APP_ID}`);
+    expect(offered.body.items.map((o: { template: { id: string } }) => o.template.id)).toContain(pending);
   });
 });

@@ -410,6 +410,10 @@ export const policies = pgTable(
     revision: integer("revision").notNull(),
     supersedes: text("supersedes"),
     data: json<Json>("data").notNull(),
+    /** Server-side provenance, written once at creation and never from a request body: the digest of the rule logic the platform derived for `data.source.ref`. */
+    platformConditionHash: text("platform_condition_hash"),
+    /** Set only by the adopt endpoint; a template's feedback counters follow this column, never `data.evidence`. */
+    adoptedFromTemplateId: text("adopted_from_template_id"),
     createdAt: ms("created_at").notNull(),
     updatedAt: ms("updated_at").notNull(),
   },
@@ -911,6 +915,10 @@ export const ruleTemplates = pgTable(
     confidence: doublePrecision("confidence").notNull(),
     /** Salted one-way digests, only to count a tenant once; never returned by the API. */
     validatorHashes: json<string[]>("validator_hashes").notNull().default(sql`'[]'::jsonb`),
+    /** Same kind of digest as `validatorHashes`, under a different label: an adopting tenant counts for at most one false positive. */
+    fpReporterHashes: json<string[]>("fp_reporter_hashes").notNull().default(sql`'[]'::jsonb`),
+    /** Null until a platform operator has reviewed the template; an unreviewed template is never offered to another tenant. */
+    reviewedAt: ms("reviewed_at"),
     createdAt: ms("created_at").notNull(),
     updatedAt: ms("updated_at").notNull(),
   },
