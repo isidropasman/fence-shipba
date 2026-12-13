@@ -34,29 +34,58 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIO
 const EDGE_SCOPE = new Set(["methods", "routes"]);
 const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~/:%]*\*?$/;
 
-const CONDITION_TYPES = ["path", "method", "ip_address", "geo_country", "geo_as_number", "user_agent"] as const;
-const CONDITION_OPS = ["re", "eq", "neq", "inc", "ninc", "sub"] as const;
+const CONDITION_TYPES = ["path", "method", "ip_address", "geo_country", "geo_as_number", "user_agent", "header"] as const;
+const CONDITION_OPS = ["re", "eq", "neq", "inc", "ninc", "sub", "ex"] as const;
 interface Condition {
   type: (typeof CONDITION_TYPES)[number];
   op: (typeof CONDITION_OPS)[number];
-  value: string | string[];
+  /** Header name, lower-case; only present on `header` conditions. */
+  key?: string;
+  /** Absent on `ex`, which tests presence only. */
+  value?: string | string[];
 }
 type Group = { conditions: Condition[] };
 
-const storedCondition = z
-  .object({
-    type: z.enum(CONDITION_TYPES),
-    op: z.enum(CONDITION_OPS),
-    value: z.union([z.string(), z.array(z.string())]),
-    neg: z.literal(false).optional(),
-  })
-  .strict();
+/**
+ * Two strict shapes rather than one with an optional key: on every other condition type a `key` is something
+ * Immune never wrote, so it has to read as drift.
+ */
+const storedCondition = z.union([
+  z
+    .object({
+      type: z.enum(CONDITION_TYPES).exclude(["header"]),
+      op: z.enum(CONDITION_OPS).exclude(["ex"]),
+      value: z.union([z.string(), z.array(z.string())]),
+      neg: z.literal(false).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("header"),
+      op: z.enum(["eq", "sub", "ex"]),
+      key: z.string().min(1),
+      value: z.string().nullish(),
+      neg: z.literal(false).optional(),
+    })
+    .strict(),
+]);
 const storedGroups = z.array(z.object({ conditions: z.array(storedCondition).min(1) }).strict()).min(1);
 
-/** The digest binds the marker to the exact conditions, so any edit made outside Immune shows up as drift. */
+/**
+ * The digest binds the marker to the exact conditions, so any edit made outside Immune shows up as drift.
+ * Conditions without a key keep the original three-element shape: rules deployed before header conditions
+ * existed must hash to the marker they already carry. The value of `ex` is left out because the provider is
+ * free to store a presence test with an empty value.
+ */
 const digest = (groups: readonly Group[]) =>
   createHash("sha256")
-    .update(JSON.stringify(groups.map((g) => g.conditions.map((c) => [c.type, c.op, c.value]))))
+    .update(
+      JSON.stringify(
+        groups.map((g) =>
+          g.conditions.map((c) => (c.key === undefined ? [c.type, c.op, c.value] : [c.type, c.op, c.op === "ex" ? null : c.value, c.key])),
+        ),
+      ),
+    )
     .digest("hex")
     .slice(0, 24);
 const description = (revision: number, groups: readonly Group[]) => `immune-${revision}-${digest(groups)}`;
@@ -84,7 +113,11 @@ function inspect(r: Rule, id: string) {
       r.active &&
       r.valid !== false &&
       groups.success &&
-      digest(groups.data.map((g) => ({ conditions: g.conditions.map(({ type, op, value }) => ({ type, op, value })) }))) === parts[2] &&
+      digest(
+        groups.data.map((g) => ({
+          conditions: g.conditions.map((c) => ("key" in c ? { type: c.type, op: c.op, key: c.key, value: c.value ?? undefined } : { type: c.type, op: c.op, value: c.value })),
+        })),
+      ) === parts[2] &&
       action.safeParse(r.action).success,
   };
 }
@@ -119,8 +152,26 @@ const isOriginField = (field: string): field is keyof typeof ORIGIN_TYPES => fie
  * operators can only block a superset of what the engine would. A negated user-agent match would block a
  * subset instead, which is why it is refused.
  */
+const HEADER_PREFIX = "request.headers.";
+const HEADER_VALUE = /^[\x20-\x7e]{1,256}$/;
+
+/**
+ * Only the positive operators: a missing header is "unknown" to the local engine, so a negated match would
+ * block requests the engine lets through. The engine reads header names lower-cased, hence the lower-case key.
+ */
+function headerCondition(leaf: ConditionLeaf): Condition | undefined {
+  const { field, operator, value } = leaf;
+  const key = field.slice(HEADER_PREFIX.length).toLowerCase();
+  if (operator === "exists") return { type: "header", key, op: "ex" };
+  if (typeof value !== "string" || !HEADER_VALUE.test(value)) return undefined;
+  if (operator === "equals") return { type: "header", key, op: "eq", value };
+  if (operator === "contains") return { type: "header", key, op: "sub", value };
+  return undefined;
+}
+
 function originCondition(leaf: ConditionLeaf): Condition | undefined {
   const { field, operator, value } = leaf;
+  if (field.startsWith(HEADER_PREFIX)) return headerCondition(leaf);
   if (!isOriginField(field)) return undefined;
   const type = ORIGIN_TYPES[field];
   if (field === "request.userAgent") {
@@ -242,12 +293,13 @@ export class VercelEnforcer implements SecurityEnforcer {
     return {
       provider: "vercel",
       plan,
-      fields: ["request.method", "request.path", "request.ip", "request.country", "request.asn", "request.userAgent"],
+      fields: ["request.method", "request.path", "request.ip", "request.country", "request.asn", "request.userAgent", "request.headers.*"],
       actions: ["deny", "quarantine"],
       ruleLimit: plan === "enterprise" ? 1000 : plan === "pro" ? 40 : plan === "hobby" ? 3 : null,
       limitations: [
         "Existing active firewall required",
         "Only method and route scope plus client IP, country, AS number and user-agent conditions; no expiry, identity, session, body or operation context",
+        "Request headers match on equals, contains and exists only",
         "Path matching happens on the path Vercel routes; the in-process agent remains the exact enforcement point",
         "Origin conditions are resolved by Vercel and compared case-insensitively; a negated user-agent match is not supported",
         "Deny only: the policy language has no challenge action",
