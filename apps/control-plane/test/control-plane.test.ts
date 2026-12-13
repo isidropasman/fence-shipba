@@ -385,6 +385,12 @@ describe("telemetry and detection", () => {
     const stored = listed.body.items.find((e: { route: string }) => e.route === route);
     expect(stored.contentTypes).toHaveLength(8);
     expect(stored.contentTypes[0]).toBe("application/x-batch-0-0");
+
+    const late = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0, endpoints: [{ method: "POST", route, count: 1, contentTypes: ["Application/JSON; charset=utf-8", "multipart/form-data; boundary=x1", "multipart/form-data; boundary=x2", "not a media type"] }] });
+    expect(late.status).toBe(202);
+    const after = (await h.call(user(), "GET", `/v1/endpoints?applicationId=${app()}&limit=200`)).body.items.find((e: { route: string }) => e.route === route);
+    expect(after.contentTypes).toHaveLength(8);
+    expect(after.contentTypes.slice(0, 2)).toEqual(["application/json", "multipart/form-data"]);
   });
 
   it("stores events and endpoints, and folds repeated enforcement into one incident with one Slack message", async () => {

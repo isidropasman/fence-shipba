@@ -167,16 +167,28 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
         );
       }
 
-      // The per-request schema cap does not bound what accumulates on the row across batches.
+      // The per-request schema cap does not bound what accumulates on the row across batches, and the header is
+      // chosen by whoever calls the endpoint: without normalising and ranking, eight junk values (or eight multipart
+      // boundaries) would fill the row and hide that the endpoint takes JSON.
       const MAX_ENDPOINT_CONTENT_TYPES = 8;
+      const BODY_FORMATS = ["application/json", "application/x-www-form-urlencoded", "multipart/form-data", "text/plain", "application/xml", "text/xml"];
+      const mediaType = (raw: string): string | undefined => {
+        const type = (raw.split(";")[0] ?? "").trim().toLowerCase();
+        return /^[a-z0-9!#$&^_.+-]{1,40}\/[a-z0-9!#$&^_.+-]{1,60}$/.test(type) ? type : undefined;
+      };
+      const ranked = (types: string[]): string[] => {
+        const unique = [...new Set(types.map(mediaType).filter((t): t is string => t !== undefined))];
+        return [...unique.filter((t) => BODY_FORMATS.includes(t)), ...unique.filter((t) => !BODY_FORMATS.includes(t))].slice(0, MAX_ENDPOINT_CONTENT_TYPES);
+      };
+      const bodyFormatList = sql.raw(BODY_FORMATS.map((t) => `'${t}'`).join(", "));
       const seenEndpoints = new Map<string, { method: string; route: string; count: number; contentTypes: string[] }>();
       const addEndpoint = (method: string, route: string, n: number, contentTypes: string[] = []) => {
         const key = `${method} ${route}`;
         const cur = seenEndpoints.get(key);
         if (cur) {
           cur.count += n;
-          cur.contentTypes = [...new Set([...cur.contentTypes, ...contentTypes])].slice(0, MAX_ENDPOINT_CONTENT_TYPES);
-        } else seenEndpoints.set(key, { method: method.slice(0, 16), route: route.slice(0, 512), count: n, contentTypes });
+          cur.contentTypes = ranked([...cur.contentTypes, ...contentTypes]);
+        } else seenEndpoints.set(key, { method: method.slice(0, 16), route: route.slice(0, 512), count: n, contentTypes: ranked(contentTypes) });
       };
       if (body.endpoints) for (const e of body.endpoints) addEndpoint(e.method, e.route, e.count, e.contentTypes);
       else for (const e of body.events) addEndpoint(e.method, e.normalizedRoute, 1);
@@ -186,7 +198,7 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
           .values(part.map((e) => ({ id: newId("ep"), tenantId, applicationId, method: e.method, route: e.route, hits: e.count, contentTypes: e.contentTypes, firstSeenAt: now, lastSeenAt: now })))
           .onConflictDoUpdate({
             target: [endpoints.applicationId, endpoints.method, endpoints.route],
-            set: { hits: sql`${endpoints.hits} + excluded.hits`, contentTypes: sql`(select coalesce(jsonb_agg(g.t order by g.o), '[]'::jsonb) from (select e.t, min(e.o) as o from jsonb_array_elements("endpoints"."content_types" || excluded.content_types) with ordinality as e(t, o) group by e.t order by o limit ${MAX_ENDPOINT_CONTENT_TYPES}) g)`, lastSeenAt: now },
+            set: { hits: sql`${endpoints.hits} + excluded.hits`, contentTypes: sql`(select coalesce(jsonb_agg(g.t order by g.known desc, g.o), '[]'::jsonb) from (select e.t, min(e.o) as o, (e.t #>> '{}') in (${bodyFormatList}) as known from jsonb_array_elements("endpoints"."content_types" || excluded.content_types) with ordinality as e(t, o) group by e.t order by known desc, o limit ${MAX_ENDPOINT_CONTENT_TYPES}) g)`, lastSeenAt: now },
           });
       }
 

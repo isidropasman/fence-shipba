@@ -19,6 +19,8 @@ import { BatchExporter } from "@immune/telemetry";
 import { riskEngine } from "./risk";
 
 import { version as agentVersion } from "../package.json";
+const BODY_FORMATS: ReadonlySet<string> = new Set(["application/json", "application/x-www-form-urlencoded", "multipart/form-data", "text/plain", "application/xml", "text/xml"]);
+
 export interface Options {
   apiKey?: string;
   applicationId?: string;
@@ -407,8 +409,11 @@ export class Control {
           const key = `${item.event.method} ${item.event.normalizedRoute}`;
           counts.set(key, (counts.get(key) ?? 0) + 1);
           if (item.contentType) {
+            // The header is client-chosen and multipart boundaries differ per request, so raw values would fill the
+            // cap with noise; body formats the control plane reasons about are always kept.
+            const type = (item.contentType.split(";")[0] ?? "").trim().toLowerCase().slice(0, 100);
             const seen = contentTypes.get(key) ?? new Set<string>();
-            if (seen.size < 8) contentTypes.set(key, seen.add(item.contentType.slice(0, 100)));
+            if (type && (seen.size < 8 || BODY_FORMATS.has(type))) contentTypes.set(key, seen.add(type));
           }
         }
       }
