@@ -20,8 +20,8 @@ it("translates endpoint quarantines to path and method conditions without wideni
   expect(translateVercel(quarantine)).toEqual({
     status: "translated",
     groups: [
-      { conditions: [{ type: "path", op: "re", value: "(?i)^/invoices/[^/]+/export/?$" }, method] },
-      { conditions: [{ type: "path", op: "re", value: "(?i)^/files/.*$" }, method] },
+      { conditions: [{ type: "path", op: "re", value: "^/[iI][nN][vV][oO][iI][cC][eE][sS]/[^/]+/[eE][xX][pP][oO][rR][tT]/?$" }, method] },
+      { conditions: [{ type: "path", op: "re", value: "^/[fF][iI][lL][eE][sS]/.*$" }, method] },
     ],
   });
   expect(translateVercel({ ...quarantine, scope: { routes: ["/x"], sessionIds: ["s"] } }).status).toBe("unsupported");
@@ -108,7 +108,7 @@ it("Vercel HTTP adapter only: deployment, idempotence, drift, rollback and forei
     expect((await adapter.rollbackPolicy("p1")).ok).toBe(true);
     expect(rules).toEqual([foreign]);
     expect((await adapter.getPolicyStatus("p1")).status).toBe("absent");
-    rules.push({ ...foreign, ref: "immune:p1", name: "immune:p1" });
+    rules.push({ ...foreign, ref: "immune-p1", name: "immune-p1" });
     expect((await adapter.rollbackPolicy("p1")).ok).toBe(false);
     expect(rules).toHaveLength(2);
   } finally {

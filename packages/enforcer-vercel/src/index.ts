@@ -22,7 +22,8 @@ const rule = z.object({
 });
 type Rule = z.infer<typeof rule>;
 const config = z.object({ firewallEnabled: z.boolean(), rules: z.array(rule) });
-const name = (id: string) => `immune:${id}`;
+// Vercel rejects ":" in rule names.
+const name = (id: string) => `immune-${id.replace(/[^A-Za-z0-9_-]/g, "-")}`;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 const EDGE_SCOPE = new Set(["methods", "routes"]);
 const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~/:%]*\*?$/;
@@ -50,10 +51,10 @@ const digest = (groups: readonly Group[]) =>
     .update(JSON.stringify(groups.map((g) => g.conditions.map((c) => [c.type, c.op, c.value]))))
     .digest("hex")
     .slice(0, 24);
-const description = (revision: number, groups: readonly Group[]) => `immune:${revision}:${digest(groups)}`;
+const description = (revision: number, groups: readonly Group[]) => `immune-${revision}-${digest(groups)}`;
 
 function inspect(r: Rule, id: string) {
-  const parts = r.description?.match(/^immune:(\d+):([a-f0-9]{24})$/);
+  const parts = r.description?.match(/^immune-(\d+)-([a-f0-9]{24})$/);
   if (!parts || r.name !== name(id)) return undefined;
   const groups = storedGroups.safeParse(r.conditionGroup);
   const action = z
@@ -87,11 +88,14 @@ function inspect(r: Rule, id: string) {
 function routeRegex(route: string): string | undefined {
   if (!SAFE_ROUTE.test(route)) return undefined;
   const prefix = route.endsWith("*");
+  // Vercel rejects the (?i) flag on active rules, so case-insensitivity is spelled out per letter.
+  const literal = (seg: string) =>
+    seg.replace(/[A-Za-z]|[.\-~%]/g, (c) => (/[A-Za-z]/.test(c) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : `\\${c}`));
   const body = (prefix ? route.slice(0, -1) : route.replace(/\/+$/, ""))
     .split("/")
-    .map((seg) => (seg.startsWith(":") ? "[^/]+" : seg.replace(/[.\-~%]/g, "\\$&")))
+    .map((seg) => (seg.startsWith(":") ? "[^/]+" : literal(seg)))
     .join("/");
-  return `(?i)^${body}${prefix ? ".*" : "/?"}$`;
+  return `^${body}${prefix ? ".*" : "/?"}$`;
 }
 
 export function translateVercel(
@@ -157,6 +161,8 @@ export class VercelEnforcer implements SecurityEnforcer {
     });
     if (!res.ok) {
       if (res.status === 403) this.write = false;
+      // A project that never had a firewall rule has no config document; the first insert creates it.
+      if (res.status === 404 && !body && path.includes("/firewall/config/")) return { firewallEnabled: true, rules: [] };
       throw new Error(`Vercel HTTP ${res.status}`);
     }
     if (body) this.write = true;
@@ -197,7 +203,7 @@ export class VercelEnforcer implements SecurityEnforcer {
       permissions: [...(readable ? ["firewall:read"] : []), ...(this.write ? ["firewall:write"] : [])],
       propagation: "eventual",
       rollback: true,
-      ownership: "immune:",
+      ownership: "immune-",
     };
   }
   async validatePolicy(p: SecurityPolicy): Promise<ValidationResult> {
