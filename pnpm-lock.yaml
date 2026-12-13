@@ -47,6 +47,9 @@ importers:
       '@immune/incident-engine':
         specifier: workspace:*
         version: link:../../packages/incident-engine
+      '@immune/log-drain':
+        specifier: workspace:*
+        version: link:../../packages/log-drain
       '@immune/policy-engine':
         specifier: workspace:*
         version: link:../../packages/policy-engine
@@ -439,6 +442,19 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
 
+  packages/repo-inventory:
+    dependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+    devDependencies:
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)(yaml@2.9.1)
+
   packages/security:
     dependencies:
       '@immune/policy-schema':
@@ -459,6 +475,12 @@ importers:
       '@immune/shared-types':
         specifier: workspace:*
         version: link:../shared-types
+
+  packages/traffic-funnel:
+    dependencies:
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
 
   packages/verification:
     dependencies:
@@ -510,6 +532,27 @@ importers:
       '@immune/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+
+  tests/benchmark-real:
+    dependencies:
+      '@immune/log-drain':
+        specifier: workspace:*
+        version: link:../../packages/log-drain
+      '@immune/traffic-funnel':
+        specifier: workspace:*
+        version: link:../../packages/traffic-funnel
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+
+  tests/benchmark-vercel:
+    dependencies:
+      '@immune/enforcer-sdk':
+        specifier: workspace:*
+        version: link:../../packages/enforcer-sdk
+      '@immune/enforcer-vercel':
+        specifier: workspace:*
+        version: link:../../packages/enforcer-vercel
 
   tests/e2e:
     devDependencies:

@@ -1,0 +1,16 @@
+{
+  "name": "@immune/benchmark-vercel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "bench": "tsx src/cli.ts",
+    "bench:rollback": "tsx src/cli.ts --rollback-only"
+  },
+  "dependencies": {
+    "@immune/enforcer-sdk": "workspace:*",
+    "@immune/enforcer-vercel": "workspace:*"
+  }
+}
