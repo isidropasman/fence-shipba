@@ -10,7 +10,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 /** The snapshot is rewritten with every batch, so the state a scanner can inflate is kept well under the package defaults. */
-const FUNNEL_CONFIG: FunnelConfig = { ...DEFAULT_FUNNEL_CONFIG, ban: { ...DEFAULT_FUNNEL_CONFIG.ban, maxTrackedIps: 2000 } };
+export const FUNNEL_CONFIG: FunnelConfig = { ...DEFAULT_FUNNEL_CONFIG, ban: { ...DEFAULT_FUNNEL_CONFIG.ban, maxTrackedIps: 2000 } };
 const LEARNER_CONFIG: LearnerConfig = { ...DEFAULT_LEARNER_CONFIG, maxEndpoints: 1000 };
 const WINDOW_MS = 5 * 60_000;
 const WINDOWS_KEPT = 12;
@@ -38,6 +38,8 @@ const storedSchema = z.object({
   learner: z.unknown(),
   windows: z.array(z.object({ start: z.number(), tally: tallySchema })),
   review: z.array(reviewSchema),
+  // Absent in snapshots written before the edge readout existed.
+  blocked: z.record(reviewSchema).default({}),
   profile: profileInfoSchema.nullable(),
 });
 
@@ -46,11 +48,13 @@ export interface FunnelRuntime {
   learner: LearnerState;
   windows: { start: number; tally: Tally }[];
   review: ReviewSample[];
+  /** The last request blocked per floor 1 rule or floor 2 reason, keyed like the counters. Bounded by the signature list. */
+  blocked: Record<string, ReviewSample>;
   profile: ProfileInfo | null;
 }
 
 const emptyTally = (): Tally => ({ total: 0, stage1: {}, stage2Allowed: 0, stage2: {}, stage3: {} });
-export const emptyFunnel = (): FunnelRuntime => ({ funnel: createFunnelState(), learner: createLearnerState(), windows: [], review: [], profile: null });
+export const emptyFunnel = (): FunnelRuntime => ({ funnel: createFunnelState(), learner: createLearnerState(), windows: [], review: [], blocked: {}, profile: null });
 
 /** Null when the stored snapshot cannot be read; the caller starts over, as it does for the detector. */
 export function restoreFunnel(stored: unknown): FunnelRuntime | null {
@@ -60,7 +64,7 @@ export function restoreFunnel(stored: unknown): FunnelRuntime | null {
   const funnel = restoreFunnelState(parsed.data.funnel);
   const learner = restoreLearnerState(parsed.data.learner);
   if (!funnel.ok || !learner.ok) return null;
-  return { funnel: funnel.value, learner: learner.value, windows: parsed.data.windows, review: parsed.data.review, profile: parsed.data.profile };
+  return { funnel: funnel.value, learner: learner.value, windows: parsed.data.windows, review: parsed.data.review, blocked: parsed.data.blocked, profile: parsed.data.profile };
 }
 
 export const snapshotFunnel = (runtime: FunnelRuntime): z.infer<typeof storedSchema> => ({
@@ -69,6 +73,7 @@ export const snapshotFunnel = (runtime: FunnelRuntime): z.infer<typeof storedSch
   learner: snapshotLearnerState(runtime.learner),
   windows: runtime.windows,
   review: runtime.review,
+  blocked: runtime.blocked,
   profile: runtime.profile,
 });
 
@@ -84,6 +89,9 @@ function tally(into: Tally, decision: FunnelDecision): void {
   else if (decision.verdict === "allow") into.stage2Allowed += 1;
   else bump(into.stage2, decision.reason);
 }
+
+/** The counter a blocked decision lands in: the rule id at floor 1, the reason at floor 2. */
+const blockedKey = (decision: FunnelDecision): string => (decision.stage === 1 ? (decision.ruleId ?? decision.reason) : decision.reason);
 
 const sum = (record: Record<string, number>): number => Object.values(record).reduce((a, b) => a + b, 0);
 const sorted = (record: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(record).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
@@ -169,17 +177,20 @@ export function runFunnel(runtime: FunnelRuntime, entries: readonly NormalizedLo
       runtime.windows.push(window);
     }
     tally(window.tally, decision);
-    if (decision.verdict === "review") {
+    if (decision.verdict !== "allow") {
       const ip = parseIp(entry.ip);
-      runtime.review.push({
+      const sample: ReviewSample = {
         at: entry.timestamp,
         method: entry.method,
         path: entry.path.slice(0, MAX_SAMPLE_PATH),
         status: entry.status,
         network: ip ? networkCidr(ip, ip.version === 4 ? DEFAULT_DETECTOR_CONFIG.ipv4PrefixBits : DEFAULT_DETECTOR_CONFIG.ipv6PrefixBits) : null,
         reason: decision.reason,
-        detail: decision.detail.slice(0, MAX_DETAIL),
-      });
+        // The package's ban detail names the client address; samples name the network only.
+        detail: decision.reason === "ip-banned" ? "the client is inside an active ban" : decision.detail.slice(0, MAX_DETAIL),
+      };
+      if (decision.verdict === "review") runtime.review.push(sample);
+      else runtime.blocked[blockedKey(decision)] = sample;
     }
   }
   for (const entry of entries) observeRequest(runtime.learner, entry, LEARNER_CONFIG);

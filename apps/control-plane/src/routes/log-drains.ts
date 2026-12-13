@@ -6,6 +6,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { appScope, audit, canSeeApp, count, type Ctx, getApp, notFound, type UserPrincipal } from "../core";
 import { type RegisteredRoute, type RouteFn, sendError } from "../http";
+import { codeProposalRows } from "../services/code-inventory";
+import { edgeCoverage } from "../services/edge-coverage";
 import { externalStates } from "../services/external-enforcement";
 import { authenticateDrain, createDrain, drainView, ingestOriginBatch, ingestUrlOf, ingestVercelBatch, type PushProvider } from "../services/log-drains";
 import { emptyFunnel, funnelView, restoreFunnel } from "../services/log-funnel";
@@ -40,6 +42,17 @@ export function logSourceItemRoutes(route: RouteFn, ctx: Ctx, provider: PushProv
       if (!row || !canSeeApp(p, row.applicationId)) return notFound(what);
       const runtime = restoreFunnel(row.funnelState);
       return ok({ body: { drainId: params.id, applicationId: row.applicationId, provider, readable: runtime !== null, ...funnelView(provider, runtime ?? emptyFunnel(), query.limit) } });
+    },
+  });
+
+  route({
+    method: "GET", path: `${path}/edge-gaps`, auth: "user", scope: "read", summary: `What reached the application behind its external edge although it is attack-shaped, per cluster, with the rule that would close it (only for a ${what} written behind an edge)`, params: Params,
+    handler: async ({ p, params }) => {
+      const [row] = await ctx.db.select({ applicationId: logDrains.applicationId, funnelState: logDrains.funnelState }).from(logDrains).where(visible(p, params.id)).limit(1);
+      if (!row || !canSeeApp(p, row.applicationId)) return notFound(what);
+      const runtime = restoreFunnel(row.funnelState);
+      const { rows } = await codeProposalRows(ctx, p.tenantId, row.applicationId, 500);
+      return ok({ body: { drainId: params.id, applicationId: row.applicationId, provider, readable: runtime !== null, ...edgeCoverage(provider, runtime ?? emptyFunnel(), rows) } });
     },
   });
 }
