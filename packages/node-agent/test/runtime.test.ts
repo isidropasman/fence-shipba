@@ -1,14 +1,15 @@
 import { fork } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { readdir, writeFile } from "node:fs/promises";
-import { type Server, createServer, request } from "node:http";
+import { type IncomingMessage, type Server, type ServerResponse, createServer, request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { BundledPolicy } from "@immune/policy-schema";
 import { generateSigningKey } from "@immune/security";
 import express from "express";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ImmuneBlockedError, immune } from "../src/index";
+import { type FastifyInstanceLike, ImmuneBlockedError, immune } from "../src/index";
 import { close, listen, plane, quarantine } from "./plane";
 let cp: Awaited<ReturnType<typeof plane>>;
 let app: Server | undefined;
@@ -379,4 +380,35 @@ it("reports stream sizes without collecting payloads or query values", async () 
     }),
   );
   expect(JSON.stringify(cp.state.batches)).not.toContain("secret-");
+});
+it.each([
+  ["auto-registered through fastify.initialization", true],
+  ["registered explicitly as a plugin", false],
+] as const)("reports the Fastify route template when the hook is %s", async (_name, auto) => {
+  type OnRequest = Parameters<FastifyInstanceLike["addHook"]>[1];
+  const hooks: OnRequest[] = [];
+  const instance: FastifyInstanceLike = { addHook: (_event, hook) => hooks.push(hook) };
+  cp.state.publish(1, []);
+  await immune.initialize({ ...cp.options, autoInstrument: auto });
+  if (auto) channel("fastify.initialization").publish({ fastify: instance });
+  immune.fastifyPlugin()(instance, {}, () => {});
+  expect(hooks).toHaveLength(1);
+  const listener = (req: IncomingMessage, res: ServerResponse) => {
+    const matched = req.url?.startsWith("/v1/accounts/");
+    for (const hook of hooks)
+      hook({ raw: req, routeOptions: { url: matched ? "/v1/accounts/:slug" : undefined } }, {}, () => {});
+    res.statusCode = matched ? 200 : 404;
+    res.end("ok");
+  };
+  app = createServer(auto ? listener : immune.wrapListener(listener));
+  const url = await listen(app);
+  await fetch(`${url}/v1/accounts/acme`);
+  await fetch(`${url}/missing/42`);
+  // With auto-instrumentation the in-process control plane is observed too, so the list is not exact.
+  await wait(() => {
+    const seen = cp.state.batches.flatMap((b) => b.events).map((e) => [e.normalizedRoute, e.statusCode]);
+    expect(seen).toContainEqual(["/v1/accounts/:slug", 200]);
+    expect(seen).toContainEqual(["/missing/:id", 404]);
+    expect(seen).not.toContainEqual(["/v1/accounts/acme", 200]);
+  });
 });

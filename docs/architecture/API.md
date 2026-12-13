@@ -62,6 +62,7 @@ Every route below lists the scope it needs. Missing/invalid token → 401. Valid
 | `POST /v1/policy-bundles/ack` | `BundleAck` | `204` |
 | `POST /v1/telemetry` | `TelemetryBatch` | `202 { accepted: { events, enforcement, endpoints }, droppedEvents }` |
 | `POST /v1/agents/heartbeat` | `AgentHeartbeat` | `204` |
+| `POST /v1/applications/:id/code-inventory` | `CodeInventoryPublishSchema` of `@immune/repo-inventory/contract`: the endpoint manifest of a commit, sent by CI (`immune-inventory publish`, `integrations/github-action`). Unknown top-level keys refused; at most `IMMUNE_CODE_INVENTORY_MAX_BODY_BYTES` (2 MB). The key must belong to `:id`; any other application answers 404 | `201 { publishId, applied, commit, endpoints, unresolved, diff, proposals }`. See "Code inventory". |
 
 `applicationId` must equal the key's application, and `agentId` must be an agent of that application, else 404. Body limit 8 MiB.
 
@@ -335,6 +336,72 @@ DrainProposal = { id, applicationId, drainId, kind: "country"|"cidr"|"user-agent
 
 **Limitations.** The drain secret is stored as given, like the other integration credentials (`integrations.config`): verifying the HMAC needs the raw value. There is no secret rotation (delete and register again). Revoking a DRAFT proposal does not silence its origin: if the anomaly persists it is proposed again.
 
+### Log funnel — `read`
+
+Every batch a log source delivers is also classified by `@immune/traffic-funnel` (floor 1 signatures and bans, floor 2 application profile, floor 3 review). The funnel counts; it blocks nothing and creates no policy. Its state is stored with the detector's, under the same lock. The profile is the code manifest in force for the application when there is one (`complete`, or `partial` when the scan was truncated), otherwise the profile learned from the same logs (`partial`).
+
+| Route | Response |
+|---|---|
+| `GET /v1/integrations/vercel/log-drains/:id/funnel?limit=` | `FunnelView` (`limit` 1–50, default 20: review samples) |
+| `GET /v1/integrations/datadog/log-sources/:id/funnel?limit=` | same |
+
+```ts
+FunnelSummary = { total, stage1: { blocked, byRule }, stage2: { allowed, flagged, byReason }, stage3: { review, byReason }, reviewRate }
+FunnelView = { drainId, applicationId, provider, readable /* false: the stored state could not be read and counters restart */,
+               cumulative: FunnelSummary,
+               recent: FunnelSummary & { windowSeconds, windows, from, to },
+               windows: (FunnelSummary & { start, end })[],
+               profile: { source: "code", coverage, endpoints, commit, repository } | { source: "learned", coverage: "partial", endpoints, observed } | null,
+               inactive: { stage, rule, why }[]   // what cannot trigger with this source or profile; a zero there is not "nothing happened"
+               review: { at, method, path, status, network /* /24 or /48 */, reason, detail }[] }
+```
+
+### Log sources (Datadog) — pulled logs → the same detector and funnel
+
+| Route | Scope | Body | Response |
+|---|---|---|---|
+| `POST /v1/integrations/datadog/log-sources` | `integrations:write` | `{ applicationId, label?, site (closed list of Datadog sites), apiKey, applicationKey, query, indexes?, lookbackMinutes? (0–1440, default 15), pullIntervalSeconds? (15–3600), detector? }` | `201 { source: LogSource, probe: { status: "ok" \| "unverified", detail } }`. One event is searched before storing: 400/401/403 from Datadog → `400 validation_failed`; a network error or 5xx registers the source with `probe.status: "unverified"` |
+| `GET /v1/integrations/datadog/log-sources?applicationId=` | `read` | | `{ items: LogSource[] }` |
+| `DELETE /v1/integrations/datadog/log-sources/:id` | `integrations:write` | | `204`; credentials, cursor, baseline and funnel state are erased |
+
+```ts
+LogSource = LogDrain without ingestUrl & { mode: "pull", datadog: { site, query, indexes } | null,
+            pull: { status: "never-run" | "ok" | "error" | "rate-limited", intervalSeconds, cursor, nextPullAt, lastPullAt, consecutiveFailures,
+                    lastError: { code, status?, detail, at } | null,
+                    lastRun: { from, to, events, accepted, duplicates, lateWithoutId, truncated } | null } }
+```
+
+The worker job `log-source-pull` (a 15 s tick; each source has its own `nextPullAt`) searches `[cursor − IMMUNE_LOG_SOURCE_OVERLAP_MS, now − IMMUNE_LOG_SOURCE_INDEXING_MARGIN_MS]`, drops events already seen in the overlap by id, takes at most `IMMUNE_LOG_SOURCE_MAX_EVENTS` per run (the cursor then stops at the last event received) and feeds the entries to the same detector and funnel as a drain; proposals appear in `GET /v1/integrations/vercel/log-drains/proposals`. On 429 or 5xx the cursor does not move and the next pull is delayed (the provider's reset time, or exponential backoff up to `IMMUNE_LOG_SOURCE_MAX_BACKOFF_MS`); the error is in `pull.lastError`.
+
+**Credentials.** `apiKey` and `applicationKey` are stored unencrypted in `log_drains.credentials`, like the Vercel token today (known limitation). No route returns them, and they are not written to logs, audit entries or events.
+
+### Code inventory — endpoints declared in the repository → method rules
+
+`POST /v1/applications/:id/code-inventory` is listed under Agent-facing. The manifest is untrusted CI input: it is validated, stored as data, and nothing in it is executed or interpolated into SQL or policy expressions.
+
+| Route | Scope | Response |
+|---|---|---|
+| `GET /v1/applications/:id/code-inventory` | `read` | `{ applicationId, current: { publishId, commit, ref, repository, generatedAt, receivedAt, manifest } \| null, lastPublish, history }` (the last 20 publishes; each with `applied`, `endpoints`, `unresolved`, `diff: { counts, added, removed, changed }` computed by the server against the manifest it replaced, lists capped at 100) |
+| `GET /v1/applications/:id/code-inventory/proposals?limit=` | `read` | `{ items: CodeProposal[] }` |
+
+```ts
+CodeProposal = { id, applicationId, kind: "method-allowlist" | "content-type-allowlist" | "require-credentials" | "unlisted-route", route, variant,
+                 deployable /* a policy exists */, policyId, policy: PolicyBrief | null,
+                 reason /* why there is no policy, or why it was deferred */,
+                 edge: { vercel, cloudflare, reasons } | null   // whether each firewall can express the rule
+                 deniedMethods, rule /* the scanner's rule: methods, confidence, suggestedAction, rationale, source */,
+                 stale, staleSince, staleReason, revisionPolicyId, revisionPolicy: PolicyBrief | null,
+                 commit, firstSeenAt, lastSeenAt, external: ExternalState[] }
+```
+
+- **A manifest older than the one in force** (`generatedAt`) is recorded with `applied: false` and changes nothing.
+- **`method-allowlist`** becomes a DRAFT policy through the ordinary pipeline (`validatePolicyStatic` included): `action: deny`, `scope.routes: [route]`, `scope.methods` = GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS minus the declared ones (HEAD is declared wherever GET is, OPTIONS always). `source: { kind: "system", generatedBy: "deterministic", ref: "code-inventory:<commit>" }`. One proposal per (application, kind, route): publishing again revises the open draft or leaves it alone.
+- **No block** for rules with low confidence, rules the scanner suggested only logging for, or a truncated scan: they are stored as recommendations with `reason`, and an open draft for that route is revoked.
+- **`content-type-allowlist`, `require-credentials`, `unlisted-route`** are always recommendations: the firewall translators have no content-type condition, the policy language refuses conditions on `authorization` and `cookie`, and a scope cannot say "every route except".
+- **An approved or enforcing policy the code no longer agrees with is not modified.** The proposal gets `stale: true` with `staleReason`, and `revisionPolicyId` points to a replacement DRAFT that supersedes it when enforced. A route that left the code is flagged the same way, without a replacement.
+- At most `IMMUNE_CODE_INVENTORY_MAX_DRAFTS` (200) drafts are created per publish; the rest are stored with `reason` and drafted by a later publish.
+- Audit `code-inventory.publish`; event `code-inventory.received`.
+
 ### Authority
 
 | Route | Scope | Request | Response |
@@ -371,9 +438,10 @@ SecurityEventType = "enforcement"        // data: EnforcementRecord & { agentId 
                   | "bundle.ack"                                 // data: { revision, agentId, status }
                   | "approval.created" | "approval.decided"      // data: { approval: Approval }
                   | "agent.registered"                           // data: { agentId, instanceId }
-                  | "log-drain.batch"                            // data: { drainId, format, received, accepted, skipped, skippedByReason, late, findings, suppressed, unrepresentable, openWindowStart,
+                  | "log-drain.batch"                            // data: { drainId, provider, funnel: { summary: FunnelSummary, profile }, format, received, accepted, skipped, skippedByReason, late, findings, suppressed, unrepresentable, openWindowStart,
                                                                  //         sample: { at, method, path, status, network /* /24 or /48, never the address */, country, userAgent /* family */ }[] (last 20 lines), sampleOmitted }
                   | "log-drain.finding"                          // data: { drainId, proposalId, policyId, kind, value, rules, suggestedAction, requiresReview, deduplicated, occurrences, rationale, evidence }
+                  | "code-inventory.received"                    // data: { publishId, applied, commit, ref, repository, endpoints, unresolved, diff: { counts, added, removed, changed }, proposals: { drafted, revised, unchanged, recommendations, deferred, stale, withdrawn } }
 ```
 
 Events fan out through Redis pub/sub when Redis is up (multi-instance), in-process otherwise.

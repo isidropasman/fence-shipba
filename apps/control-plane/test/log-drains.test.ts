@@ -26,7 +26,10 @@ const events: SecurityEvent[] = [];
 beforeAll(async () => {
   vercel = await startFakeVercel(VERCEL_TOKEN, "prj_demo");
   h = await createHarness({ externalFetch: vercel.fetch, config: { logDrain: { maxBodyBytes: 1024 * 1024, maxBatchesPerMinute: 60, idleCloseMs: 120_000, geoRanges: JSON.stringify(GEO), geoRangesFile: null } } });
-  h.cp.ctx.events.subscribe((e) => events.push(e));
+  // The bus fans out through the shared Redis: other suites and a running stack publish on it too.
+  h.cp.ctx.events.subscribe((e) => {
+    if (e.tenantId === h.a.IMMUNE_TENANT_ID) events.push(e);
+  });
   // Every log window is already over by the harness clock, as it would be for a drain delivering real traffic.
   t0 = Math.floor(h.clock.now / WINDOW_MS) * WINDOW_MS - 100 * WINDOW_MS;
 });

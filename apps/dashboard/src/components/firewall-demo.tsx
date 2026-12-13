@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callControlPlane } from "@/lib/browser-api";
 import { fmtAgo, fmtClock, fmtNum, fmtPct } from "@/lib/format";
-import { type Approval, type ExternalIntegration, type ExternalState, type LogDrainProposal, type LogDrainView, SECURITY_EVENT_TYPES, type ValidateResponse } from "@/lib/types";
+import { CodeInventorySection, FunnelSection, LogSourcesSection } from "@/components/firewall-demo-panels";
+import { type Approval, type CodeInventoryView, type CodeProposal, type DatadogSourceView, type ExternalIntegration, type ExternalState, type FunnelView, type LogDrainProposal, type LogDrainView, SECURITY_EVENT_TYPES, type ValidateResponse } from "@/lib/types";
 
 type Rec = Record<string, unknown>;
 type Tone = "ok" | "danger" | "warn" | "neutral";
@@ -42,6 +43,11 @@ function rowsOf(type: string, id: string, at: number, d: Rec): FeedRow[] {
     }
     case "log-drain.finding":
       return [{ id, at, tone: "danger", label: "FINDING", text: `${str(d, "kind") ?? ""} ${str(d, "value") ?? ""} · ${Array.isArray(d.rules) ? d.rules.join(", ") : ""} · suggested ${str(d, "suggestedAction") ?? "?"} · ${d.deduplicated === true ? `seen in ${num(d, "occurrences") ?? "?"} windows` : "new proposal"}` }];
+    case "code-inventory.received": {
+      const diff = rec(rec(d.diff).counts);
+      const proposals = rec(d.proposals);
+      return [{ id, at, tone: d.applied === false ? "warn" : "ok", label: "CODE", text: `${(str(d, "commit") ?? "").slice(0, 10)} · ${num(d, "endpoints") ?? 0} endpoints · +${num(diff, "added") ?? 0} −${num(diff, "removed") ?? 0} ~${num(diff, "changed") ?? 0} · ${num(proposals, "drafted") ?? 0} new rule drafts · ${num(proposals, "stale") ?? 0} out of date${d.applied === false ? " · older than the manifest in force, not applied" : ""}` }];
+    }
     case "policy.updated":
       return [{ id, at, tone: str(d, "status") === "ENFORCING" ? "ok" : "neutral", label: "POLICY", text: `${str(d, "status") ?? ""} · ${str(d, "title") ?? ""}` }];
     case "policy.external":
@@ -142,12 +148,19 @@ interface Snapshot {
   proposals: LogDrainProposal[];
   enforcing: PolicyWithExternal[];
   vercel: ExternalIntegration | null;
+  sources: DatadogSourceView[];
+  funnel: FunnelView | null;
+  funnelSource: string | null;
+  inventory: CodeInventoryView | null;
+  codeProposals: CodeProposal[];
   error: string | null;
 }
 
+const EMPTY: Omit<Snapshot, "error"> = { drains: [], proposals: [], enforcing: [], vercel: null, sources: [], funnel: null, funnelSource: null, inventory: null, codeProposals: [] };
+
 export function FirewallDemo({ applicationId, controlPlaneError, target }: Props) {
   const [logged, setLogged] = useState<LoggedStatus | null>(null);
-  const [data, setData] = useState<Snapshot>({ drains: [], proposals: [], enforcing: [], vercel: null, error: controlPlaneError });
+  const [data, setData] = useState<Snapshot>({ ...EMPTY, error: controlPlaneError });
   const [feed, setFeed] = useState<FeedRow[]>([]);
   const [stream, setStream] = useState<"connecting" | "open" | "closed">("connecting");
   const [busy, setBusy] = useState<string | null>(null);
@@ -157,14 +170,27 @@ export function FirewallDemo({ applicationId, controlPlaneError, target }: Props
   const refresh = useCallback(async () => {
     if (!applicationId) return;
     const q = `applicationId=${encodeURIComponent(applicationId)}`;
-    const [drains, proposals, enforcing, integrations] = await Promise.all([
+    const app = encodeURIComponent(applicationId);
+    const [drains, proposals, enforcing, integrations, sources, inventory, codeProposals] = await Promise.all([
       callControlPlane<{ items: LogDrainView[] }>(`/v1/integrations/vercel/log-drains?${q}`),
       callControlPlane<{ items: LogDrainProposal[] }>(`/v1/integrations/vercel/log-drains/proposals?${q}&limit=50`),
       callControlPlane<{ items: PolicyWithExternal[] }>(`/v1/policies?${q}&status=ENFORCING&limit=100`),
       callControlPlane<{ vercel: ExternalIntegration }>("/v1/integrations"),
+      callControlPlane<{ items: DatadogSourceView[] }>(`/v1/integrations/datadog/log-sources?${q}`),
+      callControlPlane<CodeInventoryView>(`/v1/applications/${app}/code-inventory`),
+      callControlPlane<{ items: CodeProposal[] }>(`/v1/applications/${app}/code-inventory/proposals`),
     ]);
-    const failed = [drains, proposals, enforcing, integrations].find((r) => !r.ok);
+    const drain = drains.ok ? drains.value.items[0] : undefined;
+    const source = sources.ok ? sources.value.items[0] : undefined;
+    const funnelPath = drain ? `/v1/integrations/vercel/log-drains/${drain.id}/funnel` : source ? `/v1/integrations/datadog/log-sources/${source.id}/funnel` : null;
+    const funnel = funnelPath ? await callControlPlane<FunnelView>(funnelPath) : null;
+    const failed = [drains, proposals, enforcing, integrations, sources, inventory, codeProposals, ...(funnel ? [funnel] : [])].find((r) => !r.ok);
     setData({
+      sources: sources.ok ? sources.value.items : [],
+      funnel: funnel?.ok ? funnel.value : null,
+      funnelSource: drain ? `${drain.provider} drain ${drain.label}` : source ? `${source.provider} source ${source.label}` : null,
+      inventory: inventory.ok ? inventory.value : null,
+      codeProposals: codeProposals.ok ? codeProposals.value.items : [],
       drains: drains.ok ? drains.value.items : [],
       proposals: proposals.ok ? proposals.value.items : [],
       enforcing: enforcing.ok ? enforcing.value.items : [],
@@ -277,10 +303,8 @@ export function FirewallDemo({ applicationId, controlPlaneError, target }: Props
     );
   }
 
-  const proposedIds = new Set(data.proposals.map((p) => p.policyId));
+  const proposedIds = new Set([...data.proposals.map((p) => p.policyId), ...data.codeProposals.flatMap((p) => [p.policyId, p.revisionPolicyId])]);
   const otherRules = data.enforcing.filter((p) => !proposedIds.has(p.id));
-  const drain = data.drains[0] ?? null;
-  const warm = drain ? drain.baseline.windowsLearned >= drain.baseline.windowsRequired : false;
 
   return (
     <div className="tri">
@@ -320,21 +344,27 @@ export function FirewallDemo({ applicationId, controlPlaneError, target }: Props
           {!data.vercel?.connected ? <span className="faint small">Without a connected firewall an enforced rule is recorded in Immune and nothing is deployed. Connect one under <Link className="link" href="/integrations">Integrations</Link>.</span> : null}
 
           <div>
-            <div className="question">Log drain</div>
-            {!drain ? <span className="faint">No log drain registered for this application.</span> : (
-              <div className="row">
-                <span className={`badge mono ${warm ? "ok" : "warn"}`}>baseline {drain.baseline.windowsLearned}/{drain.baseline.windowsRequired} windows</span>
-                <span className="mono dim small">{fmtNum(drain.counters.entriesAccepted)} entries · {fmtNum(drain.counters.batches)} batches · {fmtNum(drain.counters.entriesSkipped)} skipped</span>
-                <span className="faint small">{drain.detector.windowSeconds}s windows · proposes {drain.detector.proposeKinds.join(", ")}</span>
-                <span className="faint small">last batch {fmtAgo(drain.lastReceivedAt)}</span>
-                {data.drains.length > 1 ? <span className="faint small">+{data.drains.length - 1} more drain{data.drains.length === 2 ? "" : "s"}</span> : null}
-              </div>
-            )}
+            <div className="question">Log sources</div>
+            <LogSourcesSection drains={data.drains} sources={data.sources} />
+          </div>
+
+          <CodeInventorySection
+            inventory={data.inventory}
+            proposals={data.codeProposals}
+            busy={busy}
+            errorFor={(id) => (actionError && actionError.id === id ? actionError.text : null)}
+            onEnforce={(actionId, policyId) => { if (applicationId) void act(actionId, () => approveAndEnforce(policyId, applicationId)); }}
+            externalBadges={(p) => externalBadges(p.external)}
+          />
+
+          <div>
+            <div className="question">Rules proposed from traffic</div>
+            {data.proposals.length === 0 ? <span className="faint">No unusual origin has been detected. A proposal appears here when a window of traffic deviates from the baseline.</span> : <div className="stack">{data.proposals.map(proposalCard)}</div>}
           </div>
 
           <div>
-            <div className="question">Proposed rules</div>
-            {data.proposals.length === 0 ? <span className="faint">No unusual origin has been detected. A proposal appears here when a window of traffic deviates from the baseline.</span> : <div className="stack">{data.proposals.map(proposalCard)}</div>}
+            <div className="question">Funnel</div>
+            <FunnelSection funnel={data.funnel} sourceLabel={data.funnelSource} />
           </div>
 
           {otherRules.length > 0 ? (

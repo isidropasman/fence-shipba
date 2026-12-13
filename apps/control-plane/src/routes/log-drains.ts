@@ -4,14 +4,45 @@ import { ok } from "@immune/shared-types";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { appScope, audit, canSeeApp, count, type Ctx, getApp, notFound } from "../core";
+import { appScope, audit, canSeeApp, count, type Ctx, getApp, notFound, type UserPrincipal } from "../core";
 import { type RegisteredRoute, type RouteFn, sendError } from "../http";
 import { externalStates } from "../services/external-enforcement";
-import { authenticateDrain, createDrain, drainView, ingestUrlOf, ingestVercelBatch } from "../services/log-drains";
+import { authenticateDrain, createDrain, drainView, ingestOriginBatch, ingestUrlOf, ingestVercelBatch, type PushProvider } from "../services/log-drains";
+import { emptyFunnel, funnelView, restoreFunnel } from "../services/log-funnel";
 import { policyOf } from "../services/policies";
 
 const INGEST_PATH = "/v1/integrations/vercel/log-drain/:drainId";
 export const LOG_DRAIN_INGEST_ROUTE: RegisteredRoute = { method: "POST", path: INGEST_PATH, auth: "public", summary: "Vercel log drain ingest (authenticated by x-vercel-signature over the raw body)" };
+const ORIGIN_INGEST_PATH = "/v1/integrations/origin/log-drain/:drainId";
+export const ORIGIN_LOG_DRAIN_INGEST_ROUTE: RegisteredRoute = { method: "POST", path: ORIGIN_INGEST_PATH, auth: "public", summary: "Origin access log ingest (authenticated by x-vercel-signature over the raw body)" };
+
+/** Removal and funnel readout are the same for a pushed drain and a pulled source; only the provider and the path differ. */
+export function logSourceItemRoutes(route: RouteFn, ctx: Ctx, provider: PushProvider | "datadog", path: string, what: "log drain" | "log source"): void {
+  const Params = z.object({ id: z.string().max(128) });
+  const visible = (p: UserPrincipal, id: string) => and(eq(logDrains.id, id), eq(logDrains.tenantId, p.tenantId), eq(logDrains.provider, provider), isNull(logDrains.deletedAt));
+
+  route({
+    method: "DELETE", path, auth: "user", scope: "integrations:write", summary: `Remove a ${what} (its ${provider !== "datadog" ? "secret stops being accepted" : "keys are erased and it is no longer pulled"})`, params: Params,
+    handler: async ({ p, params, actor, requestId }) => {
+      const [row] = await ctx.db.select({ applicationId: logDrains.applicationId }).from(logDrains).where(visible(p, params.id)).limit(1);
+      if (!row || !canSeeApp(p, row.applicationId)) return notFound(what);
+      await ctx.db.update(logDrains).set({ deletedAt: ctx.now(), secret: "", credentials: null, detectorState: null, funnelState: null, pullState: null, nextPullAt: null, windowStart: null }).where(and(eq(logDrains.id, params.id), eq(logDrains.tenantId, p.tenantId)));
+      await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: provider !== "datadog" ? "log-drain.delete" : "log-source.delete", resourceType: provider !== "datadog" ? "log-drain" : "log-source", resourceId: params.id, applicationId: row.applicationId, requestId });
+      return ok({ status: 204 });
+    },
+  });
+
+  route({
+    method: "GET", path: `${path}/funnel`, auth: "user", scope: "read", summary: `How the traffic funnel classified what this ${what} delivered: cumulative, per window, and the last requests sent to review`, params: Params,
+    query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }),
+    handler: async ({ p, params, query }) => {
+      const [row] = await ctx.db.select({ applicationId: logDrains.applicationId, funnelState: logDrains.funnelState }).from(logDrains).where(visible(p, params.id)).limit(1);
+      if (!row || !canSeeApp(p, row.applicationId)) return notFound(what);
+      const runtime = restoreFunnel(row.funnelState);
+      return ok({ body: { drainId: params.id, applicationId: row.applicationId, provider, readable: runtime !== null, ...funnelView(provider, runtime ?? emptyFunnel(), query.limit) } });
+    },
+  });
+}
 
 export function logDrainRoutes(route: RouteFn, ctx: Ctx): void {
   route({
@@ -21,7 +52,7 @@ export function logDrainRoutes(route: RouteFn, ctx: Ctx): void {
         applicationId: z.string().max(128),
         label: z.string().min(1).max(120).default("Vercel log drain"),
         secret: z.string().min(16).max(256).optional(),
-        detector: z.object({ windowSeconds: z.number().int().min(10).max(3600).optional(), proposeKinds: z.array(z.enum(["country", "cidr", "user-agent"])).min(1).max(3).optional() }).strict().default({}),
+        detector: z.object({ windowSeconds: z.number().int().min(10).max(3600).optional(), proposeKinds: z.array(z.enum(["country", "cidr", "user-agent"])).min(1).max(3).optional(), autoSubmit: z.boolean().optional() }).strict().default({}),
       })
       .strict(),
     handler: async ({ p, body, actor, requestId }) => {
@@ -38,21 +69,12 @@ export function logDrainRoutes(route: RouteFn, ctx: Ctx): void {
     handler: async ({ p, query }) => {
       const scope = appScope(p, logDrains.applicationId, query.applicationId);
       if (!scope.ok) return scope;
-      const rows = await ctx.db.select().from(logDrains).where(and(eq(logDrains.tenantId, p.tenantId), isNull(logDrains.deletedAt), scope.value)).orderBy(desc(logDrains.createdAt), desc(logDrains.id)).limit(200);
+      const rows = await ctx.db.select().from(logDrains).where(and(eq(logDrains.tenantId, p.tenantId), eq(logDrains.provider, "vercel"), isNull(logDrains.deletedAt), scope.value)).orderBy(desc(logDrains.createdAt), desc(logDrains.id)).limit(200);
       return ok({ body: { items: rows.map((r) => drainView(ctx, r)) } });
     },
   });
 
-  route({
-    method: "DELETE", path: "/v1/integrations/vercel/log-drains/:id", auth: "user", scope: "integrations:write", summary: "Remove a log drain (its secret stops being accepted)", params: z.object({ id: z.string().max(128) }),
-    handler: async ({ p, params, actor, requestId }) => {
-      const [row] = await ctx.db.select({ applicationId: logDrains.applicationId }).from(logDrains).where(and(eq(logDrains.id, params.id), eq(logDrains.tenantId, p.tenantId), isNull(logDrains.deletedAt))).limit(1);
-      if (!row || !canSeeApp(p, row.applicationId)) return notFound("log drain");
-      await ctx.db.update(logDrains).set({ deletedAt: ctx.now(), secret: "", detectorState: null, windowStart: null }).where(and(eq(logDrains.id, params.id), eq(logDrains.tenantId, p.tenantId)));
-      await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "log-drain.delete", resourceType: "log-drain", resourceId: params.id, applicationId: row.applicationId, requestId });
-      return ok({ status: 204 });
-    },
-  });
+  logSourceItemRoutes(route, ctx, "vercel", "/v1/integrations/vercel/log-drains/:id", "log drain");
 
   route({
     method: "GET", path: "/v1/integrations/vercel/log-drains/proposals", auth: "user", scope: "read", summary: "Origins reported by log drain detectors, with evidence and the policy proposed for each",
@@ -101,12 +123,12 @@ export async function registerLogDrainIngest(app: FastifyInstance, ctx: Ctx): Pr
   await app.register(async (scoped) => {
     scoped.removeAllContentTypeParsers();
     scoped.addContentTypeParser("*", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
-    scoped.post(INGEST_PATH, { bodyLimit: ctx.config.logDrain.maxBodyBytes }, async (req, reply) => {
+    const ingest = (path: string, provider: PushProvider) => scoped.post(path, { bodyLimit: ctx.config.logDrain.maxBodyBytes }, async (req, reply) => {
       const params = z.object({ drainId: z.string().max(128) }).safeParse(req.params);
       if (!params.success) return sendError(reply, req.id, { status: 404, code: "not_found", message: "log drain not found" });
       const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
       const signature = req.headers[DRAIN_SIGNATURE_HEADER];
-      const drain = await authenticateDrain(ctx, params.data.drainId, raw, typeof signature === "string" ? signature : undefined);
+      const drain = await authenticateDrain(ctx, params.data.drainId, raw, typeof signature === "string" ? signature : undefined, provider);
       if (!drain.ok) {
         if (drain.error.status === 403) count(ctx, "immune_log_drain_rejected_total");
         return sendError(reply, req.id, drain.error);
@@ -118,10 +140,12 @@ export async function registerLogDrainIngest(app: FastifyInstance, ctx: Ctx): Pr
         reply.header("retry-after", String(wait));
         return sendError(reply, req.id, { status: 429, code: "rate_limited", message: "log drain rate limit exceeded" });
       }
-      const result = await ingestVercelBatch(ctx, drain.value, raw);
+      const result = await (provider === "origin" ? ingestOriginBatch : ingestVercelBatch)(ctx, drain.value, raw);
       if (!result.ok) return sendError(reply, req.id, result.error);
       count(ctx, "immune_log_drain_entries_total", result.value.accepted);
       return reply.status(202).send(result.value);
     });
+    ingest(INGEST_PATH, "vercel");
+    ingest(ORIGIN_INGEST_PATH, "origin");
   });
 }

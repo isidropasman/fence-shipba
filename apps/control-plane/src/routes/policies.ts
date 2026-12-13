@@ -10,10 +10,14 @@ import { PageQuerySchema, type RouteFn } from "../http";
 import { distributionOf, rotateKey, signedOf } from "../services/bundles";
 import { afterPolicyChange, externalOf, externalStates, reconcileExternal } from "../services/external-enforcement";
 import { PgIncidentStore } from "../services/incidents";
-import { activatePolicy, createDraft, loadPolicy, policyOf, reviseDraft, revokePolicy, rollbackPolicy, runBacktest, submitPolicy, validatePolicy } from "../services/policies";
+import { activatePolicy, createDraft, learnFrom, loadPolicy, policyOf, reviseDraft, revokePolicy, rollbackPolicy, runBacktest, submitPolicy, validatePolicy } from "../services/policies";
 import { decideApproval, loadQuarantine, viewOf } from "../services/quarantines";
+import { learnedConfidence } from "../services/rule-feedback";
+import { offerTemplates, promoteToTemplate, reviewTemplate, templateProposal } from "../services/rule-templates";
 
 const Id = z.object({ id: z.string().max(128) });
+// Every other origin is stated by the service that derives the rule (advisory mitigation, baseline, incident, code scan); a request may only claim its own.
+const ClientSource = PolicySchema.shape.source.extend({ kind: z.literal("customer") }).strict();
 const Reason = z.object({ reason: z.string().max(500).optional() }).default({});
 type Tx = Parameters<Parameters<Ctx["db"]["transaction"]>[0]>[0];
 
@@ -33,6 +37,12 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
     else if (applicationId) await afterPolicyChange(ctx, p.tenantId, applicationId, actor);
     return result;
   };
+  /** How many requests of the approved baseline window the rule would have matched, split by what is known about them. */
+  const shadowImpact = async (policy: Policy) => {
+    const bt = await runBacktest(ctx, ctx.db, policy, 30);
+    return { available: bt.available, wouldBlockLegitimate: bt.backtest?.confirmedLegitimateMatches ?? null, wouldMatch: bt.backtest?.matchedEvents ?? null, eventsEvaluated: bt.backtest?.eventsEvaluated ?? null, limitations: bt.limitations };
+  };
+  const proposed = async (policy: Policy) => ({ ...policy, learning: await learnedConfidence(ctx.db, policy.tenantId, policy), shadowImpact: await shadowImpact(policy) });
   const withExternal = async <T extends { policy: Policy }>(tenantId: string, value: T) => ({ ...value, external: await externalOf(ctx.db, tenantId, value.policy.id) });
 
   route({
@@ -49,7 +59,7 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
 
   route({
     method: "POST", path: "/v1/policies", auth: "user", scope: "policies:write", summary: "Create a DRAFT policy from a proposal",
-    body: z.object({ applicationId: z.string(), proposal: PolicyProposalSchema, source: PolicySchema.shape.source.optional(), supersedes: z.string().max(128).optional(), incidentId: z.string().max(128).optional() }),
+    body: z.object({ applicationId: z.string(), proposal: PolicyProposalSchema, source: ClientSource.optional(), supersedes: z.string().max(128).optional(), incidentId: z.string().max(128).optional() }),
     handler: async ({ p, body, actor, requestId }) => {
       const app = await getApp(ctx.db, p, body.applicationId);
       if (!app.ok) return app;
@@ -57,7 +67,7 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
       if (body.supersedes && (await loadPolicy(ctx.db, p.tenantId, body.supersedes))?.applicationId !== body.applicationId) return notFound("superseded policy");
       if (body.incidentId && (await new PgIncidentStore(ctx.db).get(p.tenantId, body.incidentId))?.incident.applicationId !== body.applicationId) return notFound("incident");
       const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: body.applicationId, proposal: body.proposal, source: body.source ?? { kind: "customer", generatedBy: "human" }, supersedes: body.supersedes, incidentId: body.incidentId, origin: "api", actor, requestId });
-      return created.ok ? ok({ status: 201, body: created.value }) : created;
+      return created.ok ? ok({ status: 201, body: await proposed(created.value) }) : created;
     },
   });
 
@@ -83,7 +93,7 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
 
   route({ method: "GET", path: "/v1/policies/:id", auth: "user", scope: "read", summary: "Get a policy", params: Id, handler: async ({ p, params }) => {
     const policy = await loadPolicy(ctx.db, p.tenantId, params.id);
-    return policy && canSeeApp(p, policy.applicationId) ? ok({ body: { ...policy, external: await externalOf(ctx.db, p.tenantId, policy.id) } }) : notFound("policy");
+    return policy && canSeeApp(p, policy.applicationId) ? ok({ body: { ...policy, external: await externalOf(ctx.db, p.tenantId, policy.id), learning: await learnedConfidence(ctx.db, p.tenantId, policy) } }) : notFound("policy");
   } });
 
   route({ method: "POST", path: "/v1/policies/:id/external/reconcile", auth: "user", scope: "policies:write", summary: "Compare the customer's firewall with the recorded external deployments and repair", params: Id,
@@ -138,7 +148,7 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
 
   route({ method: "POST", path: "/v1/policies/:id/revoke", auth: "user", scope: "policies:write", summary: "Revoke a policy", params: Id, body: Reason,
     handler: async ({ p, params, body, actor, requestId }) => {
-      const r = await withPolicy(p, params.id, "revoke", actor, (tx, policy) => revokePolicy(ctx, tx, policy, actor, body.reason, requestId));
+      const r = await withPolicy(p, params.id, "revoke", actor, (tx, policy) => revokePolicy(ctx, tx, policy, actor, body.reason, requestId, true));
       return r.ok ? ok({ body: await withExternal(p.tenantId, r.value) }) : r;
     } });
 
@@ -146,6 +156,56 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
     handler: async ({ p, params, body, actor, requestId }) => {
       const r = await withPolicy(p, params.id, "rollback", actor, (tx, policy) => rollbackPolicy(ctx, tx, policy, actor, body.reason, requestId));
       return r.ok ? ok({ body: await withExternal(p.tenantId, r.value) }) : r;
+    } });
+
+  /* ── learning ── */
+  route({ method: "POST", path: "/v1/policies/:id/feedback", auth: "user", scope: "policies:write", summary: "Mark what a rule did as a false positive or a confirmed block", params: Id, body: z.object({ outcome: z.enum(["false_positive", "true_positive"]) }),
+    handler: async ({ p, params, body, actor }) => {
+      const r = await withPolicy(p, params.id, "feedback", actor, async (tx, policy) => {
+        const feedback = await learnFrom(ctx, tx, policy, body.outcome, "operator-mark", actor);
+        return ok({ feedback: { ...feedback, outcome: body.outcome }, learning: await learnedConfidence(tx, p.tenantId, policy) });
+      });
+      return r.ok ? ok({ status: 201, body: r.value }) : r;
+    } });
+
+  route({ method: "POST", path: "/v1/policies/:id/promote-template", auth: "user", scope: "policies:write", summary: "Share a proven rule as an anonymous cross-tenant template", params: Id,
+    handler: async ({ p, params, actor }) => {
+      const r = await withPolicy(p, params.id, "promote-template", actor, async (tx, policy) => {
+        const promoted = await promoteToTemplate(ctx, tx, policy, isPlatformOperator(ctx, p));
+        if (promoted.ok) await audit(ctx, tx, { tenantId: p.tenantId, actor, action: "policy.promote-template", resourceType: "policy", resourceId: policy.id, applicationId: policy.applicationId, detail: { templateId: promoted.value.template.id, counted: promoted.value.counted } });
+        return promoted;
+      });
+      return r.ok ? ok({ body: r.value }) : r;
+    } });
+
+  route({ method: "GET", path: "/v1/rule-templates", auth: "user", scope: "read", summary: "Shared templates that answer an open exposure of this application (proposals only)", query: z.object({ applicationId: z.string() }),
+    handler: async ({ p, query }) => {
+      const app = await getApp(ctx.db, p, query.applicationId);
+      if (!app.ok) return app;
+      return ok({ body: { items: await offerTemplates(ctx, p.tenantId, query.applicationId) } });
+    } });
+
+  route({ method: "POST", path: "/v1/rule-templates/:id/adopt", auth: "user", scope: "policies:write", summary: "Draft a policy from a shared template (DRAFT only; the normal lifecycle applies)", params: Id, body: z.object({ applicationId: z.string() }),
+    handler: async ({ p, params, body, actor, requestId }) => {
+      const app = await getApp(ctx.db, p, body.applicationId);
+      if (!app.ok) return app;
+      const offer = await templateProposal(ctx, p.tenantId, body.applicationId, params.id);
+      if (!offer.ok) return offer;
+      const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: body.applicationId, proposal: offer.value.proposal, source: { kind: "global-intelligence", generatedBy: "deterministic", ref: offer.value.template.vulnerabilityId }, provenance: { adoptedFromTemplateId: offer.value.template.id }, origin: "rule-template", actor, requestId });
+      return created.ok ? ok({ status: 201, body: { template: offer.value.template, policy: await proposed(created.value) } }) : created;
+    } });
+
+  route({ method: "POST", path: "/v1/rule-templates/:id/review", auth: "user", scope: "policies:write", summary: "Platform operator review: lets a promoted template be offered to other tenants", params: Id,
+    handler: async ({ p, params, actor, requestId }) => {
+      // The catalogue is shared by every tenant: what enters it is not a tenant owner's call.
+      if (!isPlatformOperator(ctx, p)) {
+        await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "rule-template.review", resourceType: "rule-template", resourceId: params.id, requestId, outcome: "denied", detail: { reason: "not a platform operator" } });
+        return fail(403, "forbidden", "reviewing a shared template is a platform operator action");
+      }
+      const reviewed = await txResult(ctx, (tx) => reviewTemplate(ctx, tx, params.id));
+      if (!reviewed.ok) return reviewed;
+      await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "rule-template.review", resourceType: "rule-template", resourceId: params.id, requestId });
+      return ok({ body: { template: reviewed.value } });
     } });
 
   /* ── bundles ── */

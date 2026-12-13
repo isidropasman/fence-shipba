@@ -52,6 +52,9 @@ export function recordFailure(
   now: number,
   config: BanConfig = DEFAULT_BAN_CONFIG,
 ): number | undefined {
+  // A failure without a usable time cannot be placed in the window, and storing it would make the state
+  // impossible to snapshot (JSON has no NaN or Infinity).
+  if (!Number.isFinite(now)) return undefined;
   const recent = (state.failures.get(ip) ?? []).filter((at) => at > now - config.windowMs);
   recent.push(now);
   if (recent.length < config.maxFailures) {
