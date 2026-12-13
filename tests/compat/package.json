@@ -1,0 +1,12 @@
+{
+  "name": "@immune/tests-compat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc -p tsconfig.json", "test:compat": "vitest run" },
+  "devDependencies": {
+    "@immune/policy-schema": "workspace:*",
+    "@immune/security": "workspace:*",
+    "@immune/shared-types": "workspace:*"
+  }
+}
