@@ -211,7 +211,8 @@ export function observeRequest(
   request: FunnelRequest,
   config: LearnerConfig = DEFAULT_LEARNER_CONFIG,
 ): void {
-  if (request.status === undefined) return;
+  // Not `=== undefined`: a null or NaN status would fall through every comparison below and count as a success.
+  if (typeof request.status !== "number" || Number.isNaN(request.status)) return;
   state.observed += 1;
   const method = request.method.toUpperCase();
   const route = normalizeRoute(request.path);
@@ -244,7 +245,8 @@ export function observeRequest(
   if (media !== undefined && stats.contentTypes.size < config.maxContentTypesPerEndpoint) {
     stats.contentTypes.add(media);
   }
-  if (request.bodySize !== undefined && request.bodySize > stats.maxBodySize) {
+  // Anything but a whole number of bytes is not a size, and would make the state impossible to snapshot.
+  if (Number.isSafeInteger(request.bodySize) && request.bodySize !== undefined && request.bodySize > stats.maxBodySize) {
     stats.maxBodySize = request.bodySize;
   }
 }

@@ -167,6 +167,12 @@ function classifyAgainstProfile(
   };
 }
 
+// A timestamp outside what Date can represent (nanoseconds, say) must not turn a banned request into a throw.
+function formatInstant(epochMs: number): string {
+  const date = new Date(epochMs);
+  return Number.isNaN(date.getTime()) ? `epoch ms ${epochMs}` : date.toISOString();
+}
+
 function decide(
   state: FunnelState,
   request: FunnelRequest,
@@ -179,7 +185,7 @@ function decide(
       stage: 1,
       verdict: "block",
       reason: "ip-banned",
-      detail: `${request.ip} is banned until ${new Date(until).toISOString()}`,
+      detail: `${request.ip} is banned until ${formatInstant(until)}`,
       ruleId: BAN_RULE_ID,
     };
   }
