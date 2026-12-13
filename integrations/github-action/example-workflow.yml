@@ -1,0 +1,37 @@
+# Copy to .github/workflows/immune-inventory.yml in the repository you want to inventory.
+name: Immune code inventory
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: immune-inventory-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Third-party actions are pinned to a full commit SHA. Check each SHA against the action's release
+      # page before adopting this file, and let Dependabot or Renovate keep them current.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The pull request diff scans the merge base; a shallow clone does not have it.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Replace OWNER/REPO and the SHA with the Immune repository and the release commit you reviewed.
+      - uses: OWNER/REPO/integrations/github-action@0000000000000000000000000000000000000000
+        with:
+          control-plane-url: ${{ vars.IMMUNE_CONTROL_PLANE_URL }}
+          application-id: ${{ vars.IMMUNE_APP_ID }}
+          # Empty on pull requests from forks: the action then scans and reports, and skips publishing.
+          api-key: ${{ secrets.IMMUNE_API_KEY }}
+          working-directory: .
+          soft-fail: "false"
