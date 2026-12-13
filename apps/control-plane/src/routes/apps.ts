@@ -5,6 +5,7 @@ import { AUTHORITY_ACTIONS, AuthorityActionSchema, AuthorityModeSchema, Dependen
 import { and, desc, eq, gt, ilike, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { createGitHubTokenClient, parseRepository } from "../adapters/github";
 import { probeSlackToken, slackSettings } from "../adapters/slack";
 import { appScope, audit, canSeeApp, type Ctx, cursorWhere, fail, getApp, notFound, toPage, type UserPrincipal } from "../core";
 import { PageQuerySchema, type RouteFn } from "../http";
@@ -400,6 +401,13 @@ export function appRoutes(route: RouteFn, ctx: Ctx): void {
         const probe = await probeExternalConfig(ctx, params.provider, config);
         if (!probe.ok) return probe;
         verified = probe.value.detail;
+      }
+      if (params.provider === "github" && config.token && config.repository) {
+        const repo = parseRepository(config.repository);
+        if (!repo.ok) return fail(400, "validation_failed", "repository must look like owner/name");
+        const found = await createGitHubTokenClient({ token: config.token, baseUrl: ctx.config.githubApiUrl, fetch: ctx.externalFetch }).getRepository(repo.value);
+        if (!found.ok) return fail(400, "validation_failed", `GitHub refused the token for ${config.repository} (${found.error.code}); check the token and that it includes this repository`);
+        verified = `repository ${config.repository} readable`;
       }
       if (params.provider === "slack" && config.botToken) {
         const probe = await probeSlackToken(config.botToken, ctx.externalFetch);

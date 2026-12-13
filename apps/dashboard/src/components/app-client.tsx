@@ -124,7 +124,7 @@ export function ConnectIntegration({ info, connected }: { info: Pick<Integration
             </label>
           ))}
           <div><button type="button" className="btn sm primary" onClick={connect} disabled={busy}>{busy ? "Connecting…" : `Connect ${info.name}`}</button></div>
-          <span className="faint small">Credentials go to the control plane over the server-side proxy and are stored encrypted there; the dashboard does not keep them.</span>
+          <span className="faint small">Credentials go to the control plane over the server-side proxy and are stored in its database (not encrypted by Fence); they are never sent back to the dashboard.</span>
         </div>
       ) : null}
     </div>

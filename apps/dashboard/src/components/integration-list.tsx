@@ -12,7 +12,7 @@ export function adapterStatus(key: (typeof INTEGRATIONS)[number]["key"], state: 
   return state[key].connected ? { label: "live · connected", tone: "ok" } : { label: "not configured", tone: "neutral" };
 }
 
-export function IntegrationList({ state }: { state: Integrations }) {
+export function IntegrationList({ state, controlPlaneUrl }: { state: Integrations; controlPlaneUrl: string }) {
   return (
     <div className="stack">
       {INTEGRATIONS.map((info) => {
@@ -28,6 +28,14 @@ export function IntegrationList({ state }: { state: Integrations }) {
                 <div className="faint small">What it enables</div>
                 <span>{info.enables}</span>
                 <span className="dim small">{info.activation}</span>
+                {info.key === "slack" ? (
+                  <div className="stack sm">
+                    <div className="faint small">Slack app settings (both URLs must be reachable from Slack over HTTPS)</div>
+                    <span className="small">Interactivity &amp; Shortcuts, Request URL: <span className="mono">{controlPlaneUrl}/v1/integrations/slack/interactions</span></span>
+                    <span className="small">Event Subscriptions, Request URL: <span className="mono">{controlPlaneUrl}/v1/integrations/slack/events</span></span>
+                    <span className="faint small">Invite the bot to the channel (/invite @your-app) before connecting.</span>
+                  </div>
+                ) : null}
               </div>
               <div className="stack sm">
                 <div className="faint small">Exact permissions requested</div>

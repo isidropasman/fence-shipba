@@ -19,7 +19,7 @@ export const INTEGRATIONS: IntegrationInfo[] = [
     configFields: [
       { key: "botToken", label: "Bot token", secret: true, placeholder: "xoxb-…" },
       { key: "signingSecret", label: "Signing secret", secret: true },
-      { key: "channel", label: "Channel", secret: false, placeholder: "#security" },
+      { key: "channel", label: "Channel ID", secret: false, placeholder: "C0123ABCDEF (channel details > About)" },
     ],
     activation: "Without a bot token Fence uses the local outbox adapter: messages are captured by the control plane and shown below, never sent to Slack.",
   },
@@ -27,17 +27,24 @@ export const INTEGRATIONS: IntegrationInfo[] = [
     key: "github",
     name: "GitHub",
     enables: "Remediation pull requests and linking fixed deployments to commits. Pull requests are never created unless the authority matrix allows “Create pull requests”.",
-    permissions: null,
-    configFields: [{ key: "token", label: "Installation token", secret: true }, { key: "repository", label: "Repository", secret: false, placeholder: "owner/name" }],
-    activation: "Not connected means remediation context is still available in the dashboard and through MCP; no pull request is opened.",
+    // Names as in GitHub's fine-grained token form. Fence pushes a fix branch, so contents needs write.
+    permissions: [
+      { name: "Metadata", access: "read", reason: "Identify the repository and its default branch." },
+      { name: "Contents", access: "write", reason: "Read manifests and lockfiles, and push the branch with the dependency fix." },
+      { name: "Pull requests", access: "write", reason: "Open the remediation pull request. Fence never merges." },
+    ],
+    configFields: [{ key: "token", label: "Fine-grained access token", secret: true, placeholder: "github_pat_…" }, { key: "repository", label: "Repository", secret: false, placeholder: "owner/name" }],
+    activation: "Use a fine-grained token limited to this repository; GitHub App installation tokens expire after an hour. Not connected means remediation context is still available in the dashboard and through MCP; no pull request is opened.",
   },
   {
     key: "cloudflare",
     name: "Cloudflare WAF",
     enables: "Mirrors edge-representable deny policies into Fence-owned custom rules (ref prefix fence:). Policies that need identity or session context stay in the runtime agent.",
+    // Names as in Cloudflare's API token form (Zone permissions, scoped to the one zone).
     permissions: [
-      { name: "rulesets:read", access: "read", reason: "Discover capabilities and reconcile Fence-owned rules." },
-      { name: "rulesets:write", access: "write", reason: "Create, update and roll back Fence-owned custom rules only.", optional: true },
+      { name: "Zone WAF Read", access: "read", reason: "Read the zone's custom rules to discover capabilities and reconcile Fence-owned rules." },
+      { name: "Zone Read", access: "read", reason: "Read the zone plan to estimate the rule limit." },
+      { name: "Zone WAF Write", access: "write", reason: "Create, update and roll back Fence-owned custom rules only.", optional: true },
     ],
     configFields: [{ key: "token", label: "API token", secret: true }, { key: "zoneId", label: "Zone ID", secret: false }, { key: "hostnames", label: "Hostnames (optional, comma-separated, for shared zones)", secret: false, placeholder: "app.example.com" }],
     activation: "Read-only tokens are accepted: Fence then reports what it would deploy without writing.",

@@ -49,6 +49,14 @@ describe("integration connect checks", () => {
     expect((good.body as { verified: string }).verified).toContain("Acme");
   });
 
+  it("refuses a GitHub token that cannot read the repository", async () => {
+    expect((await h.call(user(), "POST", "/v1/integrations/github/connect", { config: { token: "x", repository: "not a repo" } })).status).toBe(400);
+    const res = await h.call(user(), "POST", "/v1/integrations/github/connect", { config: { token: "github_pat_bad", repository: "acme/ledgerly" } });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain("GitHub refused the token");
+    expect(((await h.call(user(), "GET", "/v1/integrations/github/status")).body as { connected: boolean }).connected).toBe(false);
+  });
+
   it("shows a failed Slack post on the integration status", async () => {
     const sent = await h.cp.ctx.slack.postMessage(h.a.FENCE_TENANT_ID, { text: "test", blocks: [] });
     expect(sent.ok).toBe(false);

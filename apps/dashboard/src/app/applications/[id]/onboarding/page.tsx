@@ -8,6 +8,7 @@ import { LogImport } from "@/components/log-import";
 import { ProtectionFacts } from "@/components/protection-facts";
 import { Badge, Failure, Mono, PageHeader, Stat, agentTone } from "@/components/ui";
 import { cpGet, cpList, items } from "@/lib/cp";
+import { getEnv } from "@/lib/env";
 import { fmtNum } from "@/lib/format";
 import type { Agent, AppStatus, Application, AuthorityMatrix, Baseline, BehaviorQuality, Endpoint, InstallInfo, Integrations, SessionAnomaly, WorkflowsResponse } from "@/lib/types";
 
@@ -87,7 +88,7 @@ export default async function OnboardingPage({ params }: { params: Promise<{ id:
           <div>
             <h3>Connect optional integrations</h3>
             <p className="desc">None of these is required. Each lists the exact permissions it asks for; Fence does not request broad write access, and write permissions are optional where a read-only mode exists.</p>
-            {!integrationsRes.ok ? <Failure failure={integrationsRes.error} what="integrations" /> : <IntegrationList state={integrationsRes.value} />}
+            {!integrationsRes.ok ? <Failure failure={integrationsRes.error} what="integrations" /> : <IntegrationList state={integrationsRes.value} controlPlaneUrl={getEnv().controlPlaneUrl} />}
             <div className="grid g3" style={{ marginTop: 12 }}>
               <div className="panel pad stack sm"><strong>Historical logs</strong><span className="dim">Lets Fence learn workflows before live traffic accumulates. Uploaded in step 3; no standing access.</span></div>
               <div className="panel pad stack sm"><strong>Authentication provider</strong><span className="dim">Not available as a connector. Identity reaches Fence through <Mono>fence.setIdentity()</Mono> in the application.</span></div>
