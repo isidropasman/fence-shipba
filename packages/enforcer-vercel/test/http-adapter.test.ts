@@ -2,7 +2,30 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, it } from "vitest";
 import type { SecurityPolicy } from "@immune/enforcer-sdk";
-import { VercelEnforcer } from "../src/index";
+import { VercelEnforcer, translateVercel } from "../src/index";
+
+it("translates endpoint quarantines to path and method conditions without widening to the project", () => {
+  const quarantine: SecurityPolicy = {
+    id: "q1",
+    revision: 1,
+    title: "Quarantine",
+    mode: "enforce",
+    category: "endpoint-quarantine",
+    action: { type: "quarantine" },
+    scope: { methods: ["GET"], routes: ["/invoices/:id/export", "/files/*"] },
+    priority: 500,
+    onMissingContext: "no-match",
+  };
+  const method = { type: "method", op: "inc", value: ["GET", "HEAD"] };
+  expect(translateVercel(quarantine)).toEqual({
+    status: "translated",
+    groups: [
+      { conditions: [{ type: "path", op: "re", value: "(?i)^/invoices/[^/]+/export/?$" }, method] },
+      { conditions: [{ type: "path", op: "re", value: "(?i)^/files/.*$" }, method] },
+    ],
+  });
+  expect(translateVercel({ ...quarantine, scope: { routes: ["/x"], sessionIds: ["s"] } }).status).toBe("unsupported");
+});
 const policy: SecurityPolicy = {
   id: "p1",
   revision: 1,
@@ -63,8 +86,8 @@ it("Vercel HTTP adapter only: deployment, idempotence, drift, rollback and forei
     expect(await adapter.getPolicyStatus(policy.id)).toMatchObject({ status: "absent" });
     for (const change of [
       { conditions: { field: "request.bodyKeys", operator: "intersects" as const, value: ["x"] } },
-      { scope: { routes: ["/users"] } },
-      { scope: { methods: ["GET"] } },
+      { scope: { routes: ["/users"], roles: ["admin"] } },
+      { scope: { routes: ["/users(.*)"] } },
       { expiresAt: 1 },
       { mode: "shadow" as const },
     ]) {

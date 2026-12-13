@@ -8,6 +8,7 @@ import type {
   SecurityPolicy,
 } from "@immune/enforcer-sdk";
 import { validatePolicyStatic } from "@immune/policy-engine";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 
 const rule = z.object({
@@ -22,30 +23,39 @@ const rule = z.object({
 type Rule = z.infer<typeof rule>;
 const config = z.object({ firewallEnabled: z.boolean(), rules: z.array(rule) });
 const name = (id: string) => `immune:${id}`;
-const description = (revision: number, method: string) => `immune:${revision}:${method}`;
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+const EDGE_SCOPE = new Set(["methods", "routes"]);
+const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~/:%]*\*?$/;
+
+interface Condition {
+  type: "path" | "method";
+  op: "re" | "eq" | "inc";
+  value: string | string[];
+}
+type Group = { conditions: Condition[] };
+
+const storedCondition = z
+  .object({
+    type: z.enum(["path", "method"]),
+    op: z.enum(["re", "eq", "inc"]),
+    value: z.union([z.string(), z.array(z.string())]),
+    neg: z.literal(false).optional(),
+  })
+  .strict();
+const storedGroups = z.array(z.object({ conditions: z.array(storedCondition).min(1) }).strict()).min(1);
+
+/** The digest binds the marker to the exact conditions, so any edit made outside Immune shows up as drift. */
+const digest = (groups: readonly Group[]) =>
+  createHash("sha256")
+    .update(JSON.stringify(groups.map((g) => g.conditions.map((c) => [c.type, c.op, c.value]))))
+    .digest("hex")
+    .slice(0, 24);
+const description = (revision: number, groups: readonly Group[]) => `immune:${revision}:${digest(groups)}`;
+
 function inspect(r: Rule, id: string) {
-  const parts = r.description?.match(/^immune:(\d+):([A-Z]+)$/);
+  const parts = r.description?.match(/^immune:(\d+):([a-f0-9]{24})$/);
   if (!parts || r.name !== name(id)) return undefined;
-  const conditions = z
-    .array(
-      z
-        .object({
-          conditions: z
-            .array(
-              z
-                .object({
-                  type: z.literal("method"),
-                  op: z.literal("eq"),
-                  value: z.literal(parts[2] ?? ""),
-                  neg: z.literal(false).optional(),
-                })
-                .strict(),
-            )
-            .length(1),
-        })
-        .strict(),
-    )
-    .length(1);
+  const groups = storedGroups.safeParse(r.conditionGroup);
   const action = z
     .object({
       mitigate: z
@@ -64,38 +74,67 @@ function inspect(r: Rule, id: string) {
     active:
       r.active &&
       r.valid !== false &&
-      conditions.safeParse(r.conditionGroup).success &&
+      groups.success &&
+      digest(groups.data.map((g) => ({ conditions: g.conditions.map(({ type, op, value }) => ({ type, op, value })) }))) === parts[2] &&
       action.safeParse(r.action).success,
   };
 }
+
+/**
+ * Case-insensitive, trailing-slash tolerant, like the origin's router. `:param` is one path segment; a
+ * trailing `*` is a prefix. Anything the pattern cannot say exactly is refused rather than approximated.
+ */
+function routeRegex(route: string): string | undefined {
+  if (!SAFE_ROUTE.test(route)) return undefined;
+  const prefix = route.endsWith("*");
+  const body = (prefix ? route.slice(0, -1) : route.replace(/\/+$/, ""))
+    .split("/")
+    .map((seg) => (seg.startsWith(":") ? "[^/]+" : seg.replace(/[.\-~%]/g, "\\$&")))
+    .join("/");
+  return `(?i)^${body}${prefix ? ".*" : "/?"}$`;
+}
+
 export function translateVercel(
   p: SecurityPolicy,
-): Exclude<ValidationResult, { status: "supported" }> | { status: "translated"; method: string } {
+): Exclude<ValidationResult, { status: "supported" }> | { status: "translated"; groups: Group[] } {
   const validation = validatePolicyStatic(p);
   if (!validation.ok)
     return { status: "invalid", reasons: [validation.issues.map((i) => i.message).join(", ")] };
   if (!validation.edgeRepresentable) return { status: "unsupported", reasons: ["Runtime context required"] };
-  if (
-    p.mode !== "enforce" ||
-    p.action.type !== "deny" ||
-    p.expiresAt !== undefined ||
-    Object.values(p.scope).some((s) => s?.length)
-  )
-    return {
-      status: "unsupported",
-      reasons: ["Only permanent deny without router or effective-method scope is supported"],
-    };
+  const blocks = p.action.type === "deny" || p.action.type === "quarantine";
+  if (p.mode !== "enforce" || !blocks || p.expiresAt !== undefined)
+    return { status: "unsupported", reasons: ["Requires an enforced deny or quarantine without expiry"] };
+  for (const [dimension, values] of Object.entries(p.scope))
+    if (values?.length && !EDGE_SCOPE.has(dimension))
+      return { status: "unsupported", reasons: [`Scope "${dimension}" needs application context the edge does not have`] };
+
+  const methods = new Set(p.scope.methods ?? []);
   const leaf = p.conditions;
-  if (
-    !leaf ||
-    !("field" in leaf) ||
-    leaf.field !== "request.method" ||
-    leaf.operator !== "equals" ||
-    typeof leaf.value !== "string" ||
-    !/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(leaf.value)
-  )
-    return { status: "unsupported", reasons: ["Only literal request.method equality is supported"] };
-  return { status: "translated", method: leaf.value };
+  if (leaf) {
+    if (!("field" in leaf) || leaf.field !== "request.method" || leaf.operator !== "equals" || typeof leaf.value !== "string")
+      return { status: "unsupported", reasons: ["Only a literal request.method equality condition can be expressed exactly"] };
+    if (methods.size && !methods.has(leaf.value))
+      return { status: "unsupported", reasons: ["Method condition contradicts the method scope"] };
+    methods.clear();
+    methods.add(leaf.value);
+  }
+  for (const m of methods) if (!METHODS.has(m)) return { status: "unsupported", reasons: [`Method "${m}" is not supported`] };
+  // Origin routers answer HEAD from GET handlers.
+  if (methods.has("GET")) methods.add("HEAD");
+  const method: Condition | undefined = methods.size ? { type: "method", op: "inc", value: [...methods].sort() } : undefined;
+
+  const routes = p.scope.routes ?? [];
+  if (!routes.length) {
+    if (!method) return { status: "unsupported", reasons: ["Refusing a rule that would block the whole project"] };
+    return { status: "translated", groups: [{ conditions: [method] }] };
+  }
+  const groups: Group[] = [];
+  for (const route of routes) {
+    const regex = routeRegex(route);
+    if (!regex) return { status: "unsupported", reasons: [`Route "${route}" cannot be expressed safely`] };
+    groups.push({ conditions: [{ type: "path", op: "re", value: regex }, ...(method ? [method] : [])] });
+  }
+  return { status: "translated", groups };
 }
 export interface VercelOptions {
   projectId: string;
@@ -145,12 +184,13 @@ export class VercelEnforcer implements SecurityEnforcer {
     return {
       provider: "vercel",
       plan,
-      fields: ["request.method"],
-      actions: ["deny"],
+      fields: ["request.method", "request.path"],
+      actions: ["deny", "quarantine"],
       ruleLimit: plan === "enterprise" ? 1000 : plan === "pro" ? 40 : plan === "hobby" ? 3 : null,
       limitations: [
         "Existing active firewall required",
-        "Only method equality without routing scope or expiry",
+        "Only method and route scope; no expiry, identity, session, body or operation context",
+        "Path matching happens on the path Vercel routes; the in-process agent remains the exact enforcement point",
         "Rollback required before replacement",
         ...(this.write ? [] : ["Write access unverified"]),
       ],
@@ -170,7 +210,7 @@ export class VercelEnforcer implements SecurityEnforcer {
     try {
       const before = await this.read(p.id);
       if (!before.enabled) return { ok: false, error: "Firewall disabled" };
-      const marker = description(p.revision, t.method);
+      const marker = description(p.revision, t.groups);
       if (before.current && (before.current.description !== marker || !inspect(before.current, p.id)?.active))
         return { ok: false, error: "Existing rule differs. Explicit rollback required before replacement." };
       if (!before.current) {
@@ -180,7 +220,7 @@ export class VercelEnforcer implements SecurityEnforcer {
           name: name(p.id),
           description: marker,
           active: true,
-          conditionGroup: [{ conditions: [{ type: "method", op: "eq", value: t.method }] }],
+          conditionGroup: t.groups,
           action: { mitigate: { action: "deny" } },
         };
         this.pending.add(p.id);
@@ -234,7 +274,7 @@ export class VercelEnforcer implements SecurityEnforcer {
   async reconcile(p: SecurityPolicy): Promise<PolicyDeploymentStatus> {
     const t = translateVercel(p);
     if (t.status !== "translated") return { policyId: p.id, status: "unknown", error: "Unsupported policy" };
-    this.expected.set(p.id, description(p.revision, t.method));
+    this.expected.set(p.id, description(p.revision, t.groups));
     return this.getPolicyStatus(p.id);
   }
   async rollbackPolicy(policyId: string): Promise<RollbackReceipt> {
