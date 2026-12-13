@@ -15,9 +15,9 @@ for arg in "$@"; do
 done
 
 docker compose up -d --wait
-pnpm --filter @immune/db migrate
+pnpm --filter @fence/db migrate
 if [ "$SEED" = "1" ] || [ ! -f .env.generated ]; then
-  pnpm --filter @immune/db seed
+  pnpm --filter @fence/db seed
 fi
 
 set -a
@@ -32,12 +32,12 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-pnpm --filter @immune/control-plane start &
+pnpm --filter @fence/control-plane start &
 pids+=($!)
 if [ "$WORKER" = "1" ]; then
-  pnpm --filter @immune/worker start &
+  pnpm --filter @fence/worker start &
   pids+=($!)
 fi
 
-echo "control plane: ${IMMUNE_CONTROL_PLANE_URL:-http://localhost:4100}  (credentials in .env.generated)"
+echo "control plane: ${FENCE_CONTROL_PLANE_URL:-http://localhost:4100}  (credentials in .env.generated)"
 wait

@@ -1,5 +1,5 @@
-import { CodeInventoryPublishSchema } from "@immune/repo-inventory/contract";
-import { ok } from "@immune/shared-types";
+import { CodeInventoryPublishSchema } from "@fence/repo-inventory/contract";
+import { ok } from "@fence/shared-types";
 import { z } from "zod";
 import { type Ctx, getApp, notFound } from "../core";
 import type { RouteFn } from "../http";
@@ -7,7 +7,7 @@ import { codeInventoryView, codeProposalRows, receiveCodeInventory } from "../se
 import { externalStates } from "../services/external-enforcement";
 
 const Id = z.object({ id: z.string().max(128) });
-/** `codeInventoryPath` of `@immune/repo-inventory/contract`, as a route pattern. */
+/** `codeInventoryPath` of `@fence/repo-inventory/contract`, as a route pattern. */
 const PATH = "/v1/applications/:id/code-inventory";
 
 export function codeInventoryRoutes(route: RouteFn, ctx: Ctx): void {

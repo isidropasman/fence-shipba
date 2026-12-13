@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, it } from "vitest";
-import type { SecurityPolicy } from "@immune/enforcer-sdk";
+import type { SecurityPolicy } from "@fence/enforcer-sdk";
 import { CloudflareEnforcer, translateCloudflare } from "../src/index";
 
 it("translates endpoint quarantines to path and method expressions without widening to the zone", () => {
@@ -115,7 +115,7 @@ it("Cloudflare HTTP adapter only: deployment, idempotence, drift, rollback and f
     expect((await adapter.rollbackPolicy("p1")).ok).toBe(true);
     expect(rules).toEqual([foreign]);
     expect((await adapter.getPolicyStatus("p1")).status).toBe("absent");
-    rules.push({ ...foreign, ref: "immune:p1", name: "immune:p1" });
+    rules.push({ ...foreign, ref: "fence:p1", name: "fence:p1" });
     expect((await adapter.rollbackPolicy("p1")).ok).toBe(false);
     expect(rules).toHaveLength(2);
   } finally {

@@ -23,36 +23,36 @@ Errores de lint:
 
 | Paquete | Pasan | Fallan | Skip | Nota |
 |---|---:|---:|---:|---|
-| @immune/security | 3 | 0 | 0 | |
-| @immune/policy-schema | 0 | 0 | 0 | sin archivos de test |
-| @immune/policy-engine | 9 | 0 | 0 | |
-| @immune/shared-types | 0 | 0 | 0 | sin archivos de test |
-| @immune/telemetry | 5 | 0 | 0 | |
-| @immune/instrumentation | 3 | 0 | 0 | |
-| @immune/enforcer-sdk | 5 | 0 | 0 | |
-| @immune/node (node-agent) | 13 | 0 | 0 | corre `tsup` antes |
-| @immune/behavioral-engine | 23 | 0 | 0 | |
-| @immune/verification | 7 | 0 | 0 | |
-| @immune/vulnerability-intelligence | 30 | 0 | 0 | incluye un test titulado "live OSV querybatch"; no inspeccioné si pega a la red real |
-| @immune/application-inventory | 7 | 0 | 0 | |
-| @immune/ai | 8 | 0 | 0 | sin llamadas reales a la API de Anthropic (adapter inyectado) |
-| @immune/enforcer-cloudflare | 2 | 0 | 0 | contra HTTP falso, nunca contacta Cloudflare |
-| @immune/enforcer-vercel | 2 | 0 | 0 | contra HTTP falso, nunca contacta Vercel |
-| @immune/incident-engine | 277 | 0 | 0 | mayoría generados por tabla de transiciones |
-| @immune/integration-sdk | 2 | 0 | 0 | |
-| @immune/integration-slack | 19 | 0 | 0 | |
-| @immune/integration-github | 10 | 0 | 0 | adapter local |
-| @immune/db | 0 | 0 | 0 | sin archivos de test |
-| @immune/appclone | 17 | 0 | 0 | Docker real, 29 s |
-| @immune/control-plane | 17 | 0 | 0 | Postgres real (base scratch), 2 archivos |
-| @immune/worker | 2 | 0 | 0 | **1ª corrida: 1 falló por timeout de 30 s** en "runs every scheduled job…" (corría en paralelo con otras suites y el job `advisory-ingest` usa fuentes osv/kev/epss). Re-run aislado: 2/2 en ~5,6 s |
-| @immune/mcp-server | 22 | 0 | 0 | contra un control plane falso en proceso |
-| @immune/dashboard | 0 | 0 | 0 | sin tests de vitest; el smoke de Playwright (`test:smoke`) no se corrió |
-| @immune/demo-app | 0 | 0 | 0 | sin archivos de test |
-| @immune/example-express / example-fastify | 0 | 0 | 0 | sin archivos de test |
-| @immune/behavioral (tests/behavioral) | 2 | 0 | 0 | |
-| @immune/performance | 0 | 0 | 0 | sin tests; es un benchmark (`bench`) |
-| @immune/tests-security | 11 | 2 | 1 | ver abajo (resultado del re-run) |
+| @fence/security | 3 | 0 | 0 | |
+| @fence/policy-schema | 0 | 0 | 0 | sin archivos de test |
+| @fence/policy-engine | 9 | 0 | 0 | |
+| @fence/shared-types | 0 | 0 | 0 | sin archivos de test |
+| @fence/telemetry | 5 | 0 | 0 | |
+| @fence/instrumentation | 3 | 0 | 0 | |
+| @fence/enforcer-sdk | 5 | 0 | 0 | |
+| @fence/node (node-agent) | 13 | 0 | 0 | corre `tsup` antes |
+| @fence/behavioral-engine | 23 | 0 | 0 | |
+| @fence/verification | 7 | 0 | 0 | |
+| @fence/vulnerability-intelligence | 30 | 0 | 0 | incluye un test titulado "live OSV querybatch"; no inspeccioné si pega a la red real |
+| @fence/application-inventory | 7 | 0 | 0 | |
+| @fence/ai | 8 | 0 | 0 | sin llamadas reales a la API de Anthropic (adapter inyectado) |
+| @fence/enforcer-cloudflare | 2 | 0 | 0 | contra HTTP falso, nunca contacta Cloudflare |
+| @fence/enforcer-vercel | 2 | 0 | 0 | contra HTTP falso, nunca contacta Vercel |
+| @fence/incident-engine | 277 | 0 | 0 | mayoría generados por tabla de transiciones |
+| @fence/integration-sdk | 2 | 0 | 0 | |
+| @fence/integration-slack | 19 | 0 | 0 | |
+| @fence/integration-github | 10 | 0 | 0 | adapter local |
+| @fence/db | 0 | 0 | 0 | sin archivos de test |
+| @fence/appclone | 17 | 0 | 0 | Docker real, 29 s |
+| @fence/control-plane | 17 | 0 | 0 | Postgres real (base scratch), 2 archivos |
+| @fence/worker | 2 | 0 | 0 | **1ª corrida: 1 falló por timeout de 30 s** en "runs every scheduled job…" (corría en paralelo con otras suites y el job `advisory-ingest` usa fuentes osv/kev/epss). Re-run aislado: 2/2 en ~5,6 s |
+| @fence/mcp-server | 22 | 0 | 0 | contra un control plane falso en proceso |
+| @fence/dashboard | 0 | 0 | 0 | sin tests de vitest; el smoke de Playwright (`test:smoke`) no se corrió |
+| @fence/demo-app | 0 | 0 | 0 | sin archivos de test |
+| @fence/example-express / example-fastify | 0 | 0 | 0 | sin archivos de test |
+| @fence/behavioral (tests/behavioral) | 2 | 0 | 0 | |
+| @fence/performance | 0 | 0 | 0 | sin tests; es un benchmark (`bench`) |
+| @fence/tests-security | 11 | 2 | 1 | ver abajo (resultado del re-run) |
 
 Total suites aisladas (sin e2e/security): **485 pasan, 0 fallan** tras el re-run de worker.
 
@@ -66,7 +66,7 @@ Total suites aisladas (sin e2e/security): **485 pasan, 0 fallan** tras el re-run
 
 ### tests/e2e (contra el stack compartido, estado acumulado, sin re-seed)
 
-No corrí `pnpm --filter @immune/tests-e2e test` completo porque Demo C reinicia el proceso compartido de :4202. Corrí A y B por archivo. Estas corridas **escriben** en el control plane compartido (advisory, políticas, bundle nuevo).
+No corrí `pnpm --filter @fence/tests-e2e test` completo porque Demo C reinicia el proceso compartido de :4202. Corrí A y B por archivo. Estas corridas **escriben** en el control plane compartido (advisory, políticas, bundle nuevo).
 
 **Demo A — `vitest run demo-a.test.ts`: 8 pasan / 2 fallan**
 

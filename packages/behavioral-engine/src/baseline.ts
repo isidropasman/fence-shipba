@@ -1,5 +1,5 @@
-import type { BehaviorProfile, CohortProfile } from "@immune/policy-schema";
-import { type BehavioralEvent, operationKey } from "@immune/shared-types";
+import type { BehaviorProfile, CohortProfile } from "@fence/policy-schema";
+import { type BehavioralEvent, operationKey } from "@fence/shared-types";
 import { bursts, follows, group, isSensitive, sessions, stats } from "./workflows";
 
 type Ids = ReadonlySet<string> | readonly string[];

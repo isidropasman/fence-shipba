@@ -40,19 +40,19 @@ export function launch(options: LaunchOptions): ChildProcess {
     PORT: String(port),
     CONTROL_PORT: String(options.controlPort ?? port + 10),
     FIXED: options.fixed ? "1" : "0",
-    IMMUNE_APP_VERSION: build.appVersion,
-    IMMUNE_DEPLOYMENT_ID: build.deploymentId,
+    FENCE_APP_VERSION: build.appVersion,
+    FENCE_DEPLOYMENT_ID: build.deploymentId,
     NODE_OPTIONS: "",
   };
   if (options.variant === "protected") {
     const generated = readGeneratedEnv();
-    for (const key of ["IMMUNE_API_KEY", "IMMUNE_APP_ID", "IMMUNE_CONTROL_PLANE_URL"]) {
+    for (const key of ["FENCE_API_KEY", "FENCE_APP_ID", "FENCE_CONTROL_PLANE_URL"]) {
       if (generated[key] && !env[key]) env[key] = generated[key];
     }
-    env.IMMUNE_CACHE_DIR ??= resolve(here, "../.immune");
-    env.NODE_OPTIONS = "--require @immune/node/register";
+    env.FENCE_CACHE_DIR ??= resolve(here, "../.fence");
+    env.NODE_OPTIONS = "--require @fence/node/register";
   } else {
-    for (const key of Object.keys(env)) if (key.startsWith("IMMUNE_API") || key === "IMMUNE_APP_ID") delete env[key];
+    for (const key of Object.keys(env)) if (key.startsWith("FENCE_API") || key === "FENCE_APP_ID") delete env[key];
   }
   Object.assign(env, options.extraEnv ?? {});
   return spawn(process.execPath, ["--import", "tsx", resolve(here, "server.ts")], { cwd: resolve(here, ".."), env, stdio: options.stdio ?? "inherit" });

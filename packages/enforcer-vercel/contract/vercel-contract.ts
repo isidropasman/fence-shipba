@@ -20,7 +20,7 @@ export const VERCEL_CONFIG_FIELDS: readonly FieldSpec[] = [
     path: "rules[].description",
     kinds: ["string", "null"],
     use: "optional",
-    purpose: "ownership marker immune-<revision>-<digest>; required on rules we own",
+    purpose: "ownership marker fence-<revision>-<digest>; required on rules we own",
   },
   { path: "rules[].active", kinds: ["boolean"], use: "required", purpose: "an inactive rule reads as drifted" },
   { path: "rules[].valid", kinds: ["boolean"], use: "optional", purpose: "valid === false reads as drifted" },
@@ -56,11 +56,11 @@ export const VERCEL_CONFIG_FIELDS: readonly FieldSpec[] = [
 ];
 
 /**
- * A rule named `immune-…` is read through strict schemas (`storedGroups` and the mitigate action of
+ * A rule named `fence-…` is read through strict schemas (`storedGroups` and the mitigate action of
  * `inspect`): a key outside this list does not fail the parse, it makes the rule read as drifted.
  */
 export const VERCEL_OWNED_RULE_FIELDS: readonly FieldSpec[] = [
-  { path: "description", kinds: ["string"], use: "required", purpose: "immune-<revision>-<digest> marker" },
+  { path: "description", kinds: ["string"], use: "required", purpose: "fence-<revision>-<digest> marker" },
   { path: "conditionGroup", kinds: ["array"], use: "required", purpose: "one group per route" },
   { path: "conditionGroup[].conditions", kinds: ["array"], use: "required", purpose: "at least one condition per group" },
   { path: "conditionGroup[].conditions[].type", kinds: ["string"], use: "required", purpose: "part of the digest" },
@@ -82,8 +82,8 @@ export const VERCEL_OWNED_RULE_FIELDS: readonly FieldSpec[] = [
   { path: "action.mitigate.bypassSystem", kinds: ["null"], use: "optional", purpose: "must be null or absent" },
 ];
 
-export const VERCEL_OWNED_PREFIX = "immune-";
-const SENTINEL_POLICY = "immune-contract-sentinel";
+export const VERCEL_OWNED_PREFIX = "fence-";
+const SENTINEL_POLICY = "fence-contract-sentinel";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

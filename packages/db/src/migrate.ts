@@ -24,7 +24,7 @@ function adminUrl(url: string): { admin: string; name: string } {
 /** Test helper: creates an empty database next to the configured one and migrates it. */
 export async function createScratchDatabase(baseUrl: string = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL): Promise<{ url: string; drop(): Promise<void> }> {
   const { admin } = adminUrl(baseUrl);
-  const name = `immune_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const name = `fence_test_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const sql = postgres(admin, { max: 1, onnotice: () => undefined });
   await sql.unsafe(`CREATE DATABASE "${name}"`);
   await sql.end();

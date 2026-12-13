@@ -1,6 +1,6 @@
-import { logDrainProposals, logDrains, policies } from "@immune/db/schema";
-import { DRAIN_SIGNATURE_HEADER } from "@immune/log-drain/signature";
-import { ok } from "@immune/shared-types";
+import { logDrainProposals, logDrains, policies } from "@fence/db/schema";
+import { DRAIN_SIGNATURE_HEADER } from "@fence/log-drain/signature";
+import { ok } from "@fence/shared-types";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -130,19 +130,19 @@ export async function registerLogDrainIngest(app: FastifyInstance, ctx: Ctx): Pr
       const signature = req.headers[DRAIN_SIGNATURE_HEADER];
       const drain = await authenticateDrain(ctx, params.data.drainId, raw, typeof signature === "string" ? signature : undefined, provider);
       if (!drain.ok) {
-        if (drain.error.status === 403) count(ctx, "immune_log_drain_rejected_total");
+        if (drain.error.status === 403) count(ctx, "fence_log_drain_rejected_total");
         return sendError(reply, req.id, drain.error);
       }
       // Counted only after the signature holds, so an unauthenticated caller cannot use up a drain's allowance.
       const wait = retryAfter(drain.value.id);
       if (wait !== null) {
-        count(ctx, "immune_rate_limited_total");
+        count(ctx, "fence_rate_limited_total");
         reply.header("retry-after", String(wait));
         return sendError(reply, req.id, { status: 429, code: "rate_limited", message: "log drain rate limit exceeded" });
       }
       const result = await (provider === "origin" ? ingestOriginBatch : ingestVercelBatch)(ctx, drain.value, raw);
       if (!result.ok) return sendError(reply, req.id, result.error);
-      count(ctx, "immune_log_drain_entries_total", result.value.accepted);
+      count(ctx, "fence_log_drain_entries_total", result.value.accepted);
       return reply.status(202).send(result.value);
     });
     ingest(INGEST_PATH, "vercel");

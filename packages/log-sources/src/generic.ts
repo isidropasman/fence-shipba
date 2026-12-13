@@ -1,4 +1,4 @@
-import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
+import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
 import { type FieldMapping, type FieldPaths, isRecord, readFirst } from "./fields";
 import { type NormalizeOptions, type NormalizeSkipReason, normalizeFields } from "./normalize";
 import type { Result } from "./result";

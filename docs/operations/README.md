@@ -9,18 +9,18 @@ Docker Compose provisions PostgreSQL 16 on 55480 and Redis 7 on 56380. The datab
 ```sh
 pnpm infra:up
 docker compose ps
-docker compose exec -T postgres pg_isready -U immune -d immune
+docker compose exec -T postgres pg_isready -U fence -d fence
 docker compose exec -T redis redis-cli ping
-pnpm --filter @immune/db migrate
+pnpm --filter @fence/db migrate
 ```
 
-Expect healthy containers, an accepting database and PONG. Run migrations once per target using the intended DATABASE_URL. Only on a disposable local setup run `pnpm --filter @immune/db seed`. It preserves demo identifiers but replaces all seed-labeled tokens for that organization and writes root `.env.generated`. Restart consumers with the new credentials. Old cache MACs depend on the prior key. See [startup](../../README.md) for application processes. Stop clients before `pnpm infra:down`, which leaves named volumes intact.
+Expect healthy containers, an accepting database and PONG. Run migrations once per target using the intended DATABASE_URL. Only on a disposable local setup run `pnpm --filter @fence/db seed`. It preserves demo identifiers but replaces all seed-labeled tokens for that organization and writes root `.env.generated`. Restart consumers with the new credentials. Old cache MACs depend on the prior key. See [startup](../../README.md) for application processes. Stop clients before `pnpm infra:down`, which leaves named volumes intact.
 
 ## Incident procedures
 
 ### 1. Control plane unreachable
 
-Check the API process, URL, name resolution, certificate and readiness from the affected environment. Compare `immune.status()` across instances. A loaded revision survives disconnect and can become stale. Individual policies can still expire. A fresh instance with no valid cache starts empty. Avoid replacing healthy instances until registration works. Monitor queue depth and loss. After recovery compare revisions and pause flags, check fresh heartbeats and exercise the affected route with a safe synthetic request. Account for lost telemetry.
+Check the API process, URL, name resolution, certificate and readiness from the affected environment. Compare `fence.status()` across instances. A loaded revision survives disconnect and can become stale. Individual policies can still expire. A fresh instance with no valid cache starts empty. Avoid replacing healthy instances until registration works. Monitor queue depth and loss. After recovery compare revisions and pause flags, check fresh heartbeats and exercise the affected route with a safe synthetic request. Account for lost telemetry.
 
 ### 2. Redis unavailable
 
@@ -64,10 +64,10 @@ Record outstanding IDs, attempts and latest persisted outcomes. Stop the worker 
 
 ## Retention and recovery evidence
 
-`apps/control-plane/src/core.ts` defaults IMMUNE_RETENTION_EVENTS_DAYS to 30 and IMMUNE_RETENTION_AUDIT_DAYS to 365. Idempotency reservations carry 24-hour expiry. The default bundle validity is 86,400 seconds. Approval lifetime defaults to seven days. Expiry timestamps do not by themselves delete PostgreSQL rows. Check actual worker cleanup and the oldest remaining expired records. For the local database use a read-only count.
+`apps/control-plane/src/core.ts` defaults FENCE_RETENTION_EVENTS_DAYS to 30 and FENCE_RETENTION_AUDIT_DAYS to 365. Idempotency reservations carry 24-hour expiry. The default bundle validity is 86,400 seconds. Approval lifetime defaults to seven days. Expiry timestamps do not by themselves delete PostgreSQL rows. Check actual worker cleanup and the oldest remaining expired records. For the local database use a read-only count.
 
 ```sh
-docker compose exec -T postgres psql -U immune -d immune -c "
+docker compose exec -T postgres psql -U fence -d fence -c "
 SELECT count(*) AS expired_events FROM behavioral_events
 WHERE expires_at < extract(epoch FROM now()) * 1000"
 ```

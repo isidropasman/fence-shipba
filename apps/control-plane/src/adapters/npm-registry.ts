@@ -1,4 +1,4 @@
-import { type Result, err, ok } from "@immune/shared-types";
+import { type Result, err, ok } from "@fence/shared-types";
 import { z } from "zod";
 
 export interface NpmVersion {
@@ -77,7 +77,7 @@ export async function fetchNpmVersion(options: FetchNpmVersionOptions): Promise<
   let text: string;
   try {
     const response = await fetchImpl(url, {
-      headers: { accept: "application/json", "user-agent": "immune-control-plane" },
+      headers: { accept: "application/json", "user-agent": "fence-control-plane" },
       signal: AbortSignal.timeout(timeoutMs),
     });
     status = response.status;

@@ -1,6 +1,6 @@
 # Compatibility
 
-What `@immune/node` is supported on, and how much of that is proven by a test that actually ran.
+What `@fence/node` is supported on, and how much of that is proven by a test that actually ran.
 
 ## Support window
 
@@ -21,7 +21,7 @@ Pinned in the repository:
 
 ## How it is checked
 
-`tests/compat` (`@immune/tests-compat`) is a Vitest suite that does not trust the workspace:
+`tests/compat` (`@fence/tests-compat`) is a Vitest suite that does not trust the workspace:
 
 1. `global-setup.ts` runs `pnpm pack` on `packages/node-agent` (which builds `dist`) and hands the tarball to
    every test.
@@ -30,10 +30,10 @@ Pinned in the repository:
    `npm install <tarball> <framework>@<major>`. Nothing is added to the workspace or the lockfile. The suite
    needs network access to the npm registry.
 3. Each app is started twice on an ephemeral port, once per integration path:
-   - **preload-cjs**: CommonJS app, `node --require @immune/node/register`, configured with `IMMUNE_*`
+   - **preload-cjs**: CommonJS app, `node --require @fence/node/register`, configured with `FENCE_*`
      environment variables. For Next this is `next start` under the preload.
-   - **esm-initialize**: ES module app that does `await import("@immune/node")` and calls
-     `immune.initialize({...})`. For Next this is a custom `server.mjs`.
+   - **esm-initialize**: ES module app that does `await import("@fence/node")` and calls
+     `fence.initialize({...})`. For Next this is a custom `server.mjs`.
 4. A local control plane (`src/control-plane.ts`, real signed bundle, zod-validated payloads) publishes one
    `endpoint-quarantine` policy for `/api/restricted`. The test sends real HTTP requests and asserts:
    - the framework major that npm resolved is the requested one;
@@ -45,8 +45,8 @@ Pinned in the repository:
    - `GET /api/accounts/acme` is reported with the route template of the framework.
 
 `tarball.test.ts` installs the tarball alone and checks the file list, that no runtime dependency is pulled,
-that `require("@immune/node")` and `import "@immune/node"` both load and expose the public API, that
-`@immune/node/register` resolves and preloads with `--require` and `--import`, and that the CJS and ESM
+that `require("@fence/node")` and `import "@fence/node"` both load and expose the public API, that
+`@fence/node/register` resolves and preloads with `--require` and `--import`, and that the CJS and ESM
 builds share one agent when both are loaded in the same process.
 
 A failing combination fails the suite with the framework version, the path and the Node version in the

@@ -1,6 +1,6 @@
 "use client";
 
-import { AUTHORITY_ACTIONS, type AuthorityAction, type AuthorityGrant, type AuthorityMode } from "@immune/shared-types";
+import { AUTHORITY_ACTIONS, type AuthorityAction, type AuthorityGrant, type AuthorityMode } from "@fence/shared-types";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { callControlPlane } from "@/lib/browser-api";
@@ -98,7 +98,7 @@ export function AuthorityMatrixEditor({ initial }: { initial: AuthorityMatrix })
                     </fieldset>
                   </td>
                   <td>
-                    {row.mode !== "automatic" ? <span className="faint small">{row.mode === "never" ? "Immune will not do this, even if asked." : "A person approves every time."}</span> : (
+                    {row.mode !== "automatic" ? <span className="faint small">{row.mode === "never" ? "Fence will not do this, even if asked." : "A person approves every time."}</span> : (
                       <div className="row tight">
                         <label className="field">Min severity
                           <select className="select narrow" value={row.limits.minSeverity ?? ""} onChange={(e) => update(action, { limits: { ...row.limits, minSeverity: e.target.value === "" ? undefined : (e.target.value as Limits["minSeverity"]) } })}>

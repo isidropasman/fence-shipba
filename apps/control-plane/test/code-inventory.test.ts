@@ -1,5 +1,5 @@
-import { codeInventories, codeInventoryProposals, policies } from "@immune/db/schema";
-import { codeInventoryPath, MAX_ENDPOINTS } from "@immune/repo-inventory/contract";
+import { codeInventories, codeInventoryProposals, policies } from "@fence/db/schema";
+import { codeInventoryPath, MAX_ENDPOINTS } from "@fence/repo-inventory/contract";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SecurityEvent } from "../src/events";
@@ -20,7 +20,7 @@ beforeAll(async () => {
   h = await createHarness({ externalFetch: vercel.fetch, config: { codeInventory: { maxBodyBytes: BODY_LIMIT, maxDraftsPerPublish: 200, historyKept: 3 } } });
   // The bus fans out through the shared Redis: other suites and a running stack publish on it too.
   h.cp.ctx.events.subscribe((e) => {
-    if (e.tenantId === h.a.IMMUNE_TENANT_ID) events.push(e);
+    if (e.tenantId === h.a.FENCE_TENANT_ID) events.push(e);
   });
 });
 afterAll(async () => {
@@ -28,9 +28,9 @@ afterAll(async () => {
   await vercel.close();
 });
 
-const user = () => h.a.IMMUNE_USER_TOKEN;
-const app = () => h.a.IMMUNE_APP_ID;
-const key = () => h.a.IMMUNE_API_KEY;
+const user = () => h.a.FENCE_USER_TOKEN;
+const app = () => h.a.FENCE_APP_ID;
+const key = () => h.a.FENCE_API_KEY;
 
 interface EndpointOver {
   confidence?: "high" | "medium" | "low";
@@ -78,8 +78,8 @@ interface ProposalItem {
 }
 const proposals = async (token = user(), applicationId = app()): Promise<ProposalItem[]> => (await h.call(token, "GET", `${codeInventoryPath(applicationId)}/proposals`)).body.items;
 const find = (items: ProposalItem[], kind: string, route: string) => items.find((p) => p.kind === kind && p.route === route);
-const policyRows = async () => h.db.db.select({ id: policies.id, status: policies.status, data: policies.data }).from(policies).where(eq(policies.tenantId, h.a.IMMUNE_TENANT_ID));
-const immuneRules = () => vercel.rules.filter((r) => String(r.name).startsWith("immune-")) as { id: string; action: unknown; conditionGroup: { conditions: { type: string; op: string; value: unknown }[] }[] }[];
+const policyRows = async () => h.db.db.select({ id: policies.id, status: policies.status, data: policies.data }).from(policies).where(eq(policies.tenantId, h.a.FENCE_TENANT_ID));
+const fenceRules = () => vercel.rules.filter((r) => String(r.name).startsWith("fence-")) as { id: string; action: unknown; conditionGroup: { conditions: { type: string; op: string; value: unknown }[] }[] }[];
 
 async function enforce(policyId: string) {
   const validated = await h.call(user(), "POST", `/v1/policies/${policyId}/validate`);
@@ -114,7 +114,7 @@ describe("code inventory publish", () => {
     expect(view.body.current).toMatchObject({ publishId: res.body.publishId, commit: payload.commit, ref: "refs/heads/main", repository: "acme/shop", generatedAt: generated, receivedAt: h.clock.now });
     expect(view.body.current.manifest.endpoints).toHaveLength(5);
     expect(view.body.lastPublish).toMatchObject({ id: res.body.publishId, applied: true, endpoints: 5, diff: { counts: { added: 5 } } });
-    expect(JSON.stringify(view.body)).not.toContain(h.a.IMMUNE_TENANT_ID);
+    expect(JSON.stringify(view.body)).not.toContain(h.a.FENCE_TENANT_ID);
 
     const items = await proposals();
     expect(items.filter((p) => p.kind === "method-allowlist").map((p) => p.route).sort()).toEqual(["/api/admin/users", "/api/health", "/api/invoices", "/api/invoices/:id"]);
@@ -135,10 +135,10 @@ describe("code inventory publish", () => {
     expect(credentials?.reason).toContain("Cookie");
 
     expect((await policyRows()).every((p) => p.status === "DRAFT")).toBe(true);
-    expect(immuneRules()).toHaveLength(0);
+    expect(fenceRules()).toHaveLength(0);
     await vi.waitFor(() => expect(events.filter((e) => e.type === "code-inventory.received")).toHaveLength(1));
     const received = events.filter((e) => e.type === "code-inventory.received");
-    expect(received[0]).toMatchObject({ tenantId: h.a.IMMUNE_TENANT_ID, applicationId: app(), data: { publishId: res.body.publishId, applied: true, commit: payload.commit, repository: "acme/shop", diff: { counts: { added: 5 } }, proposals: { drafted: 4 } } });
+    expect(received[0]).toMatchObject({ tenantId: h.a.FENCE_TENANT_ID, applicationId: app(), data: { publishId: res.body.publishId, applied: true, commit: payload.commit, repository: "acme/shop", diff: { counts: { added: 5 } }, proposals: { drafted: 4 } } });
     const trail = await h.call(user(), "GET", "/v1/audit?action=code-inventory.publish&limit=10");
     expect(trail.body.items[0]).toMatchObject({ actorType: "agent", resourceId: app(), detail: { commit: payload.commit, applied: true } });
   });
@@ -151,21 +151,21 @@ describe("code inventory publish", () => {
     // Same tenant, key bound to a different application.
     expect((await publish(payload, created.body.agentKey)).status).toBe(404);
     // Another tenant's key naming this application, and this tenant's key naming theirs.
-    expect((await publish(payload, h.b.IMMUNE_API_KEY)).status).toBe(404);
-    expect((await publish(payload, key(), h.b.IMMUNE_APP_ID)).status).toBe(404);
+    expect((await publish(payload, h.b.FENCE_API_KEY)).status).toBe(404);
+    expect((await publish(payload, key(), h.b.FENCE_APP_ID)).status).toBe(404);
     expect((await publish(payload, key(), "app_missing")).status).toBe(404);
     // User and MCP tokens never reach the CI endpoint; no token is a 401.
     expect((await publish(payload, user())).status).toBe(404);
-    expect((await publish(payload, h.a.IMMUNE_MCP_TOKEN)).status).toBe(404);
+    expect((await publish(payload, h.a.FENCE_MCP_TOKEN)).status).toBe(404);
     expect((await publish(payload, null)).status).toBe(401);
-    expect((await publish(payload, "immune_ak_not-a-real-key")).status).toBe(401);
+    expect((await publish(payload, "fence_ak_not-a-real-key")).status).toBe(401);
     expect((await policyRows()).length).toBe(before);
-    expect((await h.db.db.select().from(codeInventories).where(eq(codeInventories.applicationId, h.b.IMMUNE_APP_ID)))).toHaveLength(0);
+    expect((await h.db.db.select().from(codeInventories).where(eq(codeInventories.applicationId, h.b.FENCE_APP_ID)))).toHaveLength(0);
 
-    expect((await h.call(h.b.IMMUNE_USER_TOKEN, "GET", codeInventoryPath(app()))).status).toBe(404);
-    expect((await h.call(h.b.IMMUNE_USER_TOKEN, "GET", `${codeInventoryPath(app())}/proposals`)).status).toBe(404);
+    expect((await h.call(h.b.FENCE_USER_TOKEN, "GET", codeInventoryPath(app()))).status).toBe(404);
+    expect((await h.call(h.b.FENCE_USER_TOKEN, "GET", `${codeInventoryPath(app())}/proposals`)).status).toBe(404);
     expect((await h.call(key(), "GET", codeInventoryPath(app()))).status).toBe(404);
-    expect((await h.call(h.b.IMMUNE_USER_TOKEN, "GET", codeInventoryPath(h.b.IMMUNE_APP_ID))).body).toMatchObject({ current: null, lastPublish: null, history: [] });
+    expect((await h.call(h.b.FENCE_USER_TOKEN, "GET", codeInventoryPath(h.b.FENCE_APP_ID))).body).toMatchObject({ current: null, lastPublish: null, history: [] });
     // The second application received nothing either.
     expect((await h.call(user(), "GET", codeInventoryPath(created.body.application.id))).body.current).toBeNull();
   });
@@ -285,13 +285,13 @@ describe("code inventory republish", () => {
     expect((await h.call(user(), "PUT", "/v1/authority", { applicationId: app(), matrix: { "apply-external-waf-policies": { mode: "automatic" } } })).status).toBe(200);
     const admin = find(await proposals(), "method-allowlist", "/api/admin/users");
     if (!admin?.policyId) throw new Error("expected a draft for /api/admin/users");
-    expect(immuneRules()).toHaveLength(0);
+    expect(fenceRules()).toHaveLength(0);
 
     const enforced = await enforce(admin.policyId);
     expect(enforced.policy.status).toBe("ENFORCING");
     expect(enforced.external).toEqual([expect.objectContaining({ provider: "vercel", status: "active", resourceId: expect.any(String) })]);
-    expect(immuneRules()).toHaveLength(1);
-    const [rule] = immuneRules();
+    expect(fenceRules()).toHaveLength(1);
+    const [rule] = fenceRules();
     expect(rule?.id).toBe(enforced.external[0].resourceId);
     // GET (and HEAD, OPTIONS) stay open; the rule denies exactly the methods the code does not declare, on that path only.
     expect(rule?.conditionGroup).toEqual([{ conditions: [{ type: "path", op: "re", value: "^/[aA][pP][iI]/[aA][dD][mM][iI][nN]/[uU][sS][eE][rR][sS]/?$" }, { type: "method", op: "inc", value: ["DELETE", "PATCH", "POST", "PUT"] }] }]);
@@ -311,7 +311,7 @@ describe("code inventory republish", () => {
     expect(flagged).toMatchObject({ stale: true, policyId: admin.policyId, deniedMethods: ["PUT", "PATCH", "DELETE"], policy: { status: "ENFORCING", revision: 1, scope: { methods: ["POST", "PUT", "PATCH", "DELETE"] } }, revisionPolicy: { status: "DRAFT", scope: { methods: ["PUT", "PATCH", "DELETE"] } } });
     expect(flagged?.staleReason).toContain("POST is declared in code now and is still blocked by the active rule");
     expect(vercel.writes).toBe(writesBefore);
-    expect(immuneRules().map((r) => r.id)).toEqual([rule?.id]);
+    expect(fenceRules().map((r) => r.id)).toEqual([rule?.id]);
     const [row] = await h.db.db.select({ supersedes: policies.supersedes }).from(policies).where(eq(policies.id, flagged?.revisionPolicyId ?? ""));
     expect(row?.supersedes).toBe(admin.policyId);
 
@@ -327,8 +327,8 @@ describe("code inventory republish", () => {
     const replaced = await enforce(flagged?.revisionPolicyId ?? "");
     expect(replaced.policy.status).toBe("ENFORCING");
     expect((await h.call(user(), "GET", `/v1/policies/${admin.policyId}`)).body.status).toBe("SUPERSEDED");
-    expect(immuneRules()).toHaveLength(1);
-    expect(immuneRules()[0]?.conditionGroup[0]?.conditions).toContainEqual({ type: "method", op: "inc", value: ["DELETE", "PATCH", "PUT"] });
+    expect(fenceRules()).toHaveLength(1);
+    expect(fenceRules()[0]?.conditionGroup[0]?.conditions).toContainEqual({ type: "method", op: "inc", value: ["DELETE", "PATCH", "PUT"] });
     const settledRow = find(await proposals(), "method-allowlist", "/api/admin/users");
     expect(settledRow).toMatchObject({ stale: false, policyId: flagged?.revisionPolicyId, revisionPolicyId: null, policy: { status: "ENFORCING" } });
 
@@ -338,18 +338,18 @@ describe("code inventory republish", () => {
     const orphan = find(await proposals(), "method-allowlist", "/api/admin/users");
     expect(orphan).toMatchObject({ stale: true, policyId: flagged?.revisionPolicyId, policy: { status: "ENFORCING" }, revisionPolicy: null });
     expect(orphan?.staleReason).toContain("removed from the code");
-    expect(immuneRules()).toHaveLength(1);
+    expect(fenceRules()).toHaveLength(1);
   });
 
   it("stops drafting at the per-publish limit and drafts the rest on the next publish", async () => {
     const limited = await createHarness({ config: { codeInventory: { maxBodyBytes: BODY_LIMIT, maxDraftsPerPublish: 2, historyKept: 3 } } });
     try {
-      const send = (payload: unknown) => limited.call(limited.a.IMMUNE_API_KEY, "POST", codeInventoryPath(limited.a.IMMUNE_APP_ID), payload);
+      const send = (payload: unknown) => limited.call(limited.a.FENCE_API_KEY, "POST", codeInventoryPath(limited.a.FENCE_APP_ID), payload);
       const first = await send(body(manifest(BASE)));
       expect(first.body.proposals).toMatchObject({ drafted: 2, deferred: 2 });
       const second = await send(body(manifest(BASE)));
       expect(second.body.proposals).toMatchObject({ drafted: 2, deferred: 0, unchanged: 2 });
-      const items: ProposalItem[] = (await limited.call(limited.a.IMMUNE_USER_TOKEN, "GET", `${codeInventoryPath(limited.a.IMMUNE_APP_ID)}/proposals`)).body.items;
+      const items: ProposalItem[] = (await limited.call(limited.a.FENCE_USER_TOKEN, "GET", `${codeInventoryPath(limited.a.FENCE_APP_ID)}/proposals`)).body.items;
       expect(items.filter((p) => p.kind === "method-allowlist").every((p) => p.policy?.status === "DRAFT")).toBe(true);
     } finally {
       await limited.close();

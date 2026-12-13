@@ -1,6 +1,6 @@
-import { type ParsedCidr, cidrContains, parseIp } from "@immune/log-drain/ip";
-import { canonicalPath, canonicalText, rawForm } from "@immune/traffic-funnel/canonical";
-import { normalizeRoute } from "@immune/traffic-funnel/profile";
+import { type ParsedCidr, cidrContains, parseIp } from "@fence/log-drain/ip";
+import { canonicalPath, canonicalText, rawForm } from "@fence/traffic-funnel/canonical";
+import { normalizeRoute } from "@fence/traffic-funnel/profile";
 
 export type ContainsTarget = "path" | "query" | "body" | "user-agent";
 
@@ -34,7 +34,7 @@ export interface EdgeRequest {
 
 export type EdgeDecision = { action: "pass" } | { action: "deny"; ruleId: string };
 
-export const IP_BAN_RULE_ID = "immune.ip-ban";
+export const IP_BAN_RULE_ID = "fence.ip-ban";
 
 export function emptyRuleSet(contains: readonly ContainsRule[] = []): EdgeRuleSet {
   return { contains, ipBans: new Map(), cidrs: [], userAgents: [] };

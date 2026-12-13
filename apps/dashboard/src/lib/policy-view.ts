@@ -1,5 +1,5 @@
-import { type ConditionNode, DISRUPTIVE_ACTIONS, type Policy, type PolicyAction, type PolicyProposal } from "@immune/policy-schema";
-import type { AuthorityAction } from "@immune/shared-types";
+import { type ConditionNode, DISRUPTIVE_ACTIONS, type Policy, type PolicyAction, type PolicyProposal } from "@fence/policy-schema";
+import type { AuthorityAction } from "@fence/shared-types";
 
 export function describeCondition(node: ConditionNode | undefined): string {
   if (!node) return "always (no condition beyond scope)";

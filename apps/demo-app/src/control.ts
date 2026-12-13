@@ -1,6 +1,6 @@
 import express, { type Express } from "express";
 import { type AppState, markerPolluted, resetState } from "./app";
-import { immune } from "./immune";
+import { fence } from "./fence";
 import { runAnomalousSession, runCrossTenantExport, runLegitCheck, runLegitTraffic, runPrototypePollution } from "./scenarios";
 
 export const SCENARIOS = [
@@ -46,7 +46,7 @@ export function createControlApp(state: AppState, appBaseUrl: string): Express {
       fixed: state.config.fixed,
       lodashVersion: "4.17.11",
     },
-    immune: { loaded: immune.loaded(), agent: immune.status() },
+    fence: { loaded: fence.loaded(), agent: fence.status() },
     marker: { key: "ledgerlyDemoMarker", polluted: markerPolluted() },
     counters: state.counters,
     activeSessions: state.sessions.size,

@@ -1,6 +1,6 @@
 import express from "express";
-const enabled = process.env.IMMUNE_BENCH === "1";
-const agent = enabled ? (await import("@immune/node")).immune : undefined;
+const enabled = process.env.FENCE_BENCH === "1";
+const agent = enabled ? (await import("@fence/node")).fence : undefined;
 if (agent) {
   await agent.initialize();
   if (agent.status().policyCount !== 50) throw new Error("Benchmark requires 50 active policies");

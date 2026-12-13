@@ -2,7 +2,7 @@
 
 One page (`http://localhost:4000/demo/firewall`), one application (`examples/vercel-edge-target`), three ways of arriving at a firewall rule or at the decision not to write one:
 
-1. **The code says what the application exposes.** CI publishes the endpoint manifest → Immune proposes "only these methods on this route" → a person approves → the rule is deployed.
+1. **The code says what the application exposes.** CI publishes the endpoint manifest → Fence proposes "only these methods on this route" → a person approves → the rule is deployed.
 2. **The traffic says who is misbehaving.** Logs arrive → the detector reports an unusual origin → a person approves → the origin is blocked at the edge.
 3. **The funnel says how much is left for a person.** Every logged request is classified in three floors; the page shows the counts and the share that needs review.
 
@@ -39,11 +39,11 @@ pnpm install && pnpm infra:up
 In a second terminal, the dashboard:
 
 ```bash
-export IMMUNE_DEMO_TARGET_URL=https://immune-edge-target.vercel.app/api/products   # left panel
-pnpm --filter @immune/dashboard dev      # http://localhost:4000/demo/firewall
+export FENCE_DEMO_TARGET_URL=https://fence-edge-target.vercel.app/api/products   # left panel
+pnpm --filter @fence/dashboard dev      # http://localhost:4000/demo/firewall
 ```
 
-`IMMUNE_DEMO_TARGET_URL` is the only way to choose what the left panel frames; the page takes nothing from its own URL. When the dashboard loads the page it requests that URL once: if the answer carries `X-Frame-Options` or a restrictive `frame-ancestors`, or cannot be reached, the panel shows an "Open in another tab" link instead of a blank frame. Either way it shows the status of that request and the last log line ingested.
+`FENCE_DEMO_TARGET_URL` is the only way to choose what the left panel frames; the page takes nothing from its own URL. When the dashboard loads the page it requests that URL once: if the answer carries `X-Frame-Options` or a restrictive `frame-ancestors`, or cannot be reached, the panel shows an "Open in another tab" link instead of a blank frame. Either way it shows the status of that request and the last log line ingested.
 
 ### Register the drain
 
@@ -54,7 +54,7 @@ set -a; . ./.env.generated; set +a
 eval "$(pnpm exec tsx scripts/demo-traffic.ts setup --window-seconds 30 --only-user-agent)"
 ```
 
-This calls `POST /v1/integrations/vercel/log-drains` and exports `IMMUNE_DEMO_DRAIN_URL`, `IMMUNE_DEMO_DRAIN_SECRET` (returned once; it lives only in that shell) and `IMMUNE_DEMO_DRAIN_WINDOW_SECONDS`.
+This calls `POST /v1/integrations/vercel/log-drains` and exports `FENCE_DEMO_DRAIN_URL`, `FENCE_DEMO_DRAIN_SECRET` (returned once; it lives only in that shell) and `FENCE_DEMO_DRAIN_WINDOW_SECONDS`.
 
 - `--window-seconds 30`: this drain's detector uses 30-second windows instead of the default 5 minutes, so a finding appears about half a minute after the burst. The package defaults are untouched; it is a parameter of this drain (10–3600).
 - `--only-user-agent`: this drain proposes user-agent rules only. In `live` every request leaves from one machine, so a network or country rule would describe the operator, not the attacker. See "Why only the user-agent rule".
@@ -65,20 +65,20 @@ Credentials come from your environment; never write them into the repository.
 
 ```bash
 export VERCEL_TOKEN=…  VERCEL_PROJECT_ID=prj_…  VERCEL_TEAM_ID=team_…   # team id only for team projects
-curl -sS -X POST "$IMMUNE_CONTROL_PLANE_URL/v1/integrations/vercel/connect" \
-  -H "authorization: Bearer $IMMUNE_USER_TOKEN" -H 'content-type: application/json' \
-  -d "{\"config\":{\"token\":\"$VERCEL_TOKEN\",\"projectId\":\"$VERCEL_PROJECT_ID\",\"teamId\":\"$VERCEL_TEAM_ID\",\"applicationId\":\"$IMMUNE_APP_ID\"}}"
-curl -sS "$IMMUNE_CONTROL_PLANE_URL/v1/integrations/vercel/status" -H "authorization: Bearer $IMMUNE_USER_TOKEN"
+curl -sS -X POST "$FENCE_CONTROL_PLANE_URL/v1/integrations/vercel/connect" \
+  -H "authorization: Bearer $FENCE_USER_TOKEN" -H 'content-type: application/json' \
+  -d "{\"config\":{\"token\":\"$VERCEL_TOKEN\",\"projectId\":\"$VERCEL_PROJECT_ID\",\"teamId\":\"$VERCEL_TEAM_ID\",\"applicationId\":\"$FENCE_APP_ID\"}}"
+curl -sS "$FENCE_CONTROL_PLANE_URL/v1/integrations/vercel/status" -H "authorization: Bearer $FENCE_USER_TOKEN"
 ```
 
 Drop `teamId` from the body for a personal project. The status answer lists the permissions the token was seen to have. The centre panel then shows "Vercel Firewall connected".
 
 ## Act 1 — from the code to a method rule
 
-`immune-inventory` reads the repository statically (nothing is installed or executed) and lists the HTTP endpoints it declares.
+`fence-inventory` reads the repository statically (nothing is installed or executed) and lists the HTTP endpoints it declares.
 
 ```bash
-set -a; . ./.env.generated; set +a      # IMMUNE_API_KEY (agent key of this application), IMMUNE_APP_ID, IMMUNE_CONTROL_PLANE_URL
+set -a; . ./.env.generated; set +a      # FENCE_API_KEY (agent key of this application), FENCE_APP_ID, FENCE_CONTROL_PLANE_URL
 cd packages/repo-inventory
 pnpm exec tsx src/cli.ts scan ../../examples/vercel-edge-target --out /tmp/manifest.json
 pnpm exec tsx src/cli.ts publish /tmp/manifest.json \
@@ -117,8 +117,8 @@ The policy is a `deny` scoped to the route and to the methods the code does **no
 Click **Approve and enforce** on `/api/login`. As in act 2, deploying to the firewall is a second, separate approval (**Approve firewall deployment**); then the rule shows `vercel · active` with its id. Check it:
 
 ```bash
-curl -si -X DELETE https://immune-edge-target.vercel.app/api/login | head -1     # 403, without x-reached-app
-curl -si -X POST   https://immune-edge-target.vercel.app/api/login | head -1     # answered by the application
+curl -si -X DELETE https://fence-edge-target.vercel.app/api/login | head -1     # 403, without x-reached-app
+curl -si -X POST   https://fence-edge-target.vercel.app/api/login | head -1     # answered by the application
 ```
 
 **When the code changes.** Publish a manifest where `/api/login` also declares `GET`: the enforcing rule is **not** modified. It is marked "Out of date with the code" with the reason, and a replacement DRAFT (which supersedes it when enforced) appears next to it with its own approve button. A route that disappears from the code withdraws its unapproved draft and flags an active rule the same way. Publishing the same manifest twice creates nothing new.
@@ -131,14 +131,14 @@ What is never turned into a block: endpoints resolved with low confidence, anyth
 
 ```bash
 pnpm exec tsx scripts/demo-traffic.ts baseline --quiet     # synthetic, past timestamps; centre panel: "baseline 13/12 windows"
-pnpm exec tsx scripts/demo-traffic.ts live --target https://immune-edge-target.vercel.app
+pnpm exec tsx scripts/demo-traffic.ts live --target https://fence-edge-target.vercel.app
 ```
 
 `live` runs three phases and prints one line per real request, saying whether it reached the application (`x-reached-app: 1`, see `examples/vercel-edge-target/README.md`) or was answered before it:
 
 1. ordinary navigation with browser user agents (`/api/health`, `/api/products`, `/api/invoices`, …);
-2. after waiting for a detector window to start, a burst with the user agent `immune-demo-scanner/1.0` on sensitive and missing paths (`/.env`, `/.git/config`, `/wp-login.php`, `/api/admin/users`, …), with ordinary navigation alongside;
-3. after the window ends, a few ordinary requests. The detector evaluates a window when later traffic arrives, so this is when the terminal prints `control plane proposed a rule for user-agent immune-demo-scanner` and the centre panel shows the DRAFT proposal with its window, observed and baseline figures.
+2. after waiting for a detector window to start, a burst with the user agent `fence-demo-scanner/1.0` on sensitive and missing paths (`/.env`, `/.git/config`, `/wp-login.php`, `/api/admin/users`, …), with ordinary navigation alongside;
+3. after the window ends, a few ordinary requests. The detector evaluates a window when later traffic arrives, so this is when the terminal prints `control plane proposed a rule for user-agent fence-demo-scanner` and the centre panel shows the DRAFT proposal with its window, observed and baseline figures.
 
 Defaults: 30 + 60 + 15 requests at 4 per second, about a minute. Limits enforced by the script: at most 300 requests per run, at most 5 per second, and only `https://*.vercel.app` targets (plus the single host named in `DEMO_ALLOWED_HOST`, for a server of your own).
 
@@ -148,12 +148,12 @@ The scanner user agent is deliberately not the name of a real tool: a 403 for it
 
 Click **Approve and enforce** on the user-agent proposal. The page runs validate → submit → approve → enforce through the API, the same calls a reviewer would make. Deploying to the firewall is its own authority decision (`apply-external-waf-policies`, ask-first by default): the rule shows `vercel · pending-approval` with an **Approve firewall deployment** button, then `vercel · active` with the rule id.
 
-In Vercel: **Project → Firewall → Rules**. Rules deployed by Immune are named `immune-<policy id>-…`.
+In Vercel: **Project → Firewall → Rules**. Rules deployed by Fence are named `fence-<policy id>-…`.
 
 Run the same command again:
 
 ```bash
-pnpm exec tsx scripts/demo-traffic.ts live --target https://immune-edge-target.vercel.app
+pnpm exec tsx scripts/demo-traffic.ts live --target https://fence-edge-target.vercel.app
 ```
 
 The scanner lines now read `403  answered before the app (no x-reached-app)` next to browser lines at `200  reached the app`. The mirrored 403s keep arriving in the right panel, and the proposal's "seen in N windows" counter goes up instead of a second proposal appearing.
@@ -161,7 +161,7 @@ The scanner lines now read `403  answered before the app (no x-reached-app)` nex
 ## Why only the user-agent rule
 
 - **Network.** The mirror runs on the client side and cannot see the address Vercel would log, and it does not ask a third party for it. Mirrored entries carry the placeholder `192.0.2.1` (TEST-NET-1, RFC 5737) unless you pass `--client-ip`. Whatever the address, every request in `live` shares it, so a network rule would cover the ordinary navigation too.
-- **Country.** `live` sends no country data, and country only exists when the control plane has a geo table (`IMMUNE_GEO_RANGES*`).
+- **Country.** `live` sends no country data, and country only exists when the control plane has a geo table (`FENCE_GEO_RANGES*`).
 - A drain registered with `--only-user-agent` never proposes network or country rules: those findings are counted as `suppressed` in the batch summary and nothing is created for them. This is what keeps the flow from ending with a rule that blocks the operator's own address or country.
 - If you register the drain without `--only-user-agent`, approve only the user-agent proposal.
 
@@ -171,7 +171,7 @@ No deployment and no Vercel account needed. Skip step 3.
 
 ```bash
 # Optional country labels for the generator's ranges (a local table, not a geolocation database), before ./scripts/dev.sh:
-echo "IMMUNE_GEO_RANGES_FILE=$(pwd)/scripts/demo-geo-ranges.synthetic.json" >> .env
+echo "FENCE_GEO_RANGES_FILE=$(pwd)/scripts/demo-geo-ranges.synthetic.json" >> .env
 
 set -a; . ./.env.generated; set +a
 eval "$(pnpm exec tsx scripts/demo-traffic.ts setup)"      # default 5-minute windows, every origin kind
@@ -179,7 +179,7 @@ pnpm exec tsx scripts/demo-traffic.ts baseline --quiet    # 14 past windows of g
 pnpm exec tsx scripts/demo-traffic.ts attack              # generated scanner burst from 198.51.100.0/24, then a little ordinary traffic
 ```
 
-After `attack` the terminal reports the proposals and the centre panel shows them as DRAFT: one for the network, one for the user agent (`sqlmap`), and one for the country when the geo table is loaded. Proposals marked "Needs review" (the detector suggested a challenge or logging only, and Immune can only deny) ask for confirmation before enforcing. With no firewall connected an enforced rule shows "No firewall connected: this rule exists only in Immune" and its `external` list stays empty: nothing is deployed anywhere.
+After `attack` the terminal reports the proposals and the centre panel shows them as DRAFT: one for the network, one for the user agent (`sqlmap`), and one for the country when the geo table is loaded. Proposals marked "Needs review" (the detector suggested a challenge or logging only, and Fence can only deny) ask for confirmation before enforcing. With no firewall connected an enforced rule shows "No firewall connected: this rule exists only in Fence" and its `external` list stays empty: nothing is deployed anywhere.
 
 Do not connect a real project for this flow unless you mean it: the country proposal would block every visitor from that country. The network proposal names a documentation range and affects nobody.
 
@@ -216,7 +216,7 @@ How to read it honestly:
 
 ## Qué NO resuelve una regla de firewall (what a firewall rule does not solve)
 
-Measured in `tests/benchmark-real/REPORT.md` (OWASP Juice Shop v17, run of 2026-12-13, 823 attack and 2,280 legitimate requests; "before" is a small generic rule set at a lab edge, "after" adds the rules Immune derives). Regenerate with `pnpm --filter @immune/benchmark-real bench`; the report is the source of these numbers.
+Measured in `tests/benchmark-real/REPORT.md` (OWASP Juice Shop v17, run of 2026-12-13, 823 attack and 2,280 legitimate requests; "before" is a small generic rule set at a lab edge, "after" adds the rules Fence derives). Regenerate with `pnpm --filter @fence/benchmark-real bench`; the report is the source of these numbers.
 
 | | Before | After |
 |---|---:|---:|
@@ -233,7 +233,7 @@ What stayed at zero, with every rule applied:
 | sqli-login | 21/24 (unchanged) | 3/24 |
 
 - **Broken authorization and business logic** use valid endpoints, valid methods and valid data. A rule on method, path, origin or user agent cannot tell them from a customer. In the funnel they are `expected`. They need a fix in the application or a control that sees identity and state.
-- **Payloads the signatures do not know.** The three SQL injections that got through before still got through after: Immune's derived rules are about routes, methods and origins, not about payload content.
+- **Payloads the signatures do not know.** The three SQL injections that got through before still got through after: Fence's derived rules are about routes, methods and origins, not about payload content.
 - **Methods say which verbs exist, not who may use them.** Requests with a method the endpoint does not have were all stopped (method-abuse 30/30, the 3 successful ones gone). The same request with an allowed method is a different category, and it is the one above.
 - **A learned allowlist has a long tail.** The 6 legitimate requests blocked were all rarely used functions missing from the learned profile (`GET /api/Deliverys`, `GET /api/Feedbacks/`, `GET /rest/track-order/…`). A manifest from code avoids that for what the scanner reads, and has the opposite gap for what it does not.
 - **Bans by IP and network** did most of the work (502 of the 706) in a lab where no legitimate user shares an address with an attacker. Behind a NAT or a mobile carrier that cost is real and is not measured there.

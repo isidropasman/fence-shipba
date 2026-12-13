@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { SecurityPolicy } from "@immune/enforcer-sdk";
+import type { SecurityPolicy } from "@fence/enforcer-sdk";
 import { VercelEnforcer } from "../src/index";
 import { runVercelCanary } from "../contract/canary";
 import { checkShape, deleteAt, formatReport, isBroken, setAt } from "../contract/shape";
@@ -35,7 +35,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 function ownedRule(body: unknown): Record<string, unknown> {
   const rules = isRecord(body) && Array.isArray(body.rules) ? body.rules : [];
   const rule: unknown = rules[1];
-  if (!isRecord(rule)) throw new Error("the fixture lost its Immune-owned rule");
+  if (!isRecord(rule)) throw new Error("the fixture lost its Fence-owned rule");
   return rule;
 }
 
@@ -48,12 +48,12 @@ const withOwnedRule = (edit: (rule: Record<string, unknown>) => unknown): unknow
 };
 
 describe("Vercel active firewall configuration contract", () => {
-  it("accepts the documented response and reads the rule Immune owns as active", async () => {
+  it("accepts the documented response and reads the rule Fence owns as active", async () => {
     expect(await parseVercelActiveConfig(typical)).toEqual({ ok: true });
     expect(formatReport(checkVercelActiveConfig(typical))).toEqual([]);
     expect(await readVercelPolicyStatus(typical, FIXTURE_POLICY.id)).toEqual({
       policyId: FIXTURE_POLICY.id,
-      resourceId: "rule_immune_contract_fixture_d4e5f6",
+      resourceId: "rule_fence_contract_fixture_d4e5f6",
       revision: 3,
       status: "active",
     });
@@ -128,13 +128,13 @@ describe("Vercel active firewall configuration contract", () => {
     ]);
   });
 
-  it("does not report customer rules for fields that only matter on rules Immune owns", () => {
+  it("does not report customer rules for fields that only matter on rules Fence owns", () => {
     const customer = { conditionGroup: [{ conditions: [{ type: "header", op: "eq", key: "x-internal", value: "1" }] }] };
     expect(checkShape(VERCEL_OWNED_RULE_FIELDS, customer).unknown).toHaveLength(1);
     expect(checkVercelActiveConfig(typical).unknown).toEqual([]);
   });
 
-  describe("strict reading of the rule Immune owns", () => {
+  describe("strict reading of the rule Fence owns", () => {
     it.each([
       ["a new key inside a condition", (rule: Record<string, unknown>) => setAt(rule, "conditionGroup[].conditions[].key", null)],
       ["a new key inside mitigate", (rule: Record<string, unknown>) => setAt(rule, "action.mitigate.logHeaders", null)],

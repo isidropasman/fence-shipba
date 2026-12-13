@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import type { GeoResolver } from "@immune/log-drain/geo";
-import { createLocalRangeGeoResolver } from "@immune/log-drain/geo-local";
-import type { Result } from "@immune/shared-types";
+import type { GeoResolver } from "@fence/log-drain/geo";
+import { createLocalRangeGeoResolver } from "@fence/log-drain/geo-local";
+import type { Result } from "@fence/shared-types";
 import { z } from "zod";
 import type { Config } from "../core";
 
@@ -9,7 +9,7 @@ const RangesSchema = z.array(z.object({ cidr: z.string().max(64), country: z.str
 
 /**
  * LOCAL ADAPTER — not a geolocation database. Country and ASN come only from the operator's own table
- * (`IMMUNE_GEO_RANGES` inline, or `IMMUNE_GEO_RANGES_FILE`), so an address outside it has no country.
+ * (`FENCE_GEO_RANGES` inline, or `FENCE_GEO_RANGES_FILE`), so an address outside it has no country.
  * A real resolver (see packages/log-drain/README.md) replaces this by setting `ctx.geo`.
  */
 export function loadLocalGeoResolver(config: Config["logDrain"]): Result<GeoResolver | null, string> {
@@ -18,7 +18,7 @@ export function loadLocalGeoResolver(config: Config["logDrain"]): Result<GeoReso
     try {
       text = readFileSync(config.geoRangesFile, "utf8");
     } catch (cause) {
-      return { ok: false, error: `IMMUNE_GEO_RANGES_FILE cannot be read: ${cause instanceof Error ? cause.message : "unknown error"}` };
+      return { ok: false, error: `FENCE_GEO_RANGES_FILE cannot be read: ${cause instanceof Error ? cause.message : "unknown error"}` };
     }
   }
   if (text === null) return { ok: true, value: null };

@@ -1,4 +1,4 @@
-import { createRuntime } from "@immune/control-plane";
+import { createRuntime } from "@fence/control-plane";
 import { startWorker } from "./index";
 
 const runtime = await createRuntime();

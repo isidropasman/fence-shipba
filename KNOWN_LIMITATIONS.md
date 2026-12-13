@@ -4,7 +4,7 @@ Verificadas el 2026-12-13 sobre `b86236f` + working tree sucio. Cada punto cita 
 
 ## Enforcement externo (firewall del cliente)
 
-- **El control plane no llama a ningún enforcer externo.** `apps/control-plane/package.json` y `apps/worker/package.json` no dependen de `@immune/enforcer-vercel` ni `@immune/enforcer-cloudflare`; ningún archivo de `apps/*/src` los importa (la única mención es `apps/dashboard/src/lib/integration-catalog.ts`). Aprobar una política sólo corta un bundle para el agente in-process.
+- **El control plane no llama a ningún enforcer externo.** `apps/control-plane/package.json` y `apps/worker/package.json` no dependen de `@fence/enforcer-vercel` ni `@fence/enforcer-cloudflare`; ningún archivo de `apps/*/src` los importa (la única mención es `apps/dashboard/src/lib/integration-catalog.ts`). Aprobar una política sólo corta un bundle para el agente in-process.
 - Los enforcers de Vercel y Cloudflare sólo traducen **path + método, deny/quarantine permanente** (`packages/enforcer-vercel/src/index.ts:112-144`, `packages/enforcer-cloudflare/src/index.ts:69-107`). Cualquier otra condición se rechaza como `unsupported`. No hay reglas por IP, país, ASN, user-agent ni rate limit en el borde.
 - Vercel: verificado en vivo por un agente de build (commit `266615b`, `packages/enforcer-vercel/scripts/live-verify.ts`); no hay log guardado de esa corrida y no la repetí. Cloudflare: sólo contra un HTTP falso. Akamai: no existe.
 - No hay credenciales de firewall por tenant ni flujo de conexión: `.env.example` no tiene variables de Vercel/Cloudflare.
@@ -29,11 +29,11 @@ Verificadas el 2026-12-13 sobre `b86236f` + working tree sucio. Cada punto cita 
 
 ## Paquetes construidos pero no conectados
 
-- `@immune/integration-slack` (Block Kit, verificación de firma, `WebApiSlackClient`): **no lo importa el control plane**, que tiene su propio adapter (`apps/control-plane/src/adapters/slack.ts`). El envío real a `chat.postMessage` nunca se ejecutó contra Slack. La ruta `/v1/integrations/slack/interactions` (`server.ts:191`) no tiene test que yo haya encontrado: no verificado.
-- `@immune/integration-github`: sólo adapter local con tests; nadie lo importa. No hay GitHub App real ni OAuth.
-- `@immune/application-inventory` (pnpm, yarn, CycloneDX): nadie lo importa. `POST /v1/inventory/import` acepta sólo `package-lock`, `cyclonedx`, `dependencies` con un parser propio (`apps/control-plane/src/routes/apps.ts:252`). pnpm-lock y yarn.lock no entran por API.
-- `@immune/appclone`: corre bien con Docker real (17 tests), pero el worker no ejecuta jobs de verificación. Lo único que lo dispara es `tests/e2e/run-verification.ts`. En producto, una verificación pedida queda en cola hasta el timeout.
-- `@immune/ai`: el control plane sólo usa `translateExceptionToProposal` (`adapters/engines.ts:197`). Los demás roles (threat research, síntesis, investigación de incidentes) no están conectados. `AnthropicProvider` nunca se probó contra la API real.
+- `@fence/integration-slack` (Block Kit, verificación de firma, `WebApiSlackClient`): **no lo importa el control plane**, que tiene su propio adapter (`apps/control-plane/src/adapters/slack.ts`). El envío real a `chat.postMessage` nunca se ejecutó contra Slack. La ruta `/v1/integrations/slack/interactions` (`server.ts:191`) no tiene test que yo haya encontrado: no verificado.
+- `@fence/integration-github`: sólo adapter local con tests; nadie lo importa. No hay GitHub App real ni OAuth.
+- `@fence/application-inventory` (pnpm, yarn, CycloneDX): nadie lo importa. `POST /v1/inventory/import` acepta sólo `package-lock`, `cyclonedx`, `dependencies` con un parser propio (`apps/control-plane/src/routes/apps.ts:252`). pnpm-lock y yarn.lock no entran por API.
+- `@fence/appclone`: corre bien con Docker real (17 tests), pero el worker no ejecuta jobs de verificación. Lo único que lo dispara es `tests/e2e/run-verification.ts`. En producto, una verificación pedida queda en cola hasta el timeout.
+- `@fence/ai`: el control plane sólo usa `translateExceptionToProposal` (`adapters/engines.ts:197`). Los demás roles (threat research, síntesis, investigación de incidentes) no están conectados. `AnthropicProvider` nunca se probó contra la API real.
 
 ## MCP
 

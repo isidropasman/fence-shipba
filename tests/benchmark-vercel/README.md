@@ -1,8 +1,8 @@
-# @immune/benchmark-vercel
+# @fence/benchmark-vercel
 
 Before/after measurement against a real firewall. *Before* is the Vercel project of
 `examples/vercel-edge-target` as deployed, with the platform's default protection and none of our rules.
-*After* is the same project with the rules Immune derives for that app, deployed through `VercelEnforcer`.
+*After* is the same project with the rules Fence derives for that app, deployed through `VercelEnforcer`.
 Both arms replay the same seeded traffic. It complements the local Juice Shop benchmark, which uses our own
 proxy; here the enforcement point is Vercel's.
 
@@ -25,7 +25,7 @@ Nothing in this package holds a result: `REPORT.md` and `results/*.json` only ex
    VERCEL_PROJECT_ID=prj_...
    VERCEL_TEAM_ID=team_...     # omit for a personal account
    VERCEL_TEST_URL=https://<project>.vercel.app
-   pnpm --filter @immune/benchmark-vercel bench
+   pnpm --filter @fence/benchmark-vercel bench
    ```
 
    It prints progress, then writes `tests/benchmark-vercel/results/<timestamp>.json` and
@@ -35,7 +35,7 @@ Nothing in this package holds a result: `REPORT.md` and `results/*.json` only ex
 3. If a run is interrupted (or exits saying the rollback is not clean), remove the rules:
 
    ```
-   pnpm --filter @immune/benchmark-vercel bench:rollback
+   pnpm --filter @fence/benchmark-vercel bench:rollback
    ```
 
 | Variable | Default | |
@@ -54,7 +54,7 @@ never written to the results.
 ## What a run does
 
 1. Refuses unless `VERCEL_TEST_URL` is an `https` origin whose host ends in `.vercel.app` (or equals
-   `BENCH_ALLOWED_HOST`), and unless `GET /api/health` there answers as `immune-edge-target`.
+   `BENCH_ALLOWED_HOST`), and unless `GET /api/health` there answers as `fence-edge-target`.
 2. Checks with `getPolicyStatus` that none of the benchmark's policies is already on the project.
 3. **Before arm**: sends the plan and records, per request, the status and whether the response carried
    `x-reached-app` (application code ran) or was a firewall answer.
@@ -79,7 +79,7 @@ The target is inert, so none of this does anything beyond producing a status cod
 ## Policies (`src/rules.ts`)
 
 Derived from the endpoint manifest in `src/app-manifest.ts` (to be replaced by the output of
-`@immune/repo-inventory` when it exists), in deployment priority order:
+`@fence/repo-inventory` when it exists), in deployment priority order:
 
 | Policy | Blocks |
 |---|---|
@@ -104,7 +104,7 @@ Known limits of this arm, restated with the measured numbers in every `REPORT.md
 ## Tests
 
 ```
-pnpm --filter @immune/benchmark-vercel test
+pnpm --filter @fence/benchmark-vercel test
 ```
 
 `test/fake-vercel.ts` is one local server that plays both sides: the firewall configuration API (reached

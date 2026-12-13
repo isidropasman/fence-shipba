@@ -1,9 +1,9 @@
 /**
- * Integration seam with @immune/node. The agent publishes itself on a global symbol when it was preloaded with
- * `--require @immune/node/register`; when it was not, every call here is a no-op, so the same application code
+ * Integration seam with @fence/node. The agent publishes itself on a global symbol when it was preloaded with
+ * `--require @fence/node/register`; when it was not, every call here is a no-op, so the same application code
  * runs unchanged on the unprotected instance.
  */
-export interface ImmuneIdentity {
+export interface FenceIdentity {
   authenticated: boolean;
   userId: string;
   sessionId: string;
@@ -13,7 +13,7 @@ export interface ImmuneIdentity {
   authenticationOutcome?: "success" | "failure";
 }
 
-export interface ImmuneBusinessEvent {
+export interface FenceBusinessEvent {
   action: string;
   resourceId?: string;
   resourceType?: string;
@@ -23,12 +23,12 @@ export interface ImmuneBusinessEvent {
 }
 
 interface AgentLike {
-  setIdentity(identity: ImmuneIdentity): void;
-  recordBusinessEvent(event: ImmuneBusinessEvent): void;
+  setIdentity(identity: FenceIdentity): void;
+  recordBusinessEvent(event: FenceBusinessEvent): void;
   status?: () => unknown;
 }
 
-const AGENT_KEY = Symbol.for("@immune/node/agent/v1");
+const AGENT_KEY = Symbol.for("@fence/node/agent/v1");
 
 function isAgent(value: unknown): value is AgentLike {
   if (typeof value !== "object" || value === null) return false;
@@ -42,14 +42,14 @@ function agent(): AgentLike | undefined {
   return isAgent(candidate) ? candidate : undefined;
 }
 
-export const immune = {
+export const fence = {
   loaded(): boolean {
     return agent() !== undefined;
   },
-  setIdentity(identity: ImmuneIdentity): void {
+  setIdentity(identity: FenceIdentity): void {
     agent()?.setIdentity(identity);
   },
-  recordBusinessEvent(event: ImmuneBusinessEvent): void {
+  recordBusinessEvent(event: FenceBusinessEvent): void {
     agent()?.recordBusinessEvent(event);
   },
   status(): unknown {
@@ -63,6 +63,6 @@ export const immune = {
   },
 };
 
-export function isImmuneBlock(error: unknown): boolean {
-  return error instanceof Error && Symbol.for("@immune/node/blocked") in error;
+export function isFenceBlock(error: unknown): boolean {
+  return error instanceof Error && Symbol.for("@fence/node/blocked") in error;
 }

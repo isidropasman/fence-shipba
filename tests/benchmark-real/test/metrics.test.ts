@@ -1,6 +1,6 @@
-import type { FunnelDecision, FunnelSummary } from "@immune/traffic-funnel";
+import type { FunnelDecision, FunnelSummary } from "@fence/traffic-funnel";
 import { describe, expect, it } from "vitest";
-import type { AppliedRule } from "../src/immune-loop";
+import type { AppliedRule } from "../src/fence-loop";
 import { computeArmMetrics, funnelByLabel } from "../src/metrics";
 import type { RequestRecord } from "../src/traffic";
 
@@ -54,7 +54,7 @@ describe("computeArmMetrics", () => {
       records,
       appliedRules: [],
       deniedBy: new Map([
-        ["fp", "immune.route-allowlist"],
+        ["fp", "fence.route-allowlist"],
         ["a1", "generic.sql-injection"],
       ]),
     });
@@ -74,12 +74,12 @@ describe("computeArmMetrics", () => {
     expect(metrics.precision).toBeCloseTo(2 / 3);
     expect(metrics.falsePositiveRate).toBeCloseTo(1 / 3);
     expect(metrics.blockedByRule).toEqual({
-      "immune.route-allowlist": { attack: 0, legit: 1 },
+      "fence.route-allowlist": { attack: 0, legit: 1 },
       "generic.sql-injection": { attack: 1, legit: 0 },
       unattributed: { attack: 1, legit: 0 },
     });
     expect(metrics.legitBlockedSamples).toEqual([
-      { rule: "immune.route-allowlist", method: "GET", path: "/ftp/legal.md", count: 1 },
+      { rule: "fence.route-allowlist", method: "GET", path: "/ftp/legal.md", count: 1 },
     ]);
   });
 

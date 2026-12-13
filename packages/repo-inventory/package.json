@@ -1,5 +1,5 @@
 {
-  "name": "@immune/repo-inventory",
+  "name": "@fence/repo-inventory",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -15,7 +15,7 @@
     "./usage": "./src/usage.ts"
   },
   "bin": {
-    "immune-inventory": "./dist/cli.cjs"
+    "fence-inventory": "./dist/cli.cjs"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

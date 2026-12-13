@@ -16,9 +16,9 @@ Reference implementation: `packages/appclone` (`DockerSandboxRunner`, `ProcessSa
 | Ephemeral, never pulled implicitly | `--rm --pull never`, unique `appclone-<random>` name |
 | Wall-clock limit | timer → `docker rm --force <name>` |
 | Read-only inputs | `--mount type=bind,...,readonly` (the bundled harness only) |
-| Synthetic environment only | `findProductionCredentials(env)` refuses `DATABASE_URL`, `AWS_*`, vendor API keys/tokens, connection strings, private keys and real `immune_*` tokens before anything starts |
+| Synthetic environment only | `findProductionCredentials(env)` refuses `DATABASE_URL`, `AWS_*`, vendor API keys/tokens, connection strings, private keys and real `fence_*` tokens before anything starts |
 
-Inside the sandbox the harness starts the application, a loopback stand-in for the control plane's five agent-facing routes (so the **real** `@immune/node` agent verifies and enforces a bundle signed with an ephemeral key whose private half never enters the sandbox), replays the `ReplayEnvelope`s and prints one result line.
+Inside the sandbox the harness starts the application, a loopback stand-in for the control plane's five agent-facing routes (so the **real** `@fence/node` agent verifies and enforces a bundle signed with an ephemeral key whose private half never enters the sandbox), replays the `ReplayEnvelope`s and prints one result line.
 
 ## What it does not give
 

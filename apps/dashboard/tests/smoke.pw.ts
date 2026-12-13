@@ -41,13 +41,13 @@ test("the browser never receives the user token", async ({ page }) => {
   });
   await page.goto("/settings");
   await page.goto("/demo");
-  expect(bodies.join("\n")).not.toContain("immune_ut_");
+  expect(bodies.join("\n")).not.toContain("fence_ut_");
 });
 
 test("demo page shows both sides and the scenario buttons", async ({ page }) => {
   await page.goto("/demo");
-  await expect(page.getByRole("heading", { name: "Without Immune", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "With Immune", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Without Fence", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "With Fence", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Exploit a known vulnerable dependency" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Read another customer’s data" })).toBeVisible();
 });

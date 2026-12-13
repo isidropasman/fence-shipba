@@ -3,8 +3,8 @@ import { promisify } from "node:util";
 import { BUILDS, launch, readGeneratedEnv } from "../../apps/demo-app/src/launch";
 
 export const generated = readGeneratedEnv();
-export const CONTROL_PLANE = (generated.IMMUNE_CONTROL_PLANE_URL ?? "http://localhost:4100").replace(/\/$/, "");
-export const APP_ID = generated.IMMUNE_APP_ID ?? "";
+export const CONTROL_PLANE = (generated.FENCE_CONTROL_PLANE_URL ?? "http://localhost:4100").replace(/\/$/, "");
+export const APP_ID = generated.FENCE_APP_ID ?? "";
 export const UNPROTECTED = { app: "http://127.0.0.1:4201", control: "http://127.0.0.1:4211" };
 export const PROTECTED = { app: "http://127.0.0.1:4202", control: "http://127.0.0.1:4212" };
 export const MCP_URL = "http://127.0.0.1:4300/mcp";
@@ -52,7 +52,7 @@ export async function http(url: string, method = "GET", body?: unknown, token?: 
   }
 }
 
-export function api(method: string, path: string, body?: unknown, token = generated.IMMUNE_USER_TOKEN): Promise<ApiResponse> {
+export function api(method: string, path: string, body?: unknown, token = generated.FENCE_USER_TOKEN): Promise<ApiResponse> {
   return http(`${CONTROL_PLANE}${path}`, method, body, token);
 }
 
@@ -65,12 +65,12 @@ export type Need = "control-plane" | "seed" | "unprotected-app" | "protected-app
 /** Returns the reason the suite cannot run, or null. Never fakes a dependency. */
 export async function missing(needs: Need[]): Promise<string | null> {
   for (const need of needs) {
-    if (need === "control-plane" && (await http(`${CONTROL_PLANE}/healthz`)).status !== 200) return `waits on stream D: control plane not answering at ${CONTROL_PLANE}/healthz (pnpm infra:up && pnpm --filter @immune/control-plane start)`;
-    if (need === "seed" && !(generated.IMMUNE_USER_TOKEN && APP_ID)) return "waits on stream D: .env.generated without IMMUNE_USER_TOKEN / IMMUNE_APP_ID (pnpm seed)";
-    if (need === "unprotected-app" && (await http(`${UNPROTECTED.control}/__demo/status`)).status !== 200) return "Ledgerly :4201 is not running (pnpm --filter @immune/demo-app start)";
-    if (need === "protected-app" && (await http(`${PROTECTED.control}/__demo/status`)).status !== 200) return "Ledgerly :4202 is not running (pnpm --filter @immune/demo-app start)";
-    if (need === "registered-agent" && field((await http(`${PROTECTED.control}/__demo/status`)).json, "immune.agent.registered") !== true) return "waits on streams A+D: the agent on :4202 is not registered with the control plane (start the control plane, then restart the demo app)";
-    if (need === "mcp" && (await http(MCP_URL, "POST", {})).status === 0) return `waits on stream E: MCP server not listening at ${MCP_URL} (pnpm --filter @immune/mcp-server start)`;
+    if (need === "control-plane" && (await http(`${CONTROL_PLANE}/healthz`)).status !== 200) return `waits on stream D: control plane not answering at ${CONTROL_PLANE}/healthz (pnpm infra:up && pnpm --filter @fence/control-plane start)`;
+    if (need === "seed" && !(generated.FENCE_USER_TOKEN && APP_ID)) return "waits on stream D: .env.generated without FENCE_USER_TOKEN / FENCE_APP_ID (pnpm seed)";
+    if (need === "unprotected-app" && (await http(`${UNPROTECTED.control}/__demo/status`)).status !== 200) return "Ledgerly :4201 is not running (pnpm --filter @fence/demo-app start)";
+    if (need === "protected-app" && (await http(`${PROTECTED.control}/__demo/status`)).status !== 200) return "Ledgerly :4202 is not running (pnpm --filter @fence/demo-app start)";
+    if (need === "registered-agent" && field((await http(`${PROTECTED.control}/__demo/status`)).json, "fence.agent.registered") !== true) return "waits on streams A+D: the agent on :4202 is not registered with the control plane (start the control plane, then restart the demo app)";
+    if (need === "mcp" && (await http(MCP_URL, "POST", {})).status === 0) return `waits on stream E: MCP server not listening at ${MCP_URL} (pnpm --filter @fence/mcp-server start)`;
   }
   return null;
 }
@@ -137,8 +137,8 @@ export async function restartProtected(build: keyof typeof BUILDS): Promise<void
   launch({ variant: "protected", fixed: build === "fixed", stdio: "ignore" }).unref();
   const status = await eventually(
     () => demo(PROTECTED, "/__demo/status"),
-    (r) => field(r.json, "app.deploymentId") === BUILDS[build].deploymentId && field(r.json, "immune.agent.registered") === true,
+    (r) => field(r.json, "app.deploymentId") === BUILDS[build].deploymentId && field(r.json, "fence.agent.registered") === true,
     30_000,
   );
-  if (field(status.json, "immune.agent.registered") !== true) throw new Error(`protected instance did not come back as ${BUILDS[build].deploymentId}: ${JSON.stringify(status.json)}`);
+  if (field(status.json, "fence.agent.registered") !== true) throw new Error(`protected instance did not come back as ${BUILDS[build].deploymentId}: ${JSON.stringify(status.json)}`);
 }

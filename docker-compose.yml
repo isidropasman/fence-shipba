@@ -1,17 +1,17 @@
-name: immune
+name: fence
 services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: immune
-      POSTGRES_PASSWORD: immune
-      POSTGRES_DB: immune
+      POSTGRES_USER: fence
+      POSTGRES_PASSWORD: fence
+      POSTGRES_DB: fence
     ports:
       - "55480:5432"
     volumes:
-      - immune-pg:/var/lib/postgresql/data
+      - fence-pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U immune -d immune"]
+      test: ["CMD-SHELL", "pg_isready -U fence -d fence"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -21,12 +21,12 @@ services:
     ports:
       - "56380:6379"
     volumes:
-      - immune-redis:/data
+      - fence-redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 30
 volumes:
-  immune-pg:
-  immune-redis:
+  fence-pg:
+  fence-redis:

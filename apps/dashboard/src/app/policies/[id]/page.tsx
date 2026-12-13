@@ -1,4 +1,4 @@
-import type { Policy } from "@immune/policy-schema";
+import type { Policy } from "@fence/policy-schema";
 import { notFound } from "next/navigation";
 import { AgentDistributionTable, DistributionTrack } from "@/components/distribution";
 import { PolicyCard } from "@/components/policy-card";

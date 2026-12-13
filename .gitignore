@@ -7,5 +7,5 @@ coverage
 .env.generated
 *.log
 .turbo
-.immune
+.fence
 *.tsbuildinfo

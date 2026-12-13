@@ -10,7 +10,7 @@ import { CodeInventoryPublishSchema, ManifestDiffSchema, ManifestSchema } from "
 
 const here = dirname(fileURLToPath(import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), "repo-inventory-cli-"));
-const API_KEY = "immune_ak_test_0123456789abcdef";
+const API_KEY = "fence_ak_test_0123456789abcdef";
 
 type Received = { method: string; url: string; headers: IncomingHttpHeaders; body: string };
 const received: Received[] = [];
@@ -59,9 +59,9 @@ async function run(argv: string[], env: CliEnv = {}): Promise<{ code: number; st
 const expressManifest = join(scratch, "express.json");
 const fastifyManifest = join(scratch, "fastify.json");
 const publishEnv = (): CliEnv => ({
-  IMMUNE_API_KEY: API_KEY,
-  IMMUNE_CONTROL_PLANE_URL: baseUrl,
-  IMMUNE_APP_ID: "app_123",
+  FENCE_API_KEY: API_KEY,
+  FENCE_CONTROL_PLANE_URL: baseUrl,
+  FENCE_APP_ID: "app_123",
   GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567",
   GITHUB_REF: "refs/heads/main",
   GITHUB_REPOSITORY: "acme/ledger",
@@ -180,12 +180,12 @@ describe("publish", () => {
 
   it("does not send anything without a token, an https URL or commit metadata", async () => {
     received.length = 0;
-    const noKey = await run(["publish", expressManifest], { ...publishEnv(), IMMUNE_API_KEY: undefined });
+    const noKey = await run(["publish", expressManifest], { ...publishEnv(), FENCE_API_KEY: undefined });
     expect(noKey.code).toBe(1);
-    expect(noKey.stderr).toContain("IMMUNE_API_KEY is not set");
-    expect((await run(["publish", expressManifest, "--soft-fail"], { ...publishEnv(), IMMUNE_API_KEY: "" })).code).toBe(0);
+    expect(noKey.stderr).toContain("FENCE_API_KEY is not set");
+    expect((await run(["publish", expressManifest, "--soft-fail"], { ...publishEnv(), FENCE_API_KEY: "" })).code).toBe(0);
 
-    const insecure = await run(["publish", expressManifest], { ...publishEnv(), IMMUNE_CONTROL_PLANE_URL: "http://example.com" });
+    const insecure = await run(["publish", expressManifest], { ...publishEnv(), FENCE_CONTROL_PLANE_URL: "http://example.com" });
     expect(insecure.code).toBe(1);
     expect(insecure.stderr).toContain("must be https");
 

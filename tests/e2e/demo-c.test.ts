@@ -5,8 +5,8 @@ import { BUILDS } from "../../apps/demo-app/src/launch";
 import { APP_ID, MCP_URL, PROTECTED, api, demo, eventually, field, generated, items, missing, restartProtected, skipBecause } from "./helpers";
 
 async function mcp(): Promise<Client> {
-  const client = new Client({ name: "immune-e2e", version: "0.1.0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL), { requestInit: { headers: { authorization: `Bearer ${generated.IMMUNE_MCP_TOKEN ?? ""}` } } }));
+  const client = new Client({ name: "fence-e2e", version: "0.1.0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(MCP_URL), { requestInit: { headers: { authorization: `Bearer ${generated.FENCE_MCP_TOKEN ?? ""}` } } }));
   return client;
 }
 
@@ -55,7 +55,7 @@ describe("Demo C — endpoint quarantine and recovery (SPEC §31)", () => {
   it("4+5. the quarantined endpoint is denied while other endpoints keep working", async (ctx) => {
     if (blocked) return skipBecause(ctx, blocked);
     const run = await demo(PROTECTED, "/__demo/scenarios/cross-tenant-export");
-    expect(field(run.json, "result")).toMatchObject({ httpStatus: 503, blockedByImmune: true, violated: false, unaffectedEndpointStatus: 200 });
+    expect(field(run.json, "result")).toMatchObject({ httpStatus: 503, blockedByFence: true, violated: false, unaffectedEndpointStatus: 200 });
     expect(field(run.json, "result.retryAfter")).not.toBeNull();
     // Blocking future requests does not undo the earlier disclosure: the record stays.
     expect(field((await demo(PROTECTED, "/__demo/status")).json, "counters.crossTenantRecordsDisclosed")).toBe(state.disclosed);
@@ -115,7 +115,7 @@ describe("Demo C — endpoint quarantine and recovery (SPEC §31)", () => {
     if (blocked) return skipBecause(ctx, blocked);
     // The new agent starts under the quarantine bundle: the endpoint stays closed until restoration is authorized.
     const before = await demo(PROTECTED, "/__demo/scenarios/cross-tenant-export");
-    expect(field(before.json, "result")).toMatchObject({ httpStatus: 503, blockedByImmune: true });
+    expect(field(before.json, "result")).toMatchObject({ httpStatus: 503, blockedByFence: true });
     const requested = await api("POST", `/v1/quarantines/${state.quarantineId}/request-restoration`, { note: "e2e: fixed build verified and deployed" });
     expect(requested.status).toBe(202);
     expect(field(requested.json, "missing")).toEqual(["restorationAuthorized"]);
@@ -127,9 +127,9 @@ describe("Demo C — endpoint quarantine and recovery (SPEC §31)", () => {
       expect(restored.status, JSON.stringify(restored.json)).toBe(200);
     }
     expect(field((await api("GET", `/v1/quarantines/${state.quarantineId}`)).json, "state")).toBe("RESTORED");
-    const after = await eventually(() => demo(PROTECTED, "/__demo/scenarios/cross-tenant-export"), (r) => field(r.json, "result.blockedByImmune") === false);
+    const after = await eventually(() => demo(PROTECTED, "/__demo/scenarios/cross-tenant-export"), (r) => field(r.json, "result.blockedByFence") === false);
     // Reopened and fixed: the application itself now refuses the cross-tenant request.
-    expect(field(after.json, "result")).toMatchObject({ httpStatus: 403, blockedByImmune: false, violated: false, disclosedRecords: 0 });
+    expect(field(after.json, "result")).toMatchObject({ httpStatus: 403, blockedByFence: false, violated: false, disclosedRecords: 0 });
     expect(field((await demo(PROTECTED, "/__demo/scenarios/legit-check")).json, "result.pass")).toBe(true);
   }, 90_000);
 

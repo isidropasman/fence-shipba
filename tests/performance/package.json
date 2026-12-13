@@ -1,5 +1,5 @@
 {
-  "name": "@immune/performance",
+  "name": "@fence/performance",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,14 +11,14 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "bench": "pnpm --filter @immune/node build && tsx src/index.ts"
+    "bench": "pnpm --filter @fence/node build && tsx src/index.ts"
   },
   "dependencies": {
-    "@immune/node": "workspace:*",
+    "@fence/node": "workspace:*",
     "express": "^5.1.0",
-    "@immune/policy-engine": "workspace:*",
-    "@immune/policy-schema": "workspace:*",
-    "@immune/security": "workspace:*"
+    "@fence/policy-engine": "workspace:*",
+    "@fence/policy-schema": "workspace:*",
+    "@fence/security": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "^5.0.0"

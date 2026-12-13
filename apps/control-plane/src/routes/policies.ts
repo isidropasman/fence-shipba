@@ -1,6 +1,6 @@
-import { actors, approvals, endpoints, policies, policyBundles, policyVersions, signingKeys } from "@immune/db/schema";
-import { POLICY_CATEGORIES, POLICY_STATUSES, type Policy, PolicyProposalSchema, PolicySchema } from "@immune/policy-schema";
-import { ok } from "@immune/shared-types";
+import { actors, approvals, endpoints, policies, policyBundles, policyVersions, signingKeys } from "@fence/db/schema";
+import { POLICY_CATEGORIES, POLICY_STATUSES, type Policy, PolicyProposalSchema, PolicySchema } from "@fence/policy-schema";
+import { ok } from "@fence/shared-types";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";

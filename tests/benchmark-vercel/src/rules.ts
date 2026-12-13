@@ -1,5 +1,5 @@
-import type { SecurityPolicy } from "@immune/enforcer-sdk";
-import { translateVercel } from "@immune/enforcer-vercel";
+import type { SecurityPolicy } from "@fence/enforcer-sdk";
+import { translateVercel } from "@fence/enforcer-vercel";
 import type { AppMethod, EndpointSpec } from "./app-manifest";
 import type { Result } from "./result";
 

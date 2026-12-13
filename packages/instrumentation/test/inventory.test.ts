@@ -13,7 +13,7 @@ async function install(name: string, manifest: Record<string, unknown>) {
   return join(dir, "dist", "bin", name);
 }
 beforeEach(async () => {
-  app = await mkdtemp(join(tmpdir(), "immune-inventory-"));
+  app = await mkdtemp(join(tmpdir(), "fence-inventory-"));
   await writeFile(
     join(app, "package.json"),
     JSON.stringify({

@@ -1,4 +1,4 @@
-import type { SecurityPolicy } from "@immune/enforcer-sdk";
+import type { SecurityPolicy } from "@fence/enforcer-sdk";
 import { VercelEnforcer } from "../src/index";
 
 const need = (name: string): string => {
@@ -9,7 +9,7 @@ const need = (name: string): string => {
 const base = need("VERCEL_TEST_URL").replace(/\/$/, "");
 const edge = new VercelEnforcer({ token: need("VERCEL_TOKEN"), projectId: need("VERCEL_PROJECT_ID"), teamId: process.env.VERCEL_TEAM_ID });
 const out = (step: string, detail: unknown) => process.stdout.write(`${step}: ${JSON.stringify(detail)}\n`);
-const probeAgent = "immune-origin-probe/1.0";
+const probeAgent = "fence-origin-probe/1.0";
 const status = async (userAgent: string) =>
   (await fetch(`${base}/api/health?t=${Date.now()}`, { headers: { "user-agent": userAgent }, redirect: "manual" })).status;
 const until = async (userAgent: string, want: number) => {
@@ -33,7 +33,7 @@ const deny = (id: string, conditions: SecurityPolicy["conditions"]): SecurityPol
   conditions,
 });
 
-const userAgent = deny("live-origin-user-agent", { field: "request.userAgent", operator: "contains", value: "immune-origin-probe" });
+const userAgent = deny("live-origin-user-agent", { field: "request.userAgent", operator: "contains", value: "fence-origin-probe" });
 out("before", { probe: await status(probeAgent), browser: await status("Mozilla/5.0") });
 out("deploy-user-agent", await edge.deployPolicy(userAgent));
 out("probe-blocked", await until(probeAgent, 403));

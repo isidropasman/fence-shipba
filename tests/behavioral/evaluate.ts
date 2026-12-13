@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { buildBaseline } from "@immune/behavioral-engine";
-import { createSessionRiskScorer } from "@immune/behavioral-engine/runtime";
+import { buildBaseline } from "@fence/behavioral-engine";
+import { createSessionRiskScorer } from "@fence/behavioral-engine/runtime";
 import { generateDataset } from "../fixtures/behavior/generate";
 
 export function measure() {
@@ -54,7 +54,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const report = `# Behavioral evaluation
 
-Run \`pnpm --filter @immune/behavioral evaluate\` to regenerate this report. The generator uses seed 817 and 30 days of synthetic SaaS traffic.
+Run \`pnpm --filter @fence/behavioral evaluate\` to regenerate this report. The generator uses seed 817 and 30 days of synthetic SaaS traffic.
 
 Training covers Jan 1–23, 2026 UTC (${data.train} events, ${data.trainSessions} sessions). The holdout covers Jan 24–30 (${data.test} events). Each session counts once if it crosses the threshold at any event. Novel legitimate sessions include an invoice preview introduced in the holdout.
 

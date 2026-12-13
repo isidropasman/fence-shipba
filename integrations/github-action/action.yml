@@ -1,20 +1,20 @@
-name: Immune code inventory
+name: Fence code inventory
 description: >
   Statically lists the HTTP endpoints declared in the repository, reports what a pull request changes and
-  publishes the inventory to the Immune control plane on pushes to the default branch.
-author: Immune
+  publishes the inventory to the Fence control plane on pushes to the default branch.
+author: Fence
 
 inputs:
   control-plane-url:
-    description: Base URL of the Immune control plane (https). Needed only to publish.
+    description: Base URL of the Fence control plane (https). Needed only to publish.
     required: false
     default: ""
   application-id:
-    description: Immune application id the inventory belongs to. Needed only to publish.
+    description: Fence application id the inventory belongs to. Needed only to publish.
     required: false
     default: ""
   api-key:
-    description: Immune API key. Pass a secret. When empty (pull requests from forks), publishing is skipped.
+    description: Fence API key. Pass a secret. When empty (pull requests from forks), publishing is skipped.
     required: false
     default: ""
   working-directory:
@@ -34,13 +34,13 @@ runs:
       # Inputs and event fields reach the script only through the environment: nothing from the workflow
       # context is interpolated into shell source.
       env:
-        IMMUNE_CONTROL_PLANE_URL: ${{ inputs.control-plane-url }}
-        IMMUNE_APP_ID: ${{ inputs.application-id }}
-        IMMUNE_API_KEY: ${{ inputs.api-key }}
-        IMMUNE_WORKING_DIRECTORY: ${{ inputs.working-directory }}
-        IMMUNE_SOFT_FAIL: ${{ inputs.soft-fail }}
-        IMMUNE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        IMMUNE_BEFORE_SHA: ${{ github.event.before }}
-        IMMUNE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        IMMUNE_ACTION_PATH: ${{ github.action_path }}
-      run: bash "$IMMUNE_ACTION_PATH/run.sh"
+        FENCE_CONTROL_PLANE_URL: ${{ inputs.control-plane-url }}
+        FENCE_APP_ID: ${{ inputs.application-id }}
+        FENCE_API_KEY: ${{ inputs.api-key }}
+        FENCE_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        FENCE_SOFT_FAIL: ${{ inputs.soft-fail }}
+        FENCE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        FENCE_BEFORE_SHA: ${{ github.event.before }}
+        FENCE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        FENCE_ACTION_PATH: ${{ github.action_path }}
+      run: bash "$FENCE_ACTION_PATH/run.sh"

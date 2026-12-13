@@ -5,11 +5,11 @@ import { readdir, writeFile } from "node:fs/promises";
 import { type IncomingMessage, type Server, type ServerResponse, createServer, request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import type { BundledPolicy } from "@immune/policy-schema";
-import { generateSigningKey } from "@immune/security";
+import type { BundledPolicy } from "@fence/policy-schema";
+import { generateSigningKey } from "@fence/security";
 import express from "express";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { type FastifyInstanceLike, ImmuneBlockedError, immune } from "../src/index";
+import { type FastifyInstanceLike, FenceBlockedError, fence } from "../src/index";
 import { close, listen, plane, quarantine } from "./plane";
 let cp: Awaited<ReturnType<typeof plane>>;
 let app: Server | undefined;
@@ -27,7 +27,7 @@ beforeEach(async () => {
 afterEach(async () => {
   if (app) await close(app);
   app = undefined;
-  await immune.shutdown();
+  await fence.shutdown();
   await cp.cleanup();
 });
 it.each([
@@ -39,13 +39,13 @@ it.each([
     const { options, state } = cp;
     state.publish(1, [quarantine]);
     const child = fork(`test/child.${ext}`, {
-      execArgv: [flag, "@immune/node/register"],
+      execArgv: [flag, "@fence/node/register"],
       env: {
         ...process.env,
-        IMMUNE_API_KEY: options.apiKey,
-        IMMUNE_APP_ID: options.applicationId,
-        IMMUNE_CACHE_DIR: options.cacheDir,
-        IMMUNE_CONTROL_PLANE_URL: options.controlPlaneUrl,
+        FENCE_API_KEY: options.apiKey,
+        FENCE_APP_ID: options.applicationId,
+        FENCE_CACHE_DIR: options.cacheDir,
+        FENCE_CONTROL_PLANE_URL: options.controlPlaneUrl,
       },
     });
     try {
@@ -69,10 +69,10 @@ it.each([
 it("swaps atomically, pauses, rotates keys and reports bad signatures, replay and invalid policies", async () => {
   const { state, options } = cp;
   state.publish(1, []);
-  await immune.initialize(options);
+  await fence.initialize(options);
   let count = 0;
   app = createServer(
-    immune.wrapListener((_, res) => {
+    fence.wrapListener((_, res) => {
       count++;
       res.end("ok");
     }),
@@ -80,14 +80,14 @@ it("swaps atomically, pauses, rotates keys and reports bad signatures, replay an
   const url = await listen(app);
   expect((await fetch(`${url}/restricted`)).status).toBe(200);
   const signed = state.publish(2, [quarantine], { expiresAt: Date.now() - 1 });
-  await wait(() => expect(immune.status().activeBundleRevision).toBe(2));
+  await wait(() => expect(fence.status().activeBundleRevision).toBe(2));
   const blocked = await fetch(`${url}/restricted`);
   expect(blocked.status).toBe(503);
   expect(blocked.headers.get("retry-after")).toBeTruthy();
   expect(await blocked.json()).toEqual({ error: "request_blocked", requestId: expect.any(String) });
   expect(count).toBe(1);
   expect((await fetch(`${url}/other`)).status).toBe(200);
-  expect(immune.status().bundleStale).toBe(true);
+  expect(fence.status().bundleStale).toBe(true);
   await wait(() => expect(state.beats.some((b) => b.activeBundleRevision === 2 && b.bundleStale)).toBe(true));
   state.next = { ...signed, signature: "wrong" };
   await wait(() => expect(state.acks.at(-1)?.reason).toBe("bad-signature"));
@@ -101,7 +101,7 @@ it("swaps atomically, pauses, rotates keys and reports bad signatures, replay an
   expect(state.polls.at(-1)).toBe(2);
   state.key = generateSigningKey();
   state.publish(4, [quarantine], { protectionPaused: true });
-  await wait(() => expect(immune.status().protectionPaused).toBe(true));
+  await wait(() => expect(fence.status().protectionPaused).toBe(true));
   expect((await fetch(`${url}/restricted`)).status).toBe(200);
   await wait(() =>
     expect(state.batches.flatMap((b) => b.enforcement).some((r) => r.mode === "shadow" && !r.enforced)).toBe(
@@ -111,44 +111,44 @@ it("swaps atomically, pauses, rotates keys and reports bad signatures, replay an
 });
 it("loads a verified cache offline and rejects tampered cache data", async () => {
   cp.state.publish(1, [quarantine]);
-  await immune.initialize(cp.options);
-  await immune.shutdown();
+  await fence.initialize(cp.options);
+  await fence.shutdown();
   await close(cp.server);
-  await immune.initialize(cp.options);
-  app = createServer(immune.wrapListener((_, res) => res.end("ok")));
+  await fence.initialize(cp.options);
+  app = createServer(fence.wrapListener((_, res) => res.end("ok")));
   const url = await listen(app);
   expect((await fetch(`${url}/restricted`)).status).toBe(503);
-  await immune.shutdown();
+  await fence.shutdown();
   const [file] = await readdir(cp.options.cacheDir);
   await writeFile(join(cp.options.cacheDir, file!), JSON.stringify({ data: "{}", mac: "forged" }));
-  await immune.initialize(cp.options);
-  expect(immune.status().activeBundleRevision).toBe(0);
-  expect(immune.status().cacheError).toBe(true);
+  await fence.initialize(cp.options);
+  expect(fence.status().activeBundleRevision).toBe(0);
+  expect(fence.status().cacheError).toBe(true);
 });
 it("isolates concurrent verified identities through express middleware, keeps secrets local and protects operations", async () => {
   cp.state.publish(1, [
     { ...deny, scope: { roles: ["reader"], operations: ["export"] } },
     { ...deny, id: "step", scope: { roles: ["guest"] }, action: { type: "require-step-up-auth" } },
   ]);
-  await immune.initialize(cp.options);
+  await fence.initialize(cp.options);
   const web = express();
-  web.use(immune.expressMiddleware());
+  web.use(fence.expressMiddleware());
   web.get("/users/:id", async (req, res) => {
     const n = Number(req.params.id);
-    immune.setIdentity({
+    fence.setIdentity({
       userId: `secret-user-${n}`,
       sessionId: `secret-session-${n}`,
       tenantId: "secret-tenant",
       role: n === 99 ? "guest" : n % 2 ? "reader" : "owner",
     });
     await delay((n * 3) % 7);
-    if (n === 101) immune.recordBusinessEvent({ action: "export" });
-    if (!immune.protect("export", { resourceId: "secret-resource" }).ok) return;
+    if (n === 101) fence.recordBusinessEvent({ action: "export" });
+    if (!fence.protect("export", { resourceId: "secret-resource" }).ok) return;
     res.end("success");
   });
   let throws = 0;
   web.use((error: unknown, _req: express.Request, _res: express.Response, next: express.NextFunction) => {
-    if (error instanceof ImmuneBlockedError) throws++;
+    if (error instanceof FenceBlockedError) throws++;
     else next(error);
   });
   app = createServer(web);
@@ -177,22 +177,22 @@ it("rate limits and drops old telemetry during an outage", async () => {
   cp.state.publish(1, [
     { ...deny, action: { type: "rate-limit", rateLimit: { key: "ip", windowSeconds: 30, limit: 1 } } },
   ]);
-  await immune.initialize({ ...cp.options, queueCapacity: 5 });
-  app = createServer(immune.wrapListener((_, res) => res.end()));
+  await fence.initialize({ ...cp.options, queueCapacity: 5 });
+  app = createServer(fence.wrapListener((_, res) => res.end()));
   const url = await listen(app);
   expect((await fetch(url)).status).toBe(200);
   for (let i = 0; i < 12; i++) expect((await fetch(url)).status).toBe(429);
-  expect(immune.status().queueDepth).toBe(5);
-  expect(immune.status().droppedEventsTotal).toBeGreaterThan(10);
+  expect(fence.status().queueDepth).toBe(5);
+  expect(fence.status().droppedEventsTotal).toBeGreaterThan(10);
 });
 it("delivers chunked, malformed, oversized, multipart, streamed and aborted bodies", async () => {
   cp.state.publish(1, [
     { ...deny, conditions: { field: "request.bodyKeys", operator: "contains", value: "forbidden" } },
   ]);
-  await immune.initialize(cp.options);
+  await fence.initialize(cp.options);
   let aborted = false;
   app = createServer(
-    immune.wrapListener((req, res) => {
+    fence.wrapListener((req, res) => {
       req.on("aborted", () => {
         aborted = true;
       });
@@ -240,10 +240,10 @@ it("delivers chunked, malformed, oversized, multipart, streamed and aborted bodi
 }, 10000);
 it("contains blocked errors from asynchronous native HTTP listeners", async () => {
   cp.state.publish(1, [{ ...deny, scope: { operations: ["write"] } }]);
-  await immune.initialize({ ...cp.options, autoInstrument: true });
+  await fence.initialize({ ...cp.options, autoInstrument: true });
   app = createServer(async (req, res) => {
     await delay(2);
-    if (req.url === "/write") immune.recordBusinessEvent({ action: "write" });
+    if (req.url === "/write") fence.recordBusinessEvent({ action: "write" });
     res.end("ok");
   });
   const url = await listen(app);
@@ -278,10 +278,10 @@ it("feeds the runtime scorer and removes risk context when the profile disappear
     },
   };
   cp.state.publish(1, [policy], { behaviorProfile: profile });
-  await immune.initialize(cp.options);
+  await fence.initialize(cp.options);
   app = createServer(
-    immune.wrapListener((_, res) => {
-      immune.setIdentity({ sessionId: "s", userId: "u" });
+    fence.wrapListener((_, res) => {
+      fence.setIdentity({ sessionId: "s", userId: "u" });
       res.end("ok");
     }),
   );
@@ -291,7 +291,7 @@ it("feeds the runtime scorer and removes risk context when the profile disappear
     expect(cp.state.batches.flatMap((b) => b.enforcement).at(-1)?.riskSignals).toContain("unseen-operation"),
   );
   cp.state.publish(2, [policy]);
-  await wait(() => expect(immune.status().activeBundleRevision).toBe(2));
+  await wait(() => expect(fence.status().activeBundleRevision).toBe(2));
   expect((await fetch(`${url}/unexpected`)).status).toBe(200);
 });
 it("inspects JSON before Express consumes it and retains context through body parser callbacks", async () => {
@@ -299,13 +299,13 @@ it("inspects JSON before Express consumes it and retains context through body pa
     { ...deny, conditions: { field: "request.bodyKeys", operator: "contains", value: "reject" } },
     { ...deny, id: "operation", scope: { operations: ["write"] } },
   ]);
-  await immune.initialize({ ...cp.options, autoInstrument: true });
+  await fence.initialize({ ...cp.options, autoInstrument: true });
   const web = express();
   web.use(express.json());
   let runs = 0;
   web.post("/json", (req, res) => {
     runs++;
-    if (req.body.action && !immune.protect(req.body.action).ok) return;
+    if (req.body.action && !fence.protect(req.body.action).ok) return;
     res.json(req.body);
   });
   app = createServer(web);
@@ -326,11 +326,11 @@ it("delivers an aborted JSON stream to application abort listeners even during i
   cp.state.publish(1, [
     { ...deny, conditions: { field: "request.bodyKeys", operator: "contains", value: "reject" } },
   ]);
-  await immune.initialize(cp.options);
+  await fence.initialize(cp.options);
   let delivered = false;
   let aborted = false;
   app = createServer(
-    immune.wrapListener((req) => {
+    fence.wrapListener((req) => {
       delivered = true;
       req.on("aborted", () => {
         aborted = true;
@@ -352,18 +352,18 @@ it("delivers an aborted JSON stream to application abort listeners even during i
 it("retries a lost active acknowledgement and reports a verified cached revision after re-registration", async () => {
   cp.state.failActiveAck = true;
   cp.state.publish(1, [quarantine]);
-  await immune.initialize(cp.options);
+  await fence.initialize(cp.options);
   await wait(() => expect(cp.state.acks.map((a) => a.status)).toEqual(["received", "active", "active"]));
-  await immune.shutdown();
-  await immune.initialize(cp.options);
+  await fence.shutdown();
+  await fence.initialize(cp.options);
   expect(cp.state.polls.at(-1)).toBe(1);
   expect(cp.state.acks.at(-1)).toMatchObject({ revision: 1, status: "active" });
   expect(cp.state.acks).toHaveLength(4);
 });
 it("reports stream sizes without collecting payloads or query values", async () => {
   cp.state.publish(1, []);
-  await immune.initialize(cp.options);
-  app = createServer(immune.wrapListener((req, res) => req.pipe(res)));
+  await fence.initialize(cp.options);
+  app = createServer(fence.wrapListener((req, res) => req.pipe(res)));
   const url = await listen(app);
   const req = request(`${url}/users/123?token=secret-query`, { method: "POST" });
   const response = once(req, "response");
@@ -389,9 +389,9 @@ it.each([
   const hooks: OnRequest[] = [];
   const instance: FastifyInstanceLike = { addHook: (_event, hook) => hooks.push(hook) };
   cp.state.publish(1, []);
-  await immune.initialize({ ...cp.options, autoInstrument: auto });
+  await fence.initialize({ ...cp.options, autoInstrument: auto });
   if (auto) channel("fastify.initialization").publish({ fastify: instance });
-  immune.fastifyPlugin()(instance, {}, () => {});
+  fence.fastifyPlugin()(instance, {}, () => {});
   expect(hooks).toHaveLength(1);
   const listener = (req: IncomingMessage, res: ServerResponse) => {
     const matched = req.url?.startsWith("/v1/accounts/");
@@ -400,7 +400,7 @@ it.each([
     res.statusCode = matched ? 200 : 404;
     res.end("ok");
   };
-  app = createServer(auto ? listener : immune.wrapListener(listener));
+  app = createServer(auto ? listener : fence.wrapListener(listener));
   const url = await listen(app);
   await fetch(`${url}/v1/accounts/acme`);
   await fetch(`${url}/missing/42`);

@@ -1,7 +1,7 @@
-import type { Queryable } from "@immune/db";
-import { newId } from "@immune/db";
-import { authorityGrants, authorityUses } from "@immune/db/schema";
-import { AUTHORITY_ACTIONS, type AuthorityAction, type AuthorityGrant, type AuthorityMode, DEFAULT_AUTHORITY, type Severity } from "@immune/shared-types";
+import type { Queryable } from "@fence/db";
+import { newId } from "@fence/db";
+import { authorityGrants, authorityUses } from "@fence/db/schema";
+import { AUTHORITY_ACTIONS, type AuthorityAction, type AuthorityGrant, type AuthorityMode, DEFAULT_AUTHORITY, type Severity } from "@fence/shared-types";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Actor, audit, type Ctx } from "../core";
 

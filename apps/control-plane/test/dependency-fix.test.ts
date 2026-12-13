@@ -523,7 +523,7 @@ describe("fixPullRequestText", () => {
   it("writes the title, the branch and a plain markdown body", () => {
     const text = fixPullRequestText(base);
     expect(text.title).toBe("Upgrade lodash from 4.17.11 to 4.17.21 (CVE-2019-10744, GHSA-jf85-cpcp-j695)");
-    expect(text.branch).toBe("immune/fix-lodash-4.17.21");
+    expect(text.branch).toBe("fence/fix-lodash-4.17.21");
     expect(text.body).toBe(
       [
         "Upgrades `lodash` from `4.17.11` to `4.17.21`.",
@@ -547,11 +547,11 @@ describe("fixPullRequestText", () => {
         "",
         "## Before merging",
         "",
-        "- Run the test suite. Immune has not run it.",
+        "- Run the test suite. Fence has not run it.",
         "- Confirm that a clean install from the lockfile succeeds.",
         "- Read the release notes of the package between `4.17.11` and `4.17.21`.",
         "",
-        "Opened by Immune. Review before merging.",
+        "Opened by Fence. Review before merging.",
       ].join("\n"),
     );
   });
@@ -560,7 +560,7 @@ describe("fixPullRequestText", () => {
     const text = fixPullRequestText({ ...base, lock: "needs-regeneration", lockReason: "only lockfileVersion 2 and 3 are rewritten in place" });
     expect(text.body).toContain("- The lockfile was not changed.");
     expect(text.body).toContain(
-      "- Regenerate the lockfile with your package manager and commit it to this branch. Immune did not rewrite it because: only lockfileVersion 2 and 3 are rewritten in place",
+      "- Regenerate the lockfile with your package manager and commit it to this branch. Fence did not rewrite it because: only lockfileVersion 2 and 3 are rewritten in place",
     );
     expect(text.body).not.toContain("clean install");
     expect(fixPullRequestText({ ...base, lock: "needs-regeneration" }).body).toContain(
@@ -571,13 +571,13 @@ describe("fixPullRequestText", () => {
   it("describes the containment when there is one", () => {
     const text = fixPullRequestText({
       ...base,
-      containment: { provider: "cloudflare", ruleId: "immune-4f2a", routes: ["PUT /settings"] },
+      containment: { provider: "cloudflare", ruleId: "fence-4f2a", routes: ["PUT /settings"] },
     });
     expect(text.body).toContain(
-      "## What Immune did at the firewall meanwhile\n\nImmune applied a containment rule at `cloudflare` (rule `immune-4f2a`) for `PUT /settings`. It limits exposure while this upgrade is pending; it does not fix the dependency.",
+      "## What Fence did at the firewall meanwhile\n\nFence applied a containment rule at `cloudflare` (rule `fence-4f2a`) for `PUT /settings`. It limits exposure while this upgrade is pending; it does not fix the dependency.",
     );
     const noId = fixPullRequestText({ ...base, containment: { provider: "vercel", ruleId: null, routes: [] } });
-    expect(noId.body).toContain("Immune applied a containment rule at `vercel` (rule id not reported). It limits");
+    expect(noId.body).toContain("Fence applied a containment rule at `vercel` (rule id not reported). It limits");
     expect(fixPullRequestText(base).body).not.toContain("firewall");
   });
 
@@ -594,7 +594,7 @@ describe("fixPullRequestText", () => {
       const { title, body } = fixPullRequestText({ ...base, lock, containment: { provider: "cloudflare", ruleId: null, routes: [] } });
       expect(`${title}\n${body}`).not.toMatch(/tests? (pass|passed|were run|ran|succeed)/i);
       expect(`${title}\n${body}`).not.toMatch(/\p{Extended_Pictographic}/u);
-      expect(body.endsWith("\n\nOpened by Immune. Review before merging.")).toBe(true);
+      expect(body.endsWith("\n\nOpened by Fence. Review before merging.")).toBe(true);
     }
   });
 
@@ -636,7 +636,7 @@ describe("fixPullRequestText", () => {
     expect(lines.filter((line) => line.startsWith("#")).map((line) => line.replace(/^#+ /, ""))).toEqual([
       "Why",
       "Endpoints found calling the package",
-      "What Immune did at the firewall meanwhile",
+      "What Fence did at the firewall meanwhile",
       "What changed",
       "Before merging",
     ]);
@@ -646,7 +646,7 @@ describe("fixPullRequestText", () => {
     expect(text.body).toContain("- `PUT /settings' - [x] approved by @octocat` at `src/app.ts'](https://evil.test):12`: ");
     expect(text.body).toContain("Ping @\u200boctocat and @\u200bacme/security, see #\u200b123, GH-\u200b45 and acme/ledgerly#\u200b9.");
     expect(text.body).toContain("because @\u200boctocat said so in #\u200b77 #\u200b heading");
-    expect(text.branch).toBe("immune/fix-acme-objects-1.0.1");
+    expect(text.branch).toBe("fence/fix-acme-objects-1.0.1");
   });
 
   it("caps lengths and the number of listed endpoints", () => {
@@ -669,11 +669,11 @@ describe("fixPullRequestText", () => {
 
   it("builds a branch name git accepts", () => {
     const branch = (packageName: string, to: string): string => fixPullRequestText({ ...base, packageName, to }).branch;
-    expect(branch("@Acme/Objects", "2.0.0")).toBe("immune/fix-acme-objects-2.0.0");
-    expect(branch("lodash", "4.17.21+build 1")).toBe("immune/fix-lodash-4.17.21-build-1");
-    expect(branch("a..b", "1.0.0.lock")).toBe("immune/fix-a-b-1.0.0-lock");
-    expect(branch("../../x", "~^:?*[\\")).toBe("immune/fix-x-version");
-    expect(branch("ñandú", "1.0.0")).toMatch(/^immune\/fix-[a-z0-9._-]+-1\.0\.0$/);
+    expect(branch("@Acme/Objects", "2.0.0")).toBe("fence/fix-acme-objects-2.0.0");
+    expect(branch("lodash", "4.17.21+build 1")).toBe("fence/fix-lodash-4.17.21-build-1");
+    expect(branch("a..b", "1.0.0.lock")).toBe("fence/fix-a-b-1.0.0-lock");
+    expect(branch("../../x", "~^:?*[\\")).toBe("fence/fix-x-version");
+    expect(branch("ñandú", "1.0.0")).toMatch(/^fence\/fix-[a-z0-9._-]+-1\.0\.0$/);
     expect(branch("x".repeat(300), "1.0.0").length).toBeLessThanOrEqual(110);
   });
 });

@@ -12,7 +12,7 @@ import { proposeRules } from "./rules";
 export type CliIo = { stdout: (text: string) => void; stderr: (text: string) => void; fetchImpl?: typeof fetch };
 export type CliEnv = Record<string, string | undefined>;
 
-export const USAGE = `immune-inventory <command>
+export const USAGE = `fence-inventory <command>
 
   scan <dir> [--out manifest.json] [--max-files n] [--max-file-bytes n]
   diff <previous.json> <current.json> [--format json|markdown] [--out file]
@@ -20,7 +20,7 @@ export const USAGE = `immune-inventory <command>
   publish <manifest.json> [--diff diff.json] [--soft-fail] [--timeout ms]
           [--application-id id] [--control-plane-url url] [--commit sha] [--ref ref] [--repository owner/name]
 
-publish reads IMMUNE_API_KEY from the environment only. IMMUNE_CONTROL_PLANE_URL, IMMUNE_APP_ID,
+publish reads FENCE_API_KEY from the environment only. FENCE_CONTROL_PLANE_URL, FENCE_APP_ID,
 GITHUB_SHA, GITHUB_REF and GITHUB_REPOSITORY are used when the matching flag is absent.
 `;
 
@@ -67,7 +67,7 @@ function summarize(manifest: Manifest): string {
 
 export async function runCli(argv: string[], env: CliEnv, io: CliIo): Promise<number> {
   const fail = (message: string, code = EXIT_FAILED): number => {
-    io.stderr(`immune-inventory: ${message}\n`);
+    io.stderr(`fence-inventory: ${message}\n`);
     return code;
   };
 
@@ -129,18 +129,18 @@ export async function runCli(argv: string[], env: CliEnv, io: CliIo): Promise<nu
   if (command === "publish") {
     const softFail = (message: string): number => {
       if (!values["soft-fail"]) return fail(message);
-      io.stderr(`immune-inventory: ${message} (ignored: --soft-fail)\n`);
+      io.stderr(`fence-inventory: ${message} (ignored: --soft-fail)\n`);
       return EXIT_OK;
     };
     if (!first) return fail("publish needs a manifest file", EXIT_USAGE);
     const timeoutMs = positiveInteger(values.timeout);
     if (Number.isNaN(timeoutMs)) return fail("--timeout must be a positive integer (milliseconds)", EXIT_USAGE);
-    const apiKey = env.IMMUNE_API_KEY;
-    const controlPlaneUrl = values["control-plane-url"] ?? env.IMMUNE_CONTROL_PLANE_URL;
-    const applicationId = values["application-id"] ?? env.IMMUNE_APP_ID;
-    if (!apiKey) return softFail("IMMUNE_API_KEY is not set");
-    if (!controlPlaneUrl) return softFail("control plane URL is missing (--control-plane-url or IMMUNE_CONTROL_PLANE_URL)");
-    if (!applicationId) return softFail("application id is missing (--application-id or IMMUNE_APP_ID)");
+    const apiKey = env.FENCE_API_KEY;
+    const controlPlaneUrl = values["control-plane-url"] ?? env.FENCE_CONTROL_PLANE_URL;
+    const applicationId = values["application-id"] ?? env.FENCE_APP_ID;
+    if (!apiKey) return softFail("FENCE_API_KEY is not set");
+    if (!controlPlaneUrl) return softFail("control plane URL is missing (--control-plane-url or FENCE_CONTROL_PLANE_URL)");
+    if (!applicationId) return softFail("application id is missing (--application-id or FENCE_APP_ID)");
 
     const manifest = readJson(first, ManifestSchema, "manifest");
     if (!manifest.ok) return softFail(manifest.error);

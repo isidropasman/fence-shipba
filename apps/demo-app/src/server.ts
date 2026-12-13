@@ -8,8 +8,8 @@ function port(name: string, fallback: number): number {
 }
 
 const fixed = process.env.FIXED === "1";
-const appVersion = process.env.IMMUNE_APP_VERSION ?? (fixed ? "2.3.1" : "2.3.0");
-const deploymentId = process.env.IMMUNE_DEPLOYMENT_ID ?? (fixed ? "ledgerly-2.3.1-fixed" : "ledgerly-2.3.0-affected");
+const appVersion = process.env.FENCE_APP_VERSION ?? (fixed ? "2.3.1" : "2.3.0");
+const deploymentId = process.env.FENCE_DEPLOYMENT_ID ?? (fixed ? "ledgerly-2.3.1-fixed" : "ledgerly-2.3.0-affected");
 const variant = process.env.LEDGERLY_VARIANT === "protected" ? "protected" : "unprotected";
 const appPort = port("PORT", variant === "protected" ? 4202 : 4201);
 const controlPort = port("CONTROL_PORT", appPort + 10);

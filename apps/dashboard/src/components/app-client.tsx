@@ -70,7 +70,7 @@ export function AgentKeyButton({ applicationId }: { applicationId: string }) {
         <span className="faint small">The snippet contains a placeholder. A real key is shown once and stored only as a hash.</span>
       </div>
       {error ? <span className="action-error">{error}</span> : null}
-      {key ? <pre className="code wrap">IMMUNE_API_KEY={key}</pre> : null}
+      {key ? <pre className="code wrap">FENCE_API_KEY={key}</pre> : null}
     </div>
   );
 }

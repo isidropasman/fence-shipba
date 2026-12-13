@@ -5,12 +5,12 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createMcpHttpServer } from "../src/http";
-import { DATA_NOTICE, TOOL_NAMES, createImmuneMcpServer } from "../src/server";
+import { DATA_NOTICE, TOOL_NAMES, createFenceMcpServer } from "../src/server";
 
-const FULL = "immune_mcp_fullscopes_0123456789abcdef";
-const READ_ONLY = "immune_mcp_readonly_0123456789abcdef";
-const OTHER_TENANT = "immune_mcp_othertenant_0123456789abcdef";
-const USER_TOKEN = "immune_ut_owner_0123456789abcdef0123";
+const FULL = "fence_mcp_fullscopes_0123456789abcdef";
+const READ_ONLY = "fence_mcp_readonly_0123456789abcdef";
+const OTHER_TENANT = "fence_mcp_othertenant_0123456789abcdef";
+const USER_TOKEN = "fence_ut_owner_0123456789abcdef0123";
 
 interface Principal {
   kind: "mcp" | "user";
@@ -120,7 +120,7 @@ function fakeControlPlane(req: IncomingMessage, res: ServerResponse, body: unkno
   if (route === "GET /v1/applications/app_1/status") return send(200, { applicationId: "app_1", installed: true, observing: true, learning: true, globalRulesActive: true, behavioralRulesApproved: false, behavioralEnforcementActive: false, externalEnforcementConnected: false, appCloneAvailable: false, degraded: [], openIncidents: 1, activeQuarantines: 1 });
   if (route === "GET /v1/incidents/inc_1") return send(200, incident);
   if (route === "GET /v1/incidents/inc_1/timeline")
-    return send(200, { items: [{ id: "tl_1", incidentId: "inc_1", at: 1, kind: "signal", actor: "system:incident-engine", summary: "Blocked request", data: { headers: { cookie: "sid=abc" }, authorization: "Bearer immune_ut_leakedleakedleaked", note: "seen from alice@example.com" } }], nextCursor: null });
+    return send(200, { items: [{ id: "tl_1", incidentId: "inc_1", at: 1, kind: "signal", actor: "system:incident-engine", summary: "Blocked request", data: { headers: { cookie: "sid=abc" }, authorization: "Bearer fence_ut_leakedleakedleaked", note: "seen from alice@example.com" } }], nextCursor: null });
   if (route === "GET /v1/incidents/inc_1/remediation")
     return send(200, { incident, vulnerability, exposures: [], quarantines: [quarantine], activePolicies: [policy("ENFORCING")], dependencyUpgrades: [{ package: "file-proc", installedVersion: "2.1.0", fixedVersion: "2.1.4" }], affectedEndpoints: incident.affectedEndpoints, recommendations: ["Upgrade file-proc"], verificationRequirements: ["Traversal payloads are rejected"], restorationChecklist: quarantine.checklist, uncertainties: [], generatedAt: 9 });
   if (route === "GET /v1/vulnerabilities/CVE-2025-0001") return send(200, vulnerability);
@@ -148,7 +148,7 @@ beforeEach(() => {
 });
 
 async function connect(token: string): Promise<Client> {
-  const server = createImmuneMcpServer({ baseUrl: controlPlaneUrl, token });
+  const server = createFenceMcpServer({ baseUrl: controlPlaneUrl, token });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await server.connect(serverSide);
   const client = new Client({ name: "test", version: "0.0.0" });
@@ -217,7 +217,7 @@ describe("read tools against the control plane", () => {
     const r = await call(await connect(FULL), "get_incident_timeline", { incidentId: "inc_1" });
     expect(r.data.items).toHaveLength(1);
     expect(r.text).not.toContain("sid=abc");
-    expect(r.text).not.toContain("immune_ut_leaked");
+    expect(r.text).not.toContain("fence_ut_leaked");
     expect(r.text).not.toContain("alice@example.com");
     expect(r.text).toContain("Blocked request");
   });
@@ -247,7 +247,7 @@ describe("read tools against the control plane", () => {
     const r = await call(await connect(FULL), "get_remediation_plan", { incidentId: "inc_1" });
     expect(r.data).toMatchObject({ dependencyUpgrades: [{ package: "file-proc", installedVersion: "2.1.0", fixedVersion: "2.1.4" }], recommendations: ["Upgrade file-proc"] });
     expect((r.data.incident as { id: string }).id).toBe("inc_1");
-    expect(r.text).toContain("Containment is lifted only by Immune");
+    expect(r.text).toContain("Containment is lifted only by Fence");
     expect(r.text).not.toContain("authorizedBy");
   });
 
@@ -338,9 +338,9 @@ describe("tenant isolation and failures", () => {
   });
 
   it("a rejected token and an unreachable control plane are reported as errors, not empty results", async () => {
-    const rejected = await call(await connect("immune_mcp_revoked_0123456789abcdef"), "list_incidents");
+    const rejected = await call(await connect("fence_mcp_revoked_0123456789abcdef"), "list_incidents");
     expect(rejected).toMatchObject({ isError: true, error: { code: "unauthorized" } });
-    const server = createImmuneMcpServer({ baseUrl: "http://127.0.0.1:1", token: FULL, timeoutMs: 500 });
+    const server = createFenceMcpServer({ baseUrl: "http://127.0.0.1:1", token: FULL, timeoutMs: 500 });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(b);
     const client = new Client({ name: "test", version: "0.0.0" });
@@ -378,7 +378,7 @@ describe("streamable HTTP transport", () => {
   });
 
   it("rejects missing, malformed, unknown and non-MCP tokens with 401 before any MCP handling", async () => {
-    for (const token of [undefined, "nope", "immune_mcp_unknown_0123456789abcdef", USER_TOKEN]) {
+    for (const token of [undefined, "nope", "fence_mcp_unknown_0123456789abcdef", USER_TOKEN]) {
       const res = await post(token);
       expect(res.status, String(token)).toBe(401);
       expect(res.headers.get("www-authenticate")).toContain("Bearer");

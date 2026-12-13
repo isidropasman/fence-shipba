@@ -1,6 +1,6 @@
-import { newId } from "@immune/db";
-import { applications, dependencies, endpoints, exposures, vulnerabilities, vulnerabilitySources } from "@immune/db/schema";
-import { type Exposure, MitigationClassSchema, type Vulnerability } from "@immune/shared-types";
+import { newId } from "@fence/db";
+import { applications, dependencies, endpoints, exposures, vulnerabilities, vulnerabilitySources } from "@fence/db/schema";
+import { type Exposure, MitigationClassSchema, type Vulnerability } from "@fence/shared-types";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as engines from "../adapters/engines";
 import { type Actor, audit, type Ctx } from "../core";
@@ -28,7 +28,7 @@ export interface IngestResult {
 }
 
 /**
- * Stores advisories in the global catalogue. Normalization and merging belong to @immune/vulnerability-intelligence;
+ * Stores advisories in the global catalogue. Normalization and merging belong to @fence/vulnerability-intelligence;
  * without it only advisories already in the canonical Vulnerability shape are accepted — nothing is guessed.
  */
 export async function ingestAdvisories(ctx: Ctx, source: engines.AdvisorySourceName, inline: unknown[] | undefined, tenantId?: string): Promise<IngestResult> {
@@ -40,7 +40,7 @@ export async function ingestAdvisories(ctx: Ctx, source: engines.AdvisorySourceN
     const [state] = await ctx.db.select().from(vulnerabilitySources).where(eq(vulnerabilitySources.source, source)).limit(1);
     const deps = source === "osv" ? await ctx.db.selectDistinct({ name: dependencies.name, version: dependencies.version }).from(dependencies).where(and(eq(dependencies.ecosystem, "npm"), tenantId ? eq(dependencies.tenantId, tenantId) : undefined)).limit(20_000) : [];
     const cves = source === "epss" ? (await ctx.db.select({ id: vulnerabilities.id, aliases: vulnerabilities.aliases }).from(vulnerabilities).limit(20_000)).flatMap((v) => [v.id, ...v.aliases]).filter((id) => id.startsWith("CVE-")) : [];
-    const fetched = await engines.fetchAdvisories(source, state?.cursor ?? null, { dependencies: deps, cves: [...new Set(cves)], fixtureFiles: (process.env.IMMUNE_ADVISORY_FIXTURES ?? "").split(",").filter(Boolean), githubToken: process.env.GITHUB_TOKEN });
+    const fetched = await engines.fetchAdvisories(source, state?.cursor ?? null, { dependencies: deps, cves: [...new Set(cves)], fixtureFiles: (process.env.FENCE_ADVISORY_FIXTURES ?? "").split(",").filter(Boolean), githubToken: process.env.GITHUB_TOKEN });
     if (!fetched.ok) {
       await ctx.db.insert(vulnerabilitySources).values({ source, lastRunAt: now, lastStatus: fetched.error.code }).onConflictDoUpdate({ target: vulnerabilitySources.source, set: { lastRunAt: now, lastStatus: fetched.error.code } });
       return { ...out, engine: fetched.error.code === "engine-unavailable" ? "unavailable" : "vulnerability-intelligence" };

@@ -1,11 +1,11 @@
-import type { Queryable } from "@immune/db";
-import { codeInventories } from "@immune/db/schema";
-import { DEFAULT_DETECTOR_CONFIG } from "@immune/log-drain/detector";
-import { networkCidr, parseIp } from "@immune/log-drain/ip";
-import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
-import type { Manifest } from "@immune/repo-inventory/contract";
-import { classifyRequest, createFunnelState, DEFAULT_FUNNEL_CONFIG, type FunnelConfig, type FunnelDecision, type FunnelState, type FunnelSummary, restoreFunnelState, snapshotFunnelState, summarizeFunnel } from "@immune/traffic-funnel";
-import { type AppProfile, buildProfile, compileProfile, createLearnerState, DEFAULT_LEARNER_CONFIG, type LearnerConfig, type LearnerState, observeRequest, profileFromManifest, restoreLearnerState, snapshotLearnerState } from "@immune/traffic-funnel/profile";
+import type { Queryable } from "@fence/db";
+import { codeInventories } from "@fence/db/schema";
+import { DEFAULT_DETECTOR_CONFIG } from "@fence/log-drain/detector";
+import { networkCidr, parseIp } from "@fence/log-drain/ip";
+import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
+import type { Manifest } from "@fence/repo-inventory/contract";
+import { classifyRequest, createFunnelState, DEFAULT_FUNNEL_CONFIG, type FunnelConfig, type FunnelDecision, type FunnelState, type FunnelSummary, restoreFunnelState, snapshotFunnelState, summarizeFunnel } from "@fence/traffic-funnel";
+import { type AppProfile, buildProfile, compileProfile, createLearnerState, DEFAULT_LEARNER_CONFIG, type LearnerConfig, type LearnerState, observeRequest, profileFromManifest, restoreLearnerState, snapshotLearnerState } from "@fence/traffic-funnel/profile";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 

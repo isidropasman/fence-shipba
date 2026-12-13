@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { apiTokens, idempotencyKeys } from "@immune/db/schema";
-import { hashToken } from "@immune/security";
-import { ROLES, type Role, type TokenScope } from "@immune/shared-types";
+import { apiTokens, idempotencyKeys } from "@fence/db/schema";
+import { hashToken } from "@fence/security";
+import { ROLES, type Role, type TokenScope } from "@fence/shared-types";
 import { and, eq, isNull } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -57,7 +57,7 @@ const unauthorized: ApiFail = { status: 401, code: "unauthorized", message: "mis
 
 export async function authenticate(ctx: Ctx, token: string | undefined): Promise<Principal | null> {
   if (!token) return null;
-  const kind = token.startsWith("immune_ak_") ? "agent" : token.startsWith("immune_ut_") ? "user" : token.startsWith("immune_mcp_") ? "mcp" : null;
+  const kind = token.startsWith("fence_ak_") ? "agent" : token.startsWith("fence_ut_") ? "user" : token.startsWith("fence_mcp_") ? "mcp" : null;
   if (!kind) return null;
   const [row] = await ctx.db.select().from(apiTokens).where(and(eq(apiTokens.tokenHash, hashToken(token)), eq(apiTokens.kind, kind), isNull(apiTokens.revokedAt))).limit(1);
   if (!row) return null;
@@ -112,12 +112,12 @@ export function createRouter(app: FastifyInstance, ctx: Ctx) {
           if ((def.auth === "agent") !== (principal.kind === "agent")) return sendError(reply, requestId, { status: 404, code: "not_found", message: "route not found" });
           const retryAfter = limited(principal);
           if (retryAfter !== null) {
-            count(ctx, "immune_rate_limited_total");
+            count(ctx, "fence_rate_limited_total");
             reply.header("retry-after", String(retryAfter));
             return sendError(reply, requestId, { status: 429, code: "rate_limited", message: "rate limit exceeded" });
           }
           if (principal.kind !== "agent" && def.scope && !principal.scopes.has(def.scope)) {
-            count(ctx, "immune_forbidden_total");
+            count(ctx, "fence_forbidden_total");
             return sendError(reply, requestId, { status: 403, code: "forbidden", message: `missing scope ${def.scope}` });
           }
         }
@@ -207,18 +207,18 @@ export function openApiDocument(routes: readonly RegisteredRoute[], publicUrl: s
     entry[r.method.toLowerCase()] = {
       summary: r.summary,
       security: r.auth === "public" ? [] : [{ [r.auth === "agent" ? "agentKey" : "userOrMcpToken"]: r.scope ? [r.scope] : [] }],
-      "x-immune-scope": r.scope ?? null,
+      "x-fence-scope": r.scope ?? null,
       parameters: [...r.path.matchAll(/:([A-Za-z]+)/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } })),
       responses: { default: { description: "See docs/architecture/API.md for request and response shapes." }, "4XX": { $ref: "#/components/responses/Error" } },
     };
   }
   return {
     openapi: "3.1.0",
-    info: { title: "Immune control plane", version: "0.1.0", description: "Shapes: docs/architecture/API.md; types: @immune/shared-types, @immune/policy-schema." },
+    info: { title: "Fence control plane", version: "0.1.0", description: "Shapes: docs/architecture/API.md; types: @fence/shared-types, @fence/policy-schema." },
     servers: [{ url: publicUrl }],
     paths,
     components: {
-      securitySchemes: { agentKey: { type: "http", scheme: "bearer", description: "immune_ak_…" }, userOrMcpToken: { type: "http", scheme: "bearer", description: "immune_ut_… or immune_mcp_…" } },
+      securitySchemes: { agentKey: { type: "http", scheme: "bearer", description: "fence_ak_…" }, userOrMcpToken: { type: "http", scheme: "bearer", description: "fence_ut_… or fence_mcp_…" } },
       responses: { Error: { description: "ApiError", content: { "application/json": { schema: { type: "object", properties: { error: { type: "object", properties: { code: { type: "string" }, message: { type: "string" }, requestId: { type: "string" }, details: {} }, required: ["code", "message"] } }, required: ["error"] } } } } },
     },
   };

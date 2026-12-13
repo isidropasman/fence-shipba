@@ -21,7 +21,7 @@ import {
   parseCidr,
   parseIp,
   resolveField,
-} from "@immune/policy-schema";
+} from "@fence/policy-schema";
 
 export { createRateLimiter, type RateLimiter } from "./rate-limiter";
 import type { RateLimiter } from "./rate-limiter";
@@ -344,7 +344,7 @@ export function validatePolicyStatic(input: unknown): StaticValidation {
   if (a.exempts && (a.type !== "allow" || policy.category !== "customer-exception"))
     err("action", "action.exempts is only valid on allow actions of customer-exception policies");
   if (a.type === "allow" && policy.category !== "customer-exception")
-    err("authority", "Only customer-exception policies may allow; Immune never grants access on its own");
+    err("authority", "Only customer-exception policies may allow; Fence never grants access on its own");
   if (policy.category === "customer-exception" && a.type !== "allow")
     err("authority", "customer-exception policies must use the allow action");
   if (policy.category === "customer-exception" && !a.exempts?.length)

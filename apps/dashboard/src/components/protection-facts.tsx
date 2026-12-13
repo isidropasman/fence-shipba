@@ -1,4 +1,4 @@
-import type { ProtectionStatus } from "@immune/shared-types";
+import type { ProtectionStatus } from "@fence/shared-types";
 import { Dot } from "./ui";
 
 const FACTS: { key: Exclude<keyof ProtectionStatus, "degraded">; name: string; on: string; off: string }[] = [

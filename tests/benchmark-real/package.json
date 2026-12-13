@@ -1,5 +1,5 @@
 {
-  "name": "@immune/benchmark-real",
+  "name": "@fence/benchmark-real",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -14,8 +14,8 @@
     "bench": "tsx src/bench.ts"
   },
   "dependencies": {
-    "@immune/log-drain": "workspace:*",
-    "@immune/traffic-funnel": "workspace:*",
+    "@fence/log-drain": "workspace:*",
+    "@fence/traffic-funnel": "workspace:*",
     "zod": "^3.25.76"
   }
 }

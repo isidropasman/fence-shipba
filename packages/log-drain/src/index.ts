@@ -20,7 +20,7 @@ export interface VercelDrainBatch {
   rawBody: string;
   signatureHeader: string | null | undefined;
   secret: string;
-  /** Mutated in place; persist it with `snapshotDetectorState` from `@immune/log-drain/detector`. */
+  /** Mutated in place; persist it with `snapshotDetectorState` from `@fence/log-drain/detector`. */
   state: DetectorState;
   geo?: GeoResolver;
   detector?: DetectorConfig;

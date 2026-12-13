@@ -1,7 +1,7 @@
-import { BacktestReportSchema, type BacktestReport, BehaviorProfileSchema, type BehaviorProfile, type BundledPolicy, PolicyProposalSchema, type PolicyProposal } from "@immune/policy-schema";
-import { translateExceptionToProposal } from "@immune/ai";
-import { BehavioralEventSchema, type BehavioralEvent, type Dependency, type Result, VulnerabilitySchema, type Vulnerability } from "@immune/shared-types";
-import { err, ok } from "@immune/shared-types";
+import { BacktestReportSchema, type BacktestReport, BehaviorProfileSchema, type BehaviorProfile, type BundledPolicy, PolicyProposalSchema, type PolicyProposal } from "@fence/policy-schema";
+import { translateExceptionToProposal } from "@fence/ai";
+import { BehavioralEventSchema, type BehavioralEvent, type Dependency, type Result, VulnerabilitySchema, type Vulnerability } from "@fence/shared-types";
+import { err, ok } from "@fence/shared-types";
 import {
   type Advisory,
   type AdvisorySource,
@@ -17,7 +17,7 @@ import {
   normalizeAdvisory as normalize,
   NvdSource,
   OsvSource,
-} from "@immune/vulnerability-intelligence";
+} from "@fence/vulnerability-intelligence";
 import { z } from "zod";
 
 /**
@@ -55,9 +55,9 @@ async function call<T>(engine: string, fn: string, args: unknown[], parse: (out:
   }
 }
 
-const BEHAVIORAL = "@immune/behavioral-engine";
-const VERIFICATION = "@immune/verification";
-const VULN = "@immune/vulnerability-intelligence";
+const BEHAVIORAL = "@fence/behavioral-engine";
+const VERIFICATION = "@fence/verification";
+const VULN = "@fence/vulnerability-intelligence";
 
 const QualitySchema = z.record(z.unknown());
 const ParsedEventsSchema = z.object({ events: z.array(z.unknown()), quality: QualitySchema });
@@ -187,7 +187,7 @@ function sourceFor(source: AdvisorySourceName, inputs: FetchInputs): AdvisorySou
 
 export async function fetchAdvisories(source: AdvisorySourceName, cursor: string | null, inputs: FetchInputs): Promise<Result<{ advisories: unknown[]; nextCursor: string | null }, EngineError>> {
   const instance = sourceFor(source, inputs);
-  if (!instance) return err({ code: "engine-unavailable", engine: `${VULN}#FixtureSource (set IMMUNE_ADVISORY_FIXTURES or send advisories inline)` });
+  if (!instance) return err({ code: "engine-unavailable", engine: `${VULN}#FixtureSource (set FENCE_ADVISORY_FIXTURES or send advisories inline)` });
   const batch = await instance.fetchSince(cursor);
   if (!batch.ok) return err({ code: "engine-failed", engine: `${VULN}#${source}`, message: batch.error.slice(0, 300) });
   return ok({ advisories: batch.value.advisories.map((a) => a.data), nextCursor: batch.value.nextCursor });

@@ -1,4 +1,4 @@
-import type { SecurityPolicy } from "@immune/enforcer-sdk";
+import type { SecurityPolicy } from "@fence/enforcer-sdk";
 import { VercelEnforcer } from "../src/index";
 
 const need = (name: string): string => {

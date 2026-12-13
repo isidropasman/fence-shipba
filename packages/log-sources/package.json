@@ -1,5 +1,5 @@
 {
-  "name": "@immune/log-sources",
+  "name": "@fence/log-sources",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
     "datadog:pull": "tsx scripts/datadog-live.ts pull"
   },
   "dependencies": {
-    "@immune/log-drain": "workspace:*",
+    "@fence/log-drain": "workspace:*",
     "zod": "^3.25.76"
   }
 }

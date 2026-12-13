@@ -1,5 +1,5 @@
-import { parseIp } from "@immune/log-drain/ip";
-import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
+import { parseIp } from "@fence/log-drain/ip";
+import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
 import type { TimestampFormat } from "./fields";
 
 export interface RawFields {

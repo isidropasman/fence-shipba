@@ -3,7 +3,7 @@ import { type ApiFailure, cpList } from "./cp";
 import { getEnv } from "./env";
 import type { Application } from "./types";
 
-export const APP_COOKIE = "immune_app";
+export const APP_COOKIE = "fence_app";
 
 export interface AppContext {
   applications: Application[];

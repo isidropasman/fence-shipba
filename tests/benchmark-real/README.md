@@ -1,7 +1,7 @@
-# @immune/benchmark-real
+# @fence/benchmark-real
 
 Attacks and protects a real application on this machine and measures what gets through, twice: with a
-generic static rule set ("before") and with the rules Immune derives from the access logs ("after").
+generic static rule set ("before") and with the rules Fence derives from the access logs ("after").
 The last run's numbers are in [`REPORT.md`](./REPORT.md); the full data in `results/<timestamp>.json`.
 
 The default target is [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/), a deliberately
@@ -14,8 +14,8 @@ vulnerable training application, in Docker and published on loopback only.
 
 ```bash
 pnpm install
-pnpm --filter @immune/benchmark-real bench     # needs Docker; about 3 minutes
-pnpm --filter @immune/benchmark-real test      # fast, no Docker: proxy, rules, metrics, both arms on a fake app
+pnpm --filter @fence/benchmark-real bench     # needs Docker; about 3 minutes
+pnpm --filter @fence/benchmark-real test      # fast, no Docker: proxy, rules, metrics, both arms on a fake app
 ```
 
 `bench` is not part of `pnpm test`. It writes `results/<timestamp>.json`, rewrites `REPORT.md`, leaves the
@@ -40,7 +40,7 @@ Ports: Juice Shop on `127.0.0.1:4701`, edge proxy on `127.0.0.1:4702`, tests on 
 ```
 traffic generator ──► edge proxy :4702 ──► Juice Shop :4701
  (labels stay here)    │ rules → 403
-                       └─► access log (Vercel Log Drain NDJSON) ──► Immune loop ──► derived rules ─┐
+                       └─► access log (Vercel Log Drain NDJSON) ──► Fence loop ──► derived rules ─┐
                               ▲                                                                    │
                               └────────────────── applied to the proxy ("after" only) ◄────────────┘
 ```
@@ -48,13 +48,13 @@ traffic generator ──► edge proxy :4702 ──► Juice Shop :4701
 Each arm: recreate the container, a learning phase with legitimate traffic only, then a measurement phase
 with legitimate and attack traffic mixed. Same seed in both arms.
 
-- **Before**: the proxy applies `src/generic-rules.ts` and nothing else. Immune's loop still reads the log
+- **Before**: the proxy applies `src/generic-rules.ts` and nothing else. Fence's loop still reads the log
   and classifies, but applies nothing. That rule set is a small local approximation written for this
   benchmark. It is not a commercial WAF, not the OWASP Core Rule Set and not the managed ruleset of Vercel
   or Cloudflare.
-- **After**: the same generic rules, plus what `src/immune-loop.ts` derives from the log: an endpoint
-  allowlist from the profile `@immune/traffic-funnel` learns in the learning phase, IP bans from the
-  funnel's failure counter, and network / user-agent denies from the `@immune/log-drain` detector.
+- **After**: the same generic rules, plus what `src/fence-loop.ts` derives from the log: an endpoint
+  allowlist from the profile `@fence/traffic-funnel` learns in the learning phase, IP bans from the
+  funnel's failure counter, and network / user-agent denies from the `@fence/log-drain` detector.
   **They are applied automatically.** In the product each one is a proposal that goes through validation
   and human approval; the benchmark skips that, and the report says so.
 
@@ -66,7 +66,7 @@ Pieces:
 | `src/edge-rules.ts`, `src/generic-rules.ts` | Rule evaluation and the "before" rule set, as data. |
 | `src/traffic.ts` | Seeded generator, rate limiter, per-request records. `legit` / `attack` and the category exist only in those records; no request carries them. |
 | `src/profiles/juice-shop.ts` | Legitimate shopper sessions and the attack corpus for Juice Shop. |
-| `src/immune-loop.ts` | Log → funnel + detector → rules. |
+| `src/fence-loop.ts` | Log → funnel + detector → rules. |
 | `src/arm.ts`, `src/bench.ts` | One arm; the two arms plus Docker and output. |
 | `src/metrics.ts`, `src/report.ts` | Metrics from the records, and `REPORT.md`. |
 
@@ -116,7 +116,7 @@ user's data in the body, a file served). Everywhere else the report says `no med
    yourself if the comparison needs it (the report records `restartedBetweenArms: false`).
 
    ```bash
-   pnpm --filter @immune/benchmark-real bench --upstream http://127.0.0.1:3000 --profile ./my-profile.ts
+   pnpm --filter @fence/benchmark-real bench --upstream http://127.0.0.1:3000 --profile ./my-profile.ts
    ```
 
    `--profile` is resolved from `tests/benchmark-real`.

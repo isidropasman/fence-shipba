@@ -1,4 +1,4 @@
-import { INCIDENT_TRANSITIONS, type Incident, type IncidentTimelineEntry, type VerificationJob } from "@immune/shared-types";
+import { INCIDENT_TRANSITIONS, type Incident, type IncidentTimelineEntry, type VerificationJob } from "@fence/shared-types";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";
@@ -97,7 +97,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           </section>
 
           <section>
-            <div className="question">2 · Why Immune believes it</div>
+            <div className="question">2 · Why Fence believes it</div>
             <div className="panel pad stack">
               <div className="row">
                 <span className="dim">Confidence</span>
@@ -152,10 +152,10 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
           </section>
 
           <section>
-            <div className="question">4 · What Immune did</div>
+            <div className="question">4 · What Fence did</div>
             <div className="panel pad stack">
               {actions.length === 0 && quarantines.length === 0 ? (
-                <p className="faint">Nothing yet. Immune recorded the incident and took no enforcement action.</p>
+                <p className="faint">Nothing yet. Fence recorded the incident and took no enforcement action.</p>
               ) : (
                 <ul className="plain">
                   {actions.map((a) => (

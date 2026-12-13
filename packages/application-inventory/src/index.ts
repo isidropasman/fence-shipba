@@ -1,4 +1,4 @@
-import { DependencySchema, type Dependency, type Result } from "@immune/shared-types";
+import { DependencySchema, type Dependency, type Result } from "@fence/shared-types";
 import { parse } from "yaml";
 import { z } from "zod";
 

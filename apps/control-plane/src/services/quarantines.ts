@@ -1,8 +1,8 @@
-import type { Queryable } from "@immune/db";
-import { newId } from "@immune/db";
-import { agents, approvals, deploymentReceipts, externalDeployments, quarantines } from "@immune/db/schema";
-import type { Policy, PolicyProposal, PolicyScope } from "@immune/policy-schema";
-import { ok, type Quarantine, QUARANTINE_TRANSITIONS, type QuarantineState, type RestorationChecklist, type Severity } from "@immune/shared-types";
+import type { Queryable } from "@fence/db";
+import { newId } from "@fence/db";
+import { agents, approvals, deploymentReceipts, externalDeployments, quarantines } from "@fence/db/schema";
+import type { Policy, PolicyProposal, PolicyScope } from "@fence/policy-schema";
+import { ok, type Quarantine, QUARANTINE_TRANSITIONS, type QuarantineState, type RestorationChecklist, type Severity } from "@fence/shared-types";
 import { and, eq, gt, gte, inArray } from "drizzle-orm";
 import { type Actor, audit, type Ctx, fail, illegalTransition, notFound, type R } from "../core";
 import { authorize } from "./authority";

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { validatePolicyStatic } from "@immune/policy-engine";
-import { BUNDLE_SCHEMA_VERSION, type PolicyBundle } from "@immune/policy-schema";
-import { generateSigningKey, newNonce, signBundle, verifyBundle } from "@immune/security";
+import { validatePolicyStatic } from "@fence/policy-engine";
+import { BUNDLE_SCHEMA_VERSION, type PolicyBundle } from "@fence/policy-schema";
+import { generateSigningKey, newNonce, signBundle, verifyBundle } from "@fence/security";
 import { beforeAll, describe, expect, it } from "vitest";
 import { LEDGERLY_IMAGE } from "../../apps/demo-app/src/envelopes";
 import { TEST_PASSWORD } from "../../apps/demo-app/src/data";
@@ -63,7 +63,7 @@ describe("sandbox network restriction (runs locally)", () => {
     try {
       execFileSync("docker", ["image", "inspect", LEDGERLY_IMAGE], { stdio: "ignore" });
     } catch {
-      return skipBecause(ctx, `image ${LEDGERLY_IMAGE} missing (pnpm --filter @immune/demo-app docker:build)`);
+      return skipBecause(ctx, `image ${LEDGERLY_IMAGE} missing (pnpm --filter @fence/demo-app docker:build)`);
     }
     const probe = "const t=u=>fetch(u,{signal:AbortSignal.timeout(3000)}).then(()=>'REACHED',()=>'DENIED');Promise.all([t('http://host.docker.internal:4100/healthz'),t('http://1.1.1.1/')]).then(r=>console.log(r.join(',')))";
     const run = await new DockerSandboxRunner().run({ image: LEDGERLY_IMAGE, command: ["node", "-e", probe], env: {}, timeoutMs: 30_000 });
@@ -81,11 +81,11 @@ describe("control plane authorization", () => {
   it("an agent key cannot use user routes and an MCP token cannot deploy a policy", async (ctx) => {
     if (cp) return skipBecause(ctx, cp);
     // User routes do not exist for an agent key: the control plane answers 404 without revealing them.
-    const asAgent = await api("GET", "/v1/policies", undefined, generated.IMMUNE_API_KEY);
+    const asAgent = await api("GET", "/v1/policies", undefined, generated.FENCE_API_KEY);
     expect(asAgent.status).toBe(404);
     expect(field(asAgent.json, "items")).toBeUndefined();
-    expect((await api("GET", "/v1/policies", undefined, "immune_ut_not_a_real_token")).status).toBe(401);
-    const created = await api("POST", "/v1/policies", { applicationId: APP_ID, proposal: { category: "application", title: "x", explanation: "x", scope: { routes: ["/x"] }, action: { type: "deny" }, confidence: 0.5 } }, generated.IMMUNE_MCP_TOKEN);
+    expect((await api("GET", "/v1/policies", undefined, "fence_ut_not_a_real_token")).status).toBe(401);
+    const created = await api("POST", "/v1/policies", { applicationId: APP_ID, proposal: { category: "application", title: "x", explanation: "x", scope: { routes: ["/x"] }, action: { type: "deny" }, confidence: 0.5 } }, generated.FENCE_MCP_TOKEN);
     expect(created.status).toBe(403);
   });
 
@@ -113,7 +113,7 @@ describe("control plane authorization", () => {
     expect([201, 202]).toContain(created.status);
     const quarantine = { id: String(field(created.json, "quarantine.id")) };
     const pendingApproval = field(created.json, "approval.id");
-    expect((await api("POST", `/v1/quarantines/${quarantine.id}/restore`, undefined, generated.IMMUNE_MCP_TOKEN)).status).toBe(403);
+    expect((await api("POST", `/v1/quarantines/${quarantine.id}/restore`, undefined, generated.FENCE_MCP_TOKEN)).status).toBe(403);
     const direct = await api("POST", `/v1/quarantines/${quarantine.id}/restore`);
     expect(direct.status).toBe(409);
     expect(field(direct.json, "error.code")).toBe("checklist_incomplete");
@@ -133,7 +133,7 @@ describe("control plane authorization", () => {
 describe("telemetry intake", () => {
   it("malformed and oversized telemetry is rejected with bounded errors", async (ctx) => {
     if (cp) return skipBecause(ctx, cp);
-    const key = generated.IMMUNE_API_KEY;
+    const key = generated.FENCE_API_KEY;
     expect((await api("POST", "/v1/telemetry", { nonsense: true }, key)).status).toBe(400);
     expect((await api("POST", "/v1/telemetry", { agentId: "x", applicationId: "another-app", sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0 }, key)).status).toBe(404);
     const huge = await http(`${CONTROL_PLANE}/v1/telemetry`, "POST", { agentId: "x", applicationId: APP_ID, sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0, pad: "x".repeat(9 * 1024 * 1024) }, key);

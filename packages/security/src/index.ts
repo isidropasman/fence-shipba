@@ -5,7 +5,7 @@ import {
   type SignatureAlgorithm,
   type SignedBundle,
   SignedBundleSchema,
-} from "@immune/policy-schema";
+} from "@fence/policy-schema";
 
 export type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 
@@ -142,7 +142,7 @@ export function pseudonymize(value: string, key: string, namespace = "id"): stri
   return `p_${createHmac("sha256", key).update(`${namespace}\0${value}`).digest("base64url").slice(0, 22)}`;
 }
 
-export function generateToken(prefix: "immune_ak" | "immune_ut" | "immune_mcp"): string {
+export function generateToken(prefix: "fence_ak" | "fence_ut" | "fence_mcp"): string {
   return `${prefix}_${randomBytes(24).toString("base64url")}`;
 }
 

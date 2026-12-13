@@ -6,11 +6,11 @@ import {
   classifyRequest,
   createFunnelState,
   summarizeFunnel,
-} from "@immune/traffic-funnel";
-import { DEFAULT_LEARNER_CONFIG, compileProfile } from "@immune/traffic-funnel/profile";
+} from "@fence/traffic-funnel";
+import { DEFAULT_LEARNER_CONFIG, compileProfile } from "@fence/traffic-funnel/profile";
 import { type ArmRun, runArm } from "./arm";
 import { composeDown, composeRecreate, waitForHttp } from "./docker";
-import { BENCH_DETECTOR_CONFIG } from "./immune-loop";
+import { BENCH_DETECTOR_CONFIG } from "./fence-loop";
 import { funnelByLabel } from "./metrics";
 import juiceShopProfile from "./profiles/juice-shop";
 import { type ArmResult, type BenchResult, renderReport } from "./report";

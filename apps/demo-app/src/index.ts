@@ -3,7 +3,7 @@ export {
   MARKER_KEY,
   POLLUTION_BODY,
   call,
-  isBlockedByImmune,
+  isBlockedByFence,
   login,
   runAnomalousSession,
   runCrossTenantExport,

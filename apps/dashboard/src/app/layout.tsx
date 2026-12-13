@@ -8,7 +8,7 @@ import { getEnv } from "@/lib/env";
 import type { AppStatus, Approval } from "@/lib/types";
 import "./globals.css";
 
-export const metadata: Metadata = { title: { default: "Immune", template: "%s · Immune" }, description: "Autonomous adaptive application security" };
+export const metadata: Metadata = { title: { default: "Fence", template: "%s · Fence" }, description: "Autonomous adaptive application security" };
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
@@ -41,7 +41,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <aside className="sidebar">
             <div className="brand">
               <span className="brand-mark" aria-hidden />
-              Immune
+              Fence
             </div>
             <AppSwitcher applications={ctx.applications.map((a) => ({ id: a.id, name: a.name, environment: a.environment }))} currentId={appId ?? null} />
             <Nav items={items} />

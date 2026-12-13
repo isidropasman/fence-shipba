@@ -1,4 +1,4 @@
-import type { VerificationJob } from "@immune/shared-types";
+import type { VerificationJob } from "@fence/shared-types";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { NeedApp } from "@/components/need-app";

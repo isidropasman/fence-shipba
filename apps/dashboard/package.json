@@ -1,5 +1,5 @@
 {
-  "name": "@immune/dashboard",
+  "name": "@fence/dashboard",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,8 +12,8 @@
     "test:smoke": "playwright test"
   },
   "dependencies": {
-    "@immune/policy-schema": "workspace:*",
-    "@immune/shared-types": "workspace:*",
+    "@fence/policy-schema": "workspace:*",
+    "@fence/shared-types": "workspace:*",
     "next": "^16.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

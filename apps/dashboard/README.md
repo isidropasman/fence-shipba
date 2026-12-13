@@ -1,12 +1,12 @@
-# @immune/dashboard
+# @fence/dashboard
 
 Management dashboard (workstream F). Next.js App Router, React 19, plain CSS design system (`src/app/globals.css`), no component kit.
 
 ```bash
-pnpm --filter @immune/dashboard dev        # http://localhost:4000
-pnpm --filter @immune/dashboard build && pnpm --filter @immune/dashboard start
-pnpm --filter @immune/dashboard typecheck
-pnpm --filter @immune/dashboard test:smoke # Playwright; reuses a server on :4000 or starts `pnpm start`
+pnpm --filter @fence/dashboard dev        # http://localhost:4000
+pnpm --filter @fence/dashboard build && pnpm --filter @fence/dashboard start
+pnpm --filter @fence/dashboard typecheck
+pnpm --filter @fence/dashboard test:smoke # Playwright; reuses a server on :4000 or starts `pnpm start`
 ```
 
 ## Configuration
@@ -15,11 +15,11 @@ Read server-side, from process env first and then the repo-root `.env.generated`
 
 | Variable | Default | Use |
 |---|---|---|
-| `IMMUNE_CONTROL_PLANE_URL` | `http://localhost:4100` | control plane base URL |
-| `IMMUNE_USER_TOKEN` | — | bearer token for every control-plane call |
-| `IMMUNE_APP_ID` | first application | application selected by default (switcher stores a cookie) |
-| `IMMUNE_DEMO_UNPROTECTED_URL` / `IMMUNE_DEMO_PROTECTED_URL` | `:4201` / `:4202` | links to the demo apps |
-| `IMMUNE_DEMO_UNPROTECTED_CONTROL_URL` / `IMMUNE_DEMO_PROTECTED_CONTROL_URL` | `:4211` / `:4212` | demo scenario endpoints (`/__demo/*`) |
+| `FENCE_CONTROL_PLANE_URL` | `http://localhost:4100` | control plane base URL |
+| `FENCE_USER_TOKEN` | — | bearer token for every control-plane call |
+| `FENCE_APP_ID` | first application | application selected by default (switcher stores a cookie) |
+| `FENCE_DEMO_UNPROTECTED_URL` / `FENCE_DEMO_PROTECTED_URL` | `:4201` / `:4202` | links to the demo apps |
+| `FENCE_DEMO_UNPROTECTED_CONTROL_URL` / `FENCE_DEMO_PROTECTED_CONTROL_URL` | `:4211` / `:4212` | demo scenario endpoints (`/__demo/*`) |
 
 ## Data flow
 

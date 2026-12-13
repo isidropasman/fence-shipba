@@ -3,8 +3,8 @@ import {
   closeWindow,
   createDetectorState,
   ingestEntries,
-} from "@immune/log-drain/detector";
-import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
+} from "@fence/log-drain/detector";
+import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
 import { pullDatadogLogs } from "../src/datadog";
 import { LAB_SYNTHETIC_TAG, labSeedDatadogLogs } from "../src/datadog-intake";
 
@@ -12,7 +12,7 @@ const WINDOW_MS = DEFAULT_DETECTOR_CONFIG.windowMs;
 const BASELINE_WINDOWS = DEFAULT_DETECTOR_CONFIG.minBaselineWindows + 1;
 const NORMAL_PER_WINDOW = 90;
 const SPIKE_REQUESTS = 130;
-const RUN_TAG_KEY = "immune_seed_run";
+const RUN_TAG_KEY = "fence_seed_run";
 const RUN_ID = /^[a-z0-9]{4,32}$/;
 
 const BROWSERS = [
@@ -91,8 +91,8 @@ async function seed(site: string): Promise<number> {
   }
   const entries = syntheticTraffic(Date.now());
   const result = await labSeedDatadogLogs({ site, apiKey }, entries, {
-    service: "immune-lab",
-    ddsource: "immune-lab",
+    service: "fence-lab",
+    ddsource: "fence-lab",
     ddtags: [`${RUN_TAG_KEY}:${runId}`],
   });
   if (!result.ok) {

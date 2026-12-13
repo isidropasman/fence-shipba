@@ -1,6 +1,6 @@
-import { newId } from "@immune/db";
-import { dependencies, inventoryImports } from "@immune/db/schema";
-import { ok } from "@immune/shared-types";
+import { newId } from "@fence/db";
+import { dependencies, inventoryImports } from "@fence/db/schema";
+import { ok } from "@fence/shared-types";
 import { z } from "zod";
 import { audit, type Ctx, fail, getApp } from "../core";
 import type { RouteFn } from "../http";

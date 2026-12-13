@@ -1,4 +1,4 @@
-import type { Incident } from "@immune/shared-types";
+import type { Incident } from "@fence/shared-types";
 import Link from "next/link";
 import { NeedApp } from "@/components/need-app";
 import { Badge, Empty, Failure, Mono, PageHeader, TabLinks, Time, containmentTone, incidentTone, severityTone } from "@/components/ui";
@@ -21,7 +21,7 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="Incidents" sub="Each incident folds repeated signals into one record: what happened, what Immune did about it, and what is still unverified." />
+      <PageHeader title="Incidents" sub="Each incident folds repeated signals into one record: what happened, what Fence did about it, and what is still unverified." />
       {!res.ok ? <Failure failure={res.error} what="incidents" /> : null}
       <TabLinks base="/incidents" current={tab} tabs={[{ key: "open", label: "Open", count: open.length }, { key: "closed", label: "Resolved & dismissed", count: closed.length }]} />
       {res.ok && rows.length === 0 ? (

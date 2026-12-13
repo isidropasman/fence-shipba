@@ -1,4 +1,4 @@
-import type { BehaviorProfile, CohortProfile, Policy } from "@immune/policy-schema";
+import type { BehaviorProfile, CohortProfile, Policy } from "@fence/policy-schema";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { LogImport } from "@/components/log-import";
@@ -54,7 +54,7 @@ export default async function BehaviorPage() {
     <>
       <PageHeader
         title="Behavior"
-        sub="What Immune has learned about how this application is normally used, the evidence behind it, and what it would treat as unusual. Nothing here is enforced until a baseline and its rules are approved."
+        sub="What Fence has learned about how this application is normally used, the evidence behind it, and what it would treat as unusual. Nothing here is enforced until a baseline and its rules are approved."
         actions={<ActionButton label="Build candidate baseline" path="/v1/baselines/build" body={{ applicationId: appId }} doneNote="Candidate built — compare it below before promoting." />}
       />
 
@@ -87,7 +87,7 @@ export default async function BehaviorPage() {
       ) : null}
 
       <Section title="Critical operations" hint="Operations marked sensitive or critical by the application or the baseline">
-        {!model || (model.sensitiveOperations.length === 0 && !reference) ? <Empty compact title="No sensitive operations identified">Operations become sensitive when events carry a sensitivity of high or critical (via immune.recordBusinessEvent or imported logs).</Empty> : (
+        {!model || (model.sensitiveOperations.length === 0 && !reference) ? <Empty compact title="No sensitive operations identified">Operations become sensitive when events carry a sensitivity of high or critical (via fence.recordBusinessEvent or imported logs).</Empty> : (
           <div className="row tight">
             {model.criticalOperations.map((o) => <Badge key={o} tone="danger" mono>{o} · critical</Badge>)}
             {model.sensitiveOperations.filter((o) => !model.criticalOperations.includes(o)).map((o) => <Badge key={o} tone="warn" mono>{o} · sensitive</Badge>)}

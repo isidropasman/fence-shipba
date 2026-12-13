@@ -1,7 +1,7 @@
-import { newId } from "@immune/db";
-import { apiTokens, policies, vulnerabilities } from "@immune/db/schema";
-import { generateToken, hashToken } from "@immune/security";
-import { TOKEN_SCOPES } from "@immune/shared-types";
+import { newId } from "@fence/db";
+import { apiTokens, policies, vulnerabilities } from "@fence/db/schema";
+import { generateToken, hashToken } from "@fence/security";
+import { TOKEN_SCOPES } from "@fence/shared-types";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { approvedPolicy, createHarness, type Harness, proposal, registerAgent } from "./harness";
@@ -16,9 +16,9 @@ afterAll(async () => {
   await h.close();
 });
 
-const operator = () => h.a.IMMUNE_USER_TOKEN;
-const tenantOwner = () => h.b.IMMUNE_USER_TOKEN;
-const app = () => h.a.IMMUNE_APP_ID;
+const operator = () => h.a.FENCE_USER_TOKEN;
+const tenantOwner = () => h.b.FENCE_USER_TOKEN;
+const app = () => h.a.FENCE_APP_ID;
 
 const ADVISORY = {
   id: "GHSA-jf85-cpcp-j695",
@@ -96,8 +96,8 @@ describe("cross-application references", () => {
     expect(own.status).toBe(201);
 
     // An MCP token confined to one application cannot name a policy of another one either.
-    const writer = generateToken("immune_mcp");
-    await h.db.db.insert(apiTokens).values({ id: newId("tok"), tenantId: h.a.IMMUNE_TENANT_ID, kind: "mcp", tokenHash: hashToken(writer), scopes: ["read", "policies:write"], applicationIds: [app()], label: "test", createdAt: Date.now() });
+    const writer = generateToken("fence_mcp");
+    await h.db.db.insert(apiTokens).values({ id: newId("tok"), tenantId: h.a.FENCE_TENANT_ID, kind: "mcp", tokenHash: hashToken(writer), scopes: ["read", "policies:write"], applicationIds: [app()], label: "test", createdAt: Date.now() });
     expect((await h.call(writer, "POST", "/v1/policies", { applicationId: app(), proposal: proposal(), supersedes: foreignPolicy.body.id })).status).toBe(404);
 
     // A link that predates the check is not honoured at activation: the other application's policy keeps enforcing.
@@ -118,7 +118,7 @@ describe("cross-application references", () => {
     const own = await h.call(operator(), "POST", "/v1/incidents", { applicationId: app(), title: "Own incident", severity: "low" });
     const agentId = await registerAgent(h, "i-telemetry");
     const record = (over: Record<string, unknown>) => ({ timestamp: Date.now(), requestId: `r-${Math.random()}`, hook: "request", policyRevision: 1, category: "application", action: "deny", mode: "enforce", enforced: true, method: "GET", normalizedRoute: "/admin/export", sessionId: "s-1", ...over });
-    const send = (enforcement: unknown[]) => h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement, droppedEvents: 0 });
+    const send = (enforcement: unknown[]) => h.call(h.a.FENCE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement, droppedEvents: 0 });
 
     expect((await send([record({ policyId: "pol_cross", incidentId: foreign.body.id })])).status).toBe(202);
     const untouched = (await h.call(operator(), "GET", `/v1/incidents/${foreign.body.id}`)).body;
@@ -136,7 +136,7 @@ describe("cross-application references", () => {
 
 describe("scopes and token handling", () => {
   it("5. a token that can request a verification cannot report its result", async () => {
-    const mcp = h.a.IMMUNE_MCP_TOKEN;
+    const mcp = h.a.FENCE_MCP_TOKEN;
     const requested = await h.call(operator(), "POST", "/v1/quarantines", { applicationId: app(), scope: { routes: ["/api/invoices/:id/export"], methods: ["GET"] }, reason: "Checklist target" });
     await h.call(operator(), "POST", `/v1/approvals/${requested.body.approval.id}/approve`, { actionHash: requested.body.approval.actionHash });
     const qid: string = requested.body.quarantine.id;
@@ -149,12 +149,12 @@ describe("scopes and token handling", () => {
     expect(attempt.body.error.message).toContain("verification:report");
 
     // Even a token row that lists the scope does not get it while it is an MCP token.
-    const greedy = generateToken("immune_mcp");
-    await h.db.db.insert(apiTokens).values({ id: newId("tok"), tenantId: h.a.IMMUNE_TENANT_ID, kind: "mcp", tokenHash: hashToken(greedy), scopes: [...TOKEN_SCOPES], applicationIds: [app()], label: "test", createdAt: Date.now() });
+    const greedy = generateToken("fence_mcp");
+    await h.db.db.insert(apiTokens).values({ id: newId("tok"), tenantId: h.a.FENCE_TENANT_ID, kind: "mcp", tokenHash: hashToken(greedy), scopes: [...TOKEN_SCOPES], applicationIds: [app()], label: "test", createdAt: Date.now() });
     expect((await h.call(greedy, "GET", "/v1/me")).body.scopes).not.toContain("verification:report");
     expect((await h.call(greedy, "POST", `/v1/verifications/${job.body.id}/result`, forged)).status).toBe(403);
-    const developer = generateToken("immune_ut");
-    await h.db.db.insert(apiTokens).values({ id: newId("tok"), tenantId: h.a.IMMUNE_TENANT_ID, kind: "user", role: "developer", tokenHash: hashToken(developer), scopes: [...TOKEN_SCOPES], label: "test", createdAt: Date.now() });
+    const developer = generateToken("fence_ut");
+    await h.db.db.insert(apiTokens).values({ id: newId("tok"), tenantId: h.a.FENCE_TENANT_ID, kind: "user", role: "developer", tokenHash: hashToken(developer), scopes: [...TOKEN_SCOPES], label: "test", createdAt: Date.now() });
     expect((await h.call(developer, "POST", `/v1/verifications/${job.body.id}/result`, forged)).status).toBe(403);
 
     expect((await h.call(operator(), "GET", `/v1/verifications/${job.body.id}`)).body.status).toBe("queued");
@@ -177,7 +177,7 @@ describe("scopes and token handling", () => {
   it("7. a token confined to some applications cannot read the tenant-wide Slack outbox", async () => {
     const incident = await h.call(operator(), "POST", "/v1/incidents", { applicationId: (await secondApplication()).id, title: "Hidden from the MCP token", severity: "critical" });
     expect(incident.status).toBe(201);
-    const denied = await h.call(h.a.IMMUNE_MCP_TOKEN, "GET", "/v1/integrations/slack/local-outbox");
+    const denied = await h.call(h.a.FENCE_MCP_TOKEN, "GET", "/v1/integrations/slack/local-outbox");
     expect(denied.status).toBe(403);
     expect(JSON.stringify(denied.body)).not.toContain("Hidden from the MCP token");
     expect((await h.call(operator(), "GET", "/v1/integrations/slack/local-outbox")).status).toBe(200);

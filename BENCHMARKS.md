@@ -1,21 +1,21 @@
 # Benchmarks
 
-**Origen de los números:** todo lo que sigue fue producido por los agentes que construyeron el producto, sobre cargas sintéticas, y está copiado de `tests/performance/RESULTS.md` y `tests/behavioral/RESULTS.md`. **No los re-ejecuté** en la revisión del 2026-12-13: el benchmark recompila `@immune/node` (cuyo `dist` usa el proceso vivo de :4202) y compite por CPU con el stack compartido y las suites en curso, así que el resultado no hubiera sido comparable. Tratarlos como indicativos, no como mediciones independientes.
+**Origen de los números:** todo lo que sigue fue producido por los agentes que construyeron el producto, sobre cargas sintéticas, y está copiado de `tests/performance/RESULTS.md` y `tests/behavioral/RESULTS.md`. **No los re-ejecuté** en la revisión del 2026-12-13: el benchmark recompila `@fence/node` (cuyo `dist` usa el proceso vivo de :4202) y compite por CPU con el stack compartido y las suites en curso, así que el resultado no hubiera sido comparable. Tratarlos como indicativos, no como mediciones independientes.
 
-Sí corrí `pnpm --filter @immune/behavioral test` (2/2 pasan); eso valida propiedades del evaluador, no regenera las cifras.
+Sí corrí `pnpm --filter @fence/behavioral test` (2/2 pasan); eso valida propiedades del evaluador, no regenera las cifras.
 
 ## Overhead del agente (tests/performance/RESULTS.md)
 
-Reproducir: `pnpm --filter @immune/performance bench` (regenera el archivo).
+Reproducir: `pnpm --filter @fence/performance bench` (regenera el archivo).
 
 Entorno declarado por el archivo: Node v22.23.4 · darwin arm64 · Apple M5 · 10 CPU lógicas · 24 GiB.
 
-Dos procesos Express idénticos, en serie; 5.000 requests de calentamiento y 40.000 medidos, 16 conexiones keep-alive en loopback. Con Immune: preload ESM, bundle firmado con 50 reglas, hooks de request e identidad, sin perfil conductual.
+Dos procesos Express idénticos, en serie; 5.000 requests de calentamiento y 40.000 medidos, 16 conexiones keep-alive en loopback. Con Fence: preload ESM, bundle firmado con 50 reglas, hooks de request e identidad, sin perfil conductual.
 
 | Variante | p50 ms | p95 ms | p99 ms | req/s | RSS final MiB | CPU µs/req |
 |---|---:|---:|---:|---:|---:|---:|
 | Express | 0.473 | 0.951 | 1.096 | 30290 | 126.8 | 38.83 |
-| Express + Immune | 0.652 | 1.445 | 1.913 | 20471 | 174.1 | 63.63 |
+| Express + Fence | 0.652 | 1.445 | 1.913 | 20471 | 174.1 | 63.63 |
 
 - Diferencia de p99: 0.817 ms. Throughput: −32 % en este escenario (30290 → 20471 req/s).
 - Microbenchmark de `evaluate()` (50 reglas, 100.000 iteraciones): p50/p95/p99 = 3.042 / 3.209 / 3.833 µs.
@@ -25,7 +25,7 @@ Limitaciones que el propio archivo declara: una sola corrida, máquina compartid
 
 ## Detección conductual (tests/behavioral/RESULTS.md)
 
-Reproducir: `pnpm --filter @immune/behavioral evaluate`.
+Reproducir: `pnpm --filter @fence/behavioral evaluate`.
 
 Tráfico SaaS **sintético**, seed 817, 30 días. Entrenamiento 1–23 ene 2026 (51.475 eventos, 4.140 sesiones); holdout 24–30 ene (17.424 eventos).
 

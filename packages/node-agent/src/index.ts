@@ -2,11 +2,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { inspectJson, patchServers, trackResponseSize, wireSize } from "@immune/instrumentation";
-import { isBlocking } from "@immune/policy-engine";
-import type { Decision, EvaluationContext, Hook } from "@immune/policy-schema";
-import type { Result, TelemetryBatch } from "@immune/shared-types";
-import { normalizeRoute, privateIds } from "@immune/telemetry";
+import { inspectJson, patchServers, trackResponseSize, wireSize } from "@fence/instrumentation";
+import { isBlocking } from "@fence/policy-engine";
+import type { Decision, EvaluationContext, Hook } from "@fence/policy-schema";
+import type { Result, TelemetryBatch } from "@fence/shared-types";
+import { normalizeRoute, privateIds } from "@fence/telemetry";
 import { Control, type Options } from "./control";
 
 export type { Options } from "./control";
@@ -29,11 +29,11 @@ interface Context {
   res: ServerResponse;
   base: Event;
   start: number;
-  blocked?: ImmuneBlockedError;
+  blocked?: FenceBlockedError;
   signals?: string[];
 }
-const blockTag = Symbol.for("@immune/node/blocked");
-export class ImmuneBlockedError extends Error {
+const blockTag = Symbol.for("@fence/node/blocked");
+export class FenceBlockedError extends Error {
   readonly [blockTag] = true;
   static override [Symbol.hasInstance](value: unknown) {
     return value instanceof Error && blockTag in value;
@@ -43,7 +43,7 @@ export class ImmuneBlockedError extends Error {
     readonly statusCode: number,
   ) {
     super("request_blocked");
-    this.name = "ImmuneBlockedError";
+    this.name = "FenceBlockedError";
   }
 }
 function blocked(c: Context, decision: Decision) {
@@ -56,7 +56,7 @@ function blocked(c: Context, decision: Decision) {
         : decision.action === "require-step-up-auth"
           ? 401
           : 403;
-  const error = new ImmuneBlockedError(c.base.requestId, status);
+  const error = new FenceBlockedError(c.base.requestId, status);
   c.blocked = error;
   if (!res.headersSent && !res.writableEnded && !res.destroyed) {
     res.statusCode = status;
@@ -72,7 +72,7 @@ function blocked(c: Context, decision: Decision) {
   } else if (!res.writableEnded) res.destroy();
   return error;
 }
-const routeTag = Symbol.for("@immune/node/route");
+const routeTag = Symbol.for("@fence/node/route");
 function frameworkRoute(req: IncomingMessage) {
   const routed = req as IncomingMessage & {
     [routeTag]?: unknown;
@@ -259,7 +259,7 @@ class Agent {
           try {
             return storage.run(c, () => Reflect.apply(emit, req, [event, ...args]) as boolean);
           } catch (error) {
-            if (error instanceof ImmuneBlockedError) return true;
+            if (error instanceof FenceBlockedError) return true;
             throw error;
           }
         };
@@ -267,11 +267,11 @@ class Agent {
           const result = next();
           if (result instanceof Promise)
             return result.catch((err: unknown) => {
-              if (!(err instanceof ImmuneBlockedError)) throw err;
+              if (!(err instanceof FenceBlockedError)) throw err;
             });
           return result;
         } catch (err) {
-          if (!(err instanceof ImmuneBlockedError)) throw err;
+          if (!(err instanceof FenceBlockedError)) throw err;
         }
       });
     if (control.enforcer.inspectBody) return inspectJson(req, control.opts.bodyLimitBytes ?? 65536, dispatch);
@@ -293,7 +293,7 @@ class Agent {
     // Without skip-override Fastify encapsulates the plugin and the hook only covers routes declared inside it.
     return Object.assign(plugin, {
       [Symbol.for("skip-override")]: true,
-      [Symbol.for("fastify.display-name")]: "@immune/node",
+      [Symbol.for("fastify.display-name")]: "@fence/node",
     });
   }
   private score(control: Control, c: Context, event: Event) {
@@ -374,7 +374,7 @@ class Agent {
     const error = this.decide(control, c, "identity");
     if (error) throw error;
   }
-  protect(action: string, meta: OperationMeta = {}): Result<void, ImmuneBlockedError> {
+  protect(action: string, meta: OperationMeta = {}): Result<void, FenceBlockedError> {
     const c = this.storage.getStore();
     const control = this.control;
     if (c && control) {
@@ -410,7 +410,7 @@ class Agent {
     if (!result.ok) throw result.error;
   }
 }
-const key = Symbol.for("@immune/node/agent/v1");
+const key = Symbol.for("@fence/node/agent/v1");
 const registry = globalThis as typeof globalThis & { [key]?: Agent };
 registry[key] ??= new Agent();
-export const immune = registry[key];
+export const fence = registry[key];

@@ -1,5 +1,5 @@
 {
-  "name": "@immune/behavioral",
+  "name": "@fence/behavioral",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,9 +9,9 @@
     "evaluate": "tsx evaluate.ts"
   },
   "dependencies": {
-    "@immune/policy-schema": "workspace:*",
-    "@immune/policy-engine": "workspace:*",
-    "@immune/shared-types": "workspace:*",
-    "@immune/behavioral-engine": "workspace:*"
+    "@fence/policy-schema": "workspace:*",
+    "@fence/policy-engine": "workspace:*",
+    "@fence/shared-types": "workspace:*",
+    "@fence/behavioral-engine": "workspace:*"
   }
 }

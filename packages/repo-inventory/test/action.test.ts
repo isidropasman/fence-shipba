@@ -14,7 +14,7 @@ const actionDir = join(here, "..", "..", "..", "integrations", "github-action");
 const scratch = mkdtempSync(join(tmpdir(), "repo-inventory-action-"));
 const actionPath = join(scratch, "action");
 const repo = join(scratch, "repo");
-const API_KEY = "immune_ak_action_0123456789";
+const API_KEY = "fence_ak_action_0123456789";
 
 const received: { url: string; authorization: string | undefined; body: string }[] = [];
 let respondWith = 202;
@@ -56,12 +56,12 @@ async function runAction(env: Record<string, string>) {
       GITHUB_REPOSITORY: "acme/ledger",
       GITHUB_SHA: secondCommit,
       GITHUB_REF: "refs/heads/main",
-      IMMUNE_ACTION_PATH: actionPath,
-      IMMUNE_DEFAULT_BRANCH: "main",
-      IMMUNE_CONTROL_PLANE_URL: baseUrl,
-      IMMUNE_APP_ID: "app_123",
-      IMMUNE_WORKING_DIRECTORY: ".",
-      IMMUNE_SOFT_FAIL: "false",
+      FENCE_ACTION_PATH: actionPath,
+      FENCE_DEFAULT_BRANCH: "main",
+      FENCE_CONTROL_PLANE_URL: baseUrl,
+      FENCE_APP_ID: "app_123",
+      FENCE_WORKING_DIRECTORY: ".",
+      FENCE_SOFT_FAIL: "false",
       ...env,
     },
   });
@@ -126,11 +126,11 @@ describe("github action run.sh", { timeout: 30_000 }, () => {
     const result = await runAction({
       GITHUB_EVENT_NAME: "pull_request",
       GITHUB_REF: "refs/pull/7/merge",
-      IMMUNE_BASE_SHA: firstCommit,
-      IMMUNE_API_KEY: API_KEY,
+      FENCE_BASE_SHA: firstCommit,
+      FENCE_API_KEY: API_KEY,
     });
     expect(result.code).toBe(0);
-    expect(result.summary).toContain("## Immune code inventory");
+    expect(result.summary).toContain("## Fence code inventory");
     expect(result.summary).toContain("2 endpoints");
     expect(result.summary).toContain(`Compared against ${firstCommit}.`);
     expect(result.summary).toContain("1 added, 0 removed, 0 changed.");
@@ -143,14 +143,14 @@ describe("github action run.sh", { timeout: 30_000 }, () => {
   });
 
   it("on a pull request without a reachable base, still reports the scan", async () => {
-    const result = await runAction({ GITHUB_EVENT_NAME: "pull_request", IMMUNE_BASE_SHA: "a".repeat(40) });
+    const result = await runAction({ GITHUB_EVENT_NAME: "pull_request", FENCE_BASE_SHA: "a".repeat(40) });
     expect(result.code).toBe(0);
     expect(result.summary).toContain("2 endpoints");
     expect(result.summary).toContain("No base commit to compare against");
   });
 
   it("on a push to the default branch, publishes the manifest with the diff", async () => {
-    const result = await runAction({ GITHUB_EVENT_NAME: "push", IMMUNE_BEFORE_SHA: firstCommit, IMMUNE_API_KEY: API_KEY });
+    const result = await runAction({ GITHUB_EVENT_NAME: "push", FENCE_BEFORE_SHA: firstCommit, FENCE_API_KEY: API_KEY });
     expect(result.code).toBe(0);
     expect(result.stdout + result.stderr).not.toContain(API_KEY);
     expect(result.summary).toContain("Published to the control plane.");
@@ -166,9 +166,9 @@ describe("github action run.sh", { timeout: 30_000 }, () => {
   });
 
   it("skips publishing cleanly when there is no api key", async () => {
-    const result = await runAction({ GITHUB_EVENT_NAME: "push", IMMUNE_BEFORE_SHA: firstCommit, IMMUNE_API_KEY: "" });
+    const result = await runAction({ GITHUB_EVENT_NAME: "push", FENCE_BEFORE_SHA: firstCommit, FENCE_API_KEY: "" });
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain("::warning title=Immune code inventory::api-key is empty");
+    expect(result.stdout).toContain("::warning title=Fence code inventory::api-key is empty");
     expect(received).toEqual([]);
   });
 
@@ -176,8 +176,8 @@ describe("github action run.sh", { timeout: 30_000 }, () => {
     const result = await runAction({
       GITHUB_EVENT_NAME: "push",
       GITHUB_REF: "refs/heads/feature",
-      IMMUNE_BEFORE_SHA: firstCommit,
-      IMMUNE_API_KEY: API_KEY,
+      FENCE_BEFORE_SHA: firstCommit,
+      FENCE_API_KEY: API_KEY,
     });
     expect(result.code).toBe(0);
     expect(received).toEqual([]);
@@ -185,15 +185,15 @@ describe("github action run.sh", { timeout: 30_000 }, () => {
 
   it("fails the step when the control plane rejects the publish, unless soft-fail is set", async () => {
     respondWith = 403;
-    const env = { GITHUB_EVENT_NAME: "push", IMMUNE_BEFORE_SHA: "0".repeat(40), IMMUNE_API_KEY: API_KEY };
+    const env = { GITHUB_EVENT_NAME: "push", FENCE_BEFORE_SHA: "0".repeat(40), FENCE_API_KEY: API_KEY };
     const hard = await runAction(env);
     expect(hard.code).toBe(1);
-    expect(hard.stdout).toContain("::error title=Immune code inventory::immune-inventory: publish failed: control plane answered 403");
+    expect(hard.stdout).toContain("::error title=Fence code inventory::fence-inventory: publish failed: control plane answered 403");
     expect(hard.stdout + hard.stderr).not.toContain(API_KEY);
 
-    const soft = await runAction({ ...env, IMMUNE_SOFT_FAIL: "true" });
+    const soft = await runAction({ ...env, FENCE_SOFT_FAIL: "true" });
     expect(soft.code).toBe(0);
-    expect(soft.stdout).toContain("::warning title=Immune code inventory::");
+    expect(soft.stdout).toContain("::warning title=Fence code inventory::");
     expect(received.length).toBe(2);
     expect(received.every((request) => !request.body.includes('"diff"'))).toBe(true);
   });
@@ -202,13 +202,13 @@ describe("github action run.sh", { timeout: 30_000 }, () => {
     const marker = join(scratch, "pwned");
     const result = await runAction({
       GITHUB_EVENT_NAME: "pull_request",
-      IMMUNE_WORKING_DIRECTORY: `$(touch ${marker})`,
-      IMMUNE_BASE_SHA: `$(touch ${marker})`,
+      FENCE_WORKING_DIRECTORY: `$(touch ${marker})`,
+      FENCE_BASE_SHA: `$(touch ${marker})`,
     });
     expect(result.code).toBe(1);
     expect(existsSync(marker)).toBe(false);
 
-    const escaping = await runAction({ GITHUB_EVENT_NAME: "pull_request", IMMUNE_WORKING_DIRECTORY: "../outside" });
+    const escaping = await runAction({ GITHUB_EVENT_NAME: "pull_request", FENCE_WORKING_DIRECTORY: "../outside" });
     expect(escaping.code).toBe(1);
     expect(escaping.stdout).toContain("working-directory must be a relative path inside the workspace");
   });

@@ -1,2 +1,2 @@
-import { immune } from "./index";
-void immune.initialize();
+import { fence } from "./index";
+void fence.initialize();

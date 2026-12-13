@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createServer } from "node:net";
-import type { Result } from "@immune/shared-types";
+import type { Result } from "@fence/shared-types";
 
 export interface CommandFailure {
   reason: "spawn-error" | "non-zero-exit" | "timeout";

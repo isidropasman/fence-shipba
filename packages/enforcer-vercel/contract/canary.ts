@@ -10,7 +10,7 @@ export interface CanaryOutcome {
   lines: string[];
 }
 
-const SENTINEL_POLICY = "immune-contract-sentinel";
+const SENTINEL_POLICY = "fence-contract-sentinel";
 
 export async function runVercelCanary(
   env: Readonly<Record<string, string | undefined>>,
@@ -68,7 +68,7 @@ export async function runVercelCanary(
   lines.push(
     rejected
       ? `parser: REJECTED by the config schema of src/index.ts (${status.error ?? "no detail"})`
-      : `parser: accepted by the config schema of src/index.ts (${owned} rule(s) named immune-*)`,
+      : `parser: accepted by the config schema of src/index.ts (${owned} rule(s) named fence-*)`,
   );
   lines.push(...formatReport(report));
   if (rejected || isBroken(report)) {
@@ -77,7 +77,7 @@ export async function runVercelCanary(
   }
   if (report.unknown.length > 0) {
     lines.push(
-      "UNKNOWN FIELDS: the parser still accepts the response; review them and extend contract/vercel-contract.ts. An unknown key inside conditionGroup or action of an immune-* rule makes that rule read as drifted",
+      "UNKNOWN FIELDS: the parser still accepts the response; review them and extend contract/vercel-contract.ts. An unknown key inside conditionGroup or action of an fence-* rule makes that rule read as drifted",
     );
     return finish(3);
   }

@@ -1,6 +1,6 @@
-import { createDb, type DbHandle } from "@immune/db";
-import { createScratchDatabase } from "@immune/db/migrate";
-import { seed, type SeedResult } from "@immune/db/seed";
+import { createDb, type DbHandle } from "@fence/db";
+import { createScratchDatabase } from "@fence/db/migrate";
+import { seed, type SeedResult } from "@fence/db/seed";
 import pino from "pino";
 import type { Config } from "../src/core";
 import { buildControlPlane, type ControlPlane } from "../src/server";
@@ -25,7 +25,7 @@ export async function createHarness(options: { externalFetch?: typeof fetch; con
   const clock = { now: Date.now() };
   const cp = await buildControlPlane({
     // Tenant "demo"'s owner is the platform operator; tenant "other"'s owner is an ordinary tenant owner.
-    config: { databaseUrl: scratch.url, rateLimitPerMinute: { user: 100_000, agent: 100_000 }, platformOperators: [a.IMMUNE_PLATFORM_OPERATORS], externalSyncWaitMs: 5000, ...options.config },
+    config: { databaseUrl: scratch.url, rateLimitPerMinute: { user: 100_000, agent: 100_000 }, platformOperators: [a.FENCE_PLATFORM_OPERATORS], externalSyncWaitMs: 5000, ...options.config },
     externalFetch: options.externalFetch,
     logger: pino({ level: "silent" }),
     now: () => clock.now,
@@ -84,8 +84,8 @@ export const registerBody = (applicationId: string, instanceId: string) => ({
 });
 
 export async function approvedPolicy(h: Harness, over: Record<string, unknown> = {}): Promise<{ id: string; approvalId: string }> {
-  const t = h.a.IMMUNE_USER_TOKEN;
-  const created = await h.call(t, "POST", "/v1/policies", { applicationId: h.a.IMMUNE_APP_ID, proposal: proposal(over) });
+  const t = h.a.FENCE_USER_TOKEN;
+  const created = await h.call(t, "POST", "/v1/policies", { applicationId: h.a.FENCE_APP_ID, proposal: proposal(over) });
   if (created.status !== 201) throw new Error(`create policy: ${created.status} ${JSON.stringify(created.body)}`);
   const id: string = created.body.id;
   const validated = await h.call(t, "POST", `/v1/policies/${id}/validate`);
@@ -98,10 +98,10 @@ export async function approvedPolicy(h: Harness, over: Record<string, unknown> =
 }
 
 export async function registerAgent(h: Harness, instanceId: string): Promise<string> {
-  const res = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/agents/register", registerBody(h.a.IMMUNE_APP_ID, instanceId));
+  const res = await h.call(h.a.FENCE_API_KEY, "POST", "/v1/agents/register", registerBody(h.a.FENCE_APP_ID, instanceId));
   if (res.status !== 200) throw new Error(`register: ${res.status} ${JSON.stringify(res.body)}`);
   return res.body.agentId;
 }
 
 export const ack = (h: Harness, agentId: string, revision: number, status: string) =>
-  h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/policy-bundles/ack", { agentId, applicationId: h.a.IMMUNE_APP_ID, revision, status, at: h.clock.now });
+  h.call(h.a.FENCE_API_KEY, "POST", "/v1/policy-bundles/ack", { agentId, applicationId: h.a.FENCE_APP_ID, revision, status, at: h.clock.now });

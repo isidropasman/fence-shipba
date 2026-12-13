@@ -1,7 +1,7 @@
-# @immune/log-sources
+# @fence/log-sources
 
 Fuentes de logs HTTP además del drain de Vercel. Todas producen el mismo `NormalizedLogEntry` de
-`@immune/log-drain/vercel` y alimentan el mismo detector (`@immune/log-drain/detector`). Sin base de
+`@fence/log-drain/vercel` y alimentan el mismo detector (`@fence/log-drain/detector`). Sin base de
 datos y sin estado: la red sólo aparece en el cliente de Datadog, con `fetch` inyectable.
 
 ```
@@ -11,13 +11,13 @@ NDJSON / JSON cualquiera ── parseGenericLogs ──────────�
 
 | Subpath | Qué exporta |
 |---|---|
-| `@immune/log-sources/datadog` | `pullDatadogLogs`, `searchDatadogLogs`, `normalizeDatadogEvents`, `mapDatadogEvent`, `datadogFieldMappingSchema`, `DEFAULT_DATADOG_FIELD_MAPPING` |
-| `@immune/log-sources/datadog-intake` | `labSeedDatadogLogs`, `buildLabIntakeBatches`, `LAB_SYNTHETIC_TAG` — **utilidad de laboratorio** |
-| `@immune/log-sources/generic` | `parseGenericLogs`, `mapGenericRecord` |
-| `@immune/log-sources/fields` | `fieldMappingSchema`, `readPath`, `readFirst` |
-| `@immune/log-sources/normalize` | `normalizeFields`, `extractPath`, `parseTimestamp` |
-| `@immune/log-sources/datadog-site` | `DATADOG_SITES`, `parseDatadogSite` |
-| `@immune/log-sources/datadog-http` | `DatadogError`, `FetchLike` |
+| `@fence/log-sources/datadog` | `pullDatadogLogs`, `searchDatadogLogs`, `normalizeDatadogEvents`, `mapDatadogEvent`, `datadogFieldMappingSchema`, `DEFAULT_DATADOG_FIELD_MAPPING` |
+| `@fence/log-sources/datadog-intake` | `labSeedDatadogLogs`, `buildLabIntakeBatches`, `LAB_SYNTHETIC_TAG` — **utilidad de laboratorio** |
+| `@fence/log-sources/generic` | `parseGenericLogs`, `mapGenericRecord` |
+| `@fence/log-sources/fields` | `fieldMappingSchema`, `readPath`, `readFirst` |
+| `@fence/log-sources/normalize` | `normalizeFields`, `extractPath`, `parseTimestamp` |
+| `@fence/log-sources/datadog-site` | `DATADOG_SITES`, `parseDatadogSite` |
+| `@fence/log-sources/datadog-http` | `DatadogError`, `FetchLike` |
 
 ## Datadog: pull por la Logs Search API
 
@@ -63,7 +63,7 @@ Cada atributo se busca anidado (`{ http: { method } }`), como clave con puntos (
 mezclado. El remapeo es declarativo: cada campo acepta un path o una lista que se prueba en orden.
 
 ```ts
-import { datadogFieldMappingSchema, pullDatadogLogs } from "@immune/log-sources/datadog";
+import { datadogFieldMappingSchema, pullDatadogLogs } from "@fence/log-sources/datadog";
 
 const mapping = datadogFieldMappingSchema.parse({
   ip: ["req.forwarded_for", "req.remote_addr"],
@@ -98,10 +98,10 @@ Referencia: <https://docs.datadoghq.com/account_management/api-app-keys/>.
 ## Datadog: sembrar una cuenta de prueba (laboratorio)
 
 `labSeedDatadogLogs` manda `NormalizedLogEntry[]` a `POST https://http-intake.logs.<site>/api/v2/logs`
-(sección *Send logs* de la misma doc) con `DD-API-KEY`. **No es parte del producto**: Immune nunca escribe
+(sección *Send logs* de la misma doc) con `DD-API-KEY`. **No es parte del producto**: Fence nunca escribe
 en el Datadog de un cliente. Existe para que una cuenta vacía tenga logs HTTP que el pull pueda leer.
 
-- Todo log sembrado lleva el tag `immune_synthetic:true` (`LAB_SYNTHETIC_TAG`), que no se puede quitar.
+- Todo log sembrado lleva el tag `fence_synthetic:true` (`LAB_SYNTHETIC_TAG`), que no se puede quitar.
 - Límites documentados: 5 MB por payload sin comprimir, 1000 logs por array, 1 MB por log, y fecha hasta
   18 horas en el pasado. Los defaults (`DATADOG_INTAKE_LIMITS`) quedan por debajo: 4 MB, 1000 logs, 256 KB
   y 17 horas. Lo que no entra se cuenta en `skipped` (`tooOld`, `inFuture`, `oversized`) y no se envía.
@@ -113,8 +113,8 @@ en el Datadog de un cliente. Existe para que una cuenta vacía tenga logs HTTP q
 Vía de escape para cualquier otra fuente.
 
 ```ts
-import { fieldMappingSchema } from "@immune/log-sources/fields";
-import { parseGenericLogs } from "@immune/log-sources/generic";
+import { fieldMappingSchema } from "@fence/log-sources/fields";
+import { parseGenericLogs } from "@fence/log-sources/generic";
 
 const mapping = fieldMappingSchema.parse({
   timestamp: "ts",
@@ -137,7 +137,7 @@ del detector.
 
 `normalizeFields` es el único lugar donde un valor externo se convierte en `NormalizedLogEntry`:
 
-- IP validada como IPv4 o IPv6 con `parseIp` de `@immune/log-drain/ip` (una lista `a, b` no pasa).
+- IP validada como IPv4 o IPv6 con `parseIp` de `@fence/log-drain/ip` (una lista `a, b` no pasa).
 - Path separado de query y fragmento; acepta path o URL `http(s)` absoluta; truncado a 2048.
 - Método contra lista conocida (GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, CONNECT, TRACE).
 - Status entero entre 100 y 599.
@@ -160,7 +160,7 @@ DD_API_KEY=... DD_APP_KEY=... DD_SITE=datadoghq.com pnpm datadog:pull --run <id>
   198.51.100.0/24 con user agent de `sqlmap` contra `/.env`, `/wp-login.php`, `/.git/config` y
   `/admin/config.php`. Los tres rangos son de documentación (RFC 5737). Imprime el `--run` y el
   `--expect` para el paso siguiente.
-- `pull` busca `immune_synthetic:true immune_seed_run:<id>` en las últimas 3 horas, reintenta mientras
+- `pull` busca `fence_synthetic:true fence_seed_run:<id>` en las últimas 3 horas, reintenta mientras
   falten eventos (`--attempts`, default 8; `--wait-ms`, default 15000), normaliza, pasa todo por el
   detector con su configuración default y lista los hallazgos. Sale con 0 si hubo al menos uno.
 
@@ -173,7 +173,7 @@ deduplican por origen en `log_drain_proposals`, sin importar la fuente). Contrat
 - `POST /v1/integrations/datadog/log-sources` registra la fuente y hace una búsqueda de prueba de un
   evento antes de guardar: un 400/401/403 de Datadog se devuelve en el momento. `GET` lista con contadores
   y estado del pull; `DELETE …/:id` borra credenciales, cursor y estado. No hay endpoint público de
-  ingesta: Immune es quien llama a Datadog.
+  ingesta: Fence es quien llama a Datadog.
 - El job `log-source-pull` del worker corre cada 15 s y toma las fuentes con `next_pull_at` vencido, bajo
   el lock del drain. Busca `[cursor − solape, ahora − margen de indexación]` (120 s y 60 s por default),
   descarta por `id` los eventos ya vistos en el solape, y pasa las entradas al mismo detector y al mismo
@@ -208,7 +208,7 @@ corrió. Supuestos que la corrida tiene que confirmar:
   (`http`, `network`) como atributos y que la búsqueda los devuelve en `attributes.attributes`; la doc de
   intake no lo afirma. También que `timestamp` en ISO 8601 se toma como fecha oficial del log (está en la
   lista de atributos de fecha por default de los pipelines).
-- **Búsqueda por tag.** Se asume que `immune_synthetic:true immune_seed_run:<id>` matchea los `ddtags`
+- **Búsqueda por tag.** Se asume que `fence_synthetic:true fence_seed_run:<id>` matchea los `ddtags`
   enviados por intake.
 - **Indexación.** Se asume que la cuenta trial indexa los logs recibidos (índice default sin filtros de
   exclusión) y que quedan buscables dentro de los ~2 minutos de reintentos de `pull`.

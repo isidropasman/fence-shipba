@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { logDrains, policies } from "@immune/db/schema";
+import { logDrains, policies } from "@fence/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SecurityEvent } from "../src/events";
@@ -28,7 +28,7 @@ beforeAll(async () => {
   h = await createHarness({ externalFetch: vercel.fetch, config: { logDrain: { maxBodyBytes: 1024 * 1024, maxBatchesPerMinute: 60, idleCloseMs: 120_000, geoRanges: JSON.stringify(GEO), geoRangesFile: null } } });
   // The bus fans out through the shared Redis: other suites and a running stack publish on it too.
   h.cp.ctx.events.subscribe((e) => {
-    if (e.tenantId === h.a.IMMUNE_TENANT_ID) events.push(e);
+    if (e.tenantId === h.a.FENCE_TENANT_ID) events.push(e);
   });
   // Every log window is already over by the harness clock, as it would be for a drain delivering real traffic.
   t0 = Math.floor(h.clock.now / WINDOW_MS) * WINDOW_MS - 100 * WINDOW_MS;
@@ -38,8 +38,8 @@ afterAll(async () => {
   await vercel.close();
 });
 
-const user = () => h.a.IMMUNE_USER_TOKEN;
-const app = () => h.a.IMMUNE_APP_ID;
+const user = () => h.a.FENCE_USER_TOKEN;
+const app = () => h.a.FENCE_APP_ID;
 
 interface Hit {
   ip: string;
@@ -98,7 +98,7 @@ interface ProposalItem {
   policy: { status: string };
 }
 const proposals = async (token = user()): Promise<ProposalItem[]> => (await h.call(token, "GET", "/v1/integrations/vercel/log-drains/proposals")).body.items;
-const policyCount = async () => (await h.db.db.select({ id: policies.id }).from(policies).where(eq(policies.tenantId, h.a.IMMUNE_TENANT_ID))).length;
+const policyCount = async () => (await h.db.db.select({ id: policies.id }).from(policies).where(eq(policies.tenantId, h.a.FENCE_TENANT_ID))).length;
 
 describe("log drain registration", () => {
   it("shows the ingest URL and secret once, lists counters without the secret, and is tenant-scoped", async () => {
@@ -118,8 +118,8 @@ describe("log drain registration", () => {
     const given = await h.call(user(), "POST", "/v1/integrations/vercel/log-drains", { applicationId: app(), secret: "s".repeat(40) });
     expect(given.body.secret).toBe("s".repeat(40));
 
-    expect((await h.call(user(), "POST", "/v1/integrations/vercel/log-drains", { applicationId: h.b.IMMUNE_APP_ID })).status).toBe(404);
-    expect((await h.call(h.a.IMMUNE_MCP_TOKEN, "POST", "/v1/integrations/vercel/log-drains", { applicationId: app() })).status).toBe(403);
+    expect((await h.call(user(), "POST", "/v1/integrations/vercel/log-drains", { applicationId: h.b.FENCE_APP_ID })).status).toBe(404);
+    expect((await h.call(h.a.FENCE_MCP_TOKEN, "POST", "/v1/integrations/vercel/log-drains", { applicationId: app() })).status).toBe(403);
     expect((await h.call(null, "POST", "/v1/integrations/vercel/log-drains", { applicationId: app() })).status).toBe(401);
   });
 });
@@ -208,7 +208,7 @@ describe("log drain detection to policy proposals", () => {
     expect(proposal).toMatchObject({ drainId: drain.id, applicationId: app(), kind: "cidr", value: "203.0.113.0/24", rules: ["new-origin"], suggestedAction: "challenge", requiresReview: true, occurrences: 1, external: [] });
     expect(proposal?.evidence).toMatchObject({ windowStart: t0 + 14 * WINDOW_MS, windowEnd: t0 + 15 * WINDOW_MS, sampleCount: 200, observed: { requests: 200, total: 500, share: 0.4 }, baseline: { requests: 0, share: 0, windows: 14 } });
     expect(proposal?.policy).toMatchObject({ status: "DRAFT", mode: "enforce", action: { type: "deny" }, scope: {}, conditions: { field: "request.ip", operator: "in-cidr", value: ["203.0.113.0/24"] } });
-    expect(JSON.stringify(proposal)).not.toContain(h.a.IMMUNE_TENANT_ID);
+    expect(JSON.stringify(proposal)).not.toContain(h.a.FENCE_TENANT_ID);
 
     expect(await policyCount()).toBe(before + 1);
     const policy = (await h.call(user(), "GET", `/v1/policies/${proposal?.policyId}`)).body;
@@ -222,7 +222,7 @@ describe("log drain detection to policy proposals", () => {
 
     const finding = events.filter((e) => e.type === "log-drain.finding");
     expect(finding).toHaveLength(1);
-    expect(finding[0]).toMatchObject({ tenantId: h.a.IMMUNE_TENANT_ID, applicationId: app(), data: { drainId: drain.id, policyId: proposal?.policyId, kind: "cidr", value: "203.0.113.0/24", deduplicated: false } });
+    expect(finding[0]).toMatchObject({ tenantId: h.a.FENCE_TENANT_ID, applicationId: app(), data: { drainId: drain.id, policyId: proposal?.policyId, kind: "cidr", value: "203.0.113.0/24", deduplicated: false } });
     const batches = events.filter((e) => e.type === "log-drain.batch");
     expect(batches).toHaveLength(2);
     expect(batches[1]?.data).toMatchObject({ received: 500, accepted: 500, skipped: 0, findings: 1, sampleOmitted: 480 });
@@ -255,7 +255,7 @@ describe("log drain detection to policy proposals", () => {
   });
 
   it("keeps drains, proposals and ingest of one tenant away from another", async () => {
-    const other = h.b.IMMUNE_USER_TOKEN;
+    const other = h.b.FENCE_USER_TOKEN;
     expect((await h.call(other, "GET", "/v1/integrations/vercel/log-drains")).body.items).toEqual([]);
     expect(await proposals(other)).toEqual([]);
     // Naming another tenant's application filters to nothing, as on every other list route.
@@ -265,7 +265,7 @@ describe("log drain detection to policy proposals", () => {
     const [mine] = await proposals();
     expect((await h.call(other, "GET", `/v1/policies/${mine?.policyId}`)).status).toBe(404);
 
-    const theirs = await createDrain(other, h.b.IMMUNE_APP_ID);
+    const theirs = await createDrain(other, h.b.FENCE_APP_ID);
     const body = ndjson(normalWindow(0));
     // Another tenant's secret does not open this drain.
     expect((await post(drain, body, sign(body, theirs.secret))).status).toBe(403);
@@ -344,8 +344,8 @@ describe("log drain proposal to the customer's firewall", () => {
     expect(agent).toMatchObject({ suggestedAction: "deny", policy: { status: "DRAFT", conditions: { field: "request.userAgent", operator: "contains", value: "sqlmap" } } });
 
     // Nothing reaches the firewall while the proposals are drafts.
-    const immuneRules = () => vercel.rules.filter((r) => String(r.name).startsWith("immune-"));
-    expect(immuneRules()).toHaveLength(0);
+    const fenceRules = () => vercel.rules.filter((r) => String(r.name).startsWith("fence-"));
+    expect(fenceRules()).toHaveLength(0);
 
     const enforce = async (policyId: string) => {
       expect((await h.call(user(), "POST", `/v1/policies/${policyId}/enforce`)).status).toBe(409);
@@ -364,8 +364,8 @@ describe("log drain proposal to the customer's firewall", () => {
     const enforcedNetwork = await enforce(network.policyId);
     expect(enforcedNetwork.policy.status).toBe("ENFORCING");
     expect(enforcedNetwork.external).toEqual([expect.objectContaining({ provider: "vercel", status: "active", resourceId: expect.any(String) })]);
-    expect(immuneRules()).toHaveLength(1);
-    const networkRule = immuneRules()[0] as { id: string; action: unknown; conditionGroup: { conditions: { type: string; op: string; value: unknown }[] }[] };
+    expect(fenceRules()).toHaveLength(1);
+    const networkRule = fenceRules()[0] as { id: string; action: unknown; conditionGroup: { conditions: { type: string; op: string; value: unknown }[] }[] };
     expect(networkRule.id).toBe(enforcedNetwork.external[0].resourceId);
     expect(networkRule.conditionGroup).toHaveLength(2);
     for (const group of networkRule.conditionGroup) {

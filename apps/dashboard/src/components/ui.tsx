@@ -1,5 +1,5 @@
-import type { Policy, PolicyScope } from "@immune/policy-schema";
-import type { IncidentState, QuarantineState, Severity } from "@immune/shared-types";
+import type { Policy, PolicyScope } from "@fence/policy-schema";
+import type { IncidentState, QuarantineState, Severity } from "@fence/shared-types";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { ApiFailure } from "@/lib/cp";

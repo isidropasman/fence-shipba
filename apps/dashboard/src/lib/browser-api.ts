@@ -1,4 +1,4 @@
-import { ApiErrorSchema, type Result, err, ok } from "@immune/shared-types";
+import { ApiErrorSchema, type Result, err, ok } from "@fence/shared-types";
 
 function describe(status: number, body: unknown): string {
   const parsed = ApiErrorSchema.safeParse(body);

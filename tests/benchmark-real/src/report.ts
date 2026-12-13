@@ -1,5 +1,5 @@
-import type { AppProfile } from "@immune/traffic-funnel/profile";
-import type { AppliedRule, LearningOutcome, UnappliedProposal } from "./immune-loop";
+import type { AppProfile } from "@fence/traffic-funnel/profile";
+import type { AppliedRule, LearningOutcome, UnappliedProposal } from "./fence-loop";
 import type { ArmMetrics, FunnelByLabel, GroupMetrics } from "./metrics";
 
 export interface ArmResult {
@@ -78,13 +78,13 @@ export function renderReport(result: BenchResult): string {
     .sort();
   const out: string[] = [];
   out.push(
-    "# Benchmark real: protección genérica vs. reglas de Immune",
+    "# Benchmark real: protección genérica vs. reglas de Fence",
     "",
     `Corrida del ${result.startedAt}. Aplicación: ${result.target.profile} (${result.target.image ?? result.target.upstream}). Semilla ${result.parameters.seed}, tope de ${result.parameters.ratePerSecond} req/s.`,
-    "Todos los números salen de esta corrida; nada está estimado. Generado por `pnpm --filter @immune/benchmark-real bench`.",
+    "Todos los números salen de esta corrida; nada está estimado. Generado por `pnpm --filter @fence/benchmark-real bench`.",
     "",
     "- **Antes**: el borde de laboratorio con el set genérico de `src/generic-rules.ts` (aproximación local, no un WAF comercial).",
-    "- **Después**: el mismo set genérico más las reglas que Immune deriva de los logs (allowlist de endpoints aprendida, bans por IP, bloqueos por red o user agent). En esta corrida se aplican solas; en el producto cada una es una propuesta que pasa por aprobación humana.",
+    "- **Después**: el mismo set genérico más las reglas que Fence deriva de los logs (allowlist de endpoints aprendida, bans por IP, bloqueos por red o user agent). En esta corrida se aplican solas; en el producto cada una es una propuesta que pasa por aprobación humana.",
     "",
     "## Resumen",
     "",
@@ -145,7 +145,7 @@ export function renderReport(result: BenchResult): string {
   for (const rule of after.appliedRules) byKind.set(rule.kind, (byKind.get(rule.kind) ?? 0) + 1);
   out.push(
     "",
-    "## Reglas que generó Immune",
+    "## Reglas que generó Fence",
     "",
     `Aprendizaje: ${after.learning.learnedFrom} requests legítimos (${after.learning.skippedDeniedAtEdge} descartados por bloqueados en el borde, ${after.learning.skippedSignatureHit} por firma) → ${after.learning.endpointsLearned} endpoints conocidos.`,
     "",
@@ -153,7 +153,7 @@ export function renderReport(result: BenchResult): string {
     "|---|---:|",
     ...[...byKind].map(([kind, count]) => `| ${kind} | ${count} |`),
     "",
-    `Propuestas del detector de \`@immune/log-drain\` que no se aplicaron: ${after.proposals.length}.`,
+    `Propuestas del detector de \`@fence/log-drain\` que no se aplicaron: ${after.proposals.length}.`,
   );
   for (const proposal of after.proposals.slice(0, 10)) {
     out.push(
@@ -188,7 +188,7 @@ export function renderReport(result: BenchResult): string {
     "- El corpus de ataque es acotado y lo escribió el mismo equipo que las reglas. No incluye evasión deliberada del set genérico ni ataques lentos y distribuidos por debajo del umbral de ban.",
     "- Autorización rota y lógica de negocio usan endpoints y métodos válidos con datos válidos: ninguna regla de borde las distingue. Sólo se frenan si la IP ya estaba baneada por otra cosa.",
     "- El éxito de XSS reflejado no se verifica (haría falta un browser); se reporta sólo si el request fue bloqueado.",
-    "- Las ventanas del detector de `@immune/log-drain` se achicaron para una corrida de segundos (ver `BENCH_DETECTOR_CONFIG`); los umbrales de proporción son los de producción.",
+    "- Las ventanas del detector de `@fence/log-drain` se achicaron para una corrida de segundos (ver `BENCH_DETECTOR_CONFIG`); los umbrales de proporción son los de producción.",
     "- Un log drain real de Vercel no trae query string normalizada por `parseVercelLogDrain`, ni content-type ni tamaño del request: las firmas sobre query y las reglas de forma del piso 3 acá usan campos que hoy sólo ve el proxy de laboratorio.",
     "- El orden entre sesiones depende de tiempos de respuesta reales: el plan de requests es idéntico entre corridas, los conteos pueden variar en unas pocas unidades.",
     "",

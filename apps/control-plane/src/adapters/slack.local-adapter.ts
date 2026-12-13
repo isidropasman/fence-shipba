@@ -1,6 +1,6 @@
-import type { Db } from "@immune/db";
-import { newId } from "@immune/db";
-import { slackOutbox } from "@immune/db/schema";
+import type { Db } from "@fence/db";
+import { newId } from "@fence/db";
+import { slackOutbox } from "@fence/db/schema";
 import type { SlackMessage } from "./slack";
 
 /**

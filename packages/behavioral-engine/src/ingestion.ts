@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import { type BehavioralEvent, BehavioralEventSchema } from "@immune/shared-types";
+import { type BehavioralEvent, BehavioralEventSchema } from "@fence/shared-types";
 import { parse } from "csv-parse/sync";
 
 export type ImportedEvent = BehavioralEvent & { resourceTenantId?: string };

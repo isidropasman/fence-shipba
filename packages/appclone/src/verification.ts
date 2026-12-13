@@ -1,7 +1,7 @@
-import { validatePolicyStatic } from "@immune/policy-engine";
-import { BUNDLE_SCHEMA_VERSION, BundledPolicySchema, type PolicyBundle } from "@immune/policy-schema";
-import { generateSigningKey, newNonce, signBundle } from "@immune/security";
-import type { VerificationJob, VerificationResult } from "@immune/shared-types";
+import { validatePolicyStatic } from "@fence/policy-engine";
+import { BUNDLE_SCHEMA_VERSION, BundledPolicySchema, type PolicyBundle } from "@fence/policy-schema";
+import { generateSigningKey, newNonce, signBundle } from "@fence/security";
+import type { VerificationJob, VerificationResult } from "@fence/shared-types";
 import type { ReplayEnvelope } from "./envelope";
 import { type HarnessPlan, type HarnessResult, PLAN_ENV, RESULT_PREFIX } from "./harness/protocol";
 import { type SandboxRunner, type SandboxSpec, syntheticAgentKey } from "./runner";
@@ -17,7 +17,7 @@ export interface SandboxTarget {
   appPort: number;
   controlPort: number;
   readyPath: string;
-  /** NODE_OPTIONS that preload the runtime agent, e.g. `--require @immune/node/register`. */
+  /** NODE_OPTIONS that preload the runtime agent, e.g. `--require @fence/node/register`. */
   agentNodeOptions: string;
   appVersion: string;
   deploymentId: string;
@@ -125,7 +125,7 @@ function specFor(ctx: VerificationContext, target: SandboxTarget, plan: HarnessP
 
 function planFor(target: SandboxTarget, envelopes: ReplayEnvelope[], agent?: HarnessPlan["agent"]): HarnessPlan {
   return {
-    app: { command: target.command, env: { ...target.env, IMMUNE_APP_VERSION: target.appVersion, IMMUNE_DEPLOYMENT_ID: target.deploymentId, IMMUNE_CACHE_DIR: "/tmp/appclone-immune-cache" }, appPort: target.appPort, controlPort: target.controlPort, readyPath: target.readyPath },
+    app: { command: target.command, env: { ...target.env, FENCE_APP_VERSION: target.appVersion, FENCE_DEPLOYMENT_ID: target.deploymentId, FENCE_CACHE_DIR: "/tmp/appclone-fence-cache" }, appPort: target.appPort, controlPort: target.controlPort, readyPath: target.readyPath },
     agent,
     envelopes,
     startTimeoutMs: 20_000,

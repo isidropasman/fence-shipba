@@ -455,15 +455,15 @@
           "attack": 23,
           "legit": 0
         },
-        "immune.ip-ban": {
+        "fence.ip-ban": {
           "attack": 502,
           "legit": 0
         },
-        "immune.route-allowlist": {
+        "fence.route-allowlist": {
           "attack": 77,
           "legit": 6
         },
-        "immune.cidr:10.66.5.0/24": {
+        "fence.cidr:10.66.5.0/24": {
           "attack": 10,
           "legit": 0
         },
@@ -475,7 +475,7 @@
           "attack": 1,
           "legit": 0
         },
-        "immune.cidr:10.66.3.0/24": {
+        "fence.cidr:10.66.3.0/24": {
           "attack": 15,
           "legit": 0
         },
@@ -490,19 +490,19 @@
       },
       "legitBlockedSamples": [
         {
-          "rule": "immune.route-allowlist",
+          "rule": "fence.route-allowlist",
           "method": "GET",
           "path": "/api/Deliverys",
           "count": 3
         },
         {
-          "rule": "immune.route-allowlist",
+          "rule": "fence.route-allowlist",
           "method": "GET",
           "path": "/api/Feedbacks/",
           "count": 2
         },
         {
-          "rule": "immune.route-allowlist",
+          "rule": "fence.route-allowlist",
           "method": "GET",
           "path": "/rest/track-order/9951-abc",
           "count": 1

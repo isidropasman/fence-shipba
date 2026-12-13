@@ -5,9 +5,9 @@ import { Agent, createServer, get } from "node:http";
 import { arch, cpus, platform, release, totalmem } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import { compilePolicies, evaluate } from "@immune/policy-engine";
-import type { BundledPolicy, EvaluationContext } from "@immune/policy-schema";
-import { generateSigningKey, newNonce, signBundle } from "@immune/security";
+import { compilePolicies, evaluate } from "@fence/policy-engine";
+import type { BundledPolicy, EvaluationContext } from "@fence/policy-schema";
+import { generateSigningKey, newNonce, signBundle } from "@fence/security";
 
 const policies: BundledPolicy[] = Array.from({ length: 50 }, (_, i) => ({
   id: `bench-${i}`,
@@ -116,14 +116,14 @@ async function load(port: number, n: number, agent: Agent) {
 }
 async function run(enabled: boolean, url: string, cache: string) {
   const child = fork(new URL("./server.mjs", import.meta.url), [], {
-    execArgv: enabled ? ["--import", "@immune/node/register"] : [],
+    execArgv: enabled ? ["--import", "@fence/node/register"] : [],
     env: {
       ...process.env,
-      IMMUNE_CONTROL_PLANE_URL: url,
-      IMMUNE_CACHE_DIR: cache,
-      IMMUNE_API_KEY: "benchmark",
-      IMMUNE_APP_ID: "bench",
-      IMMUNE_BENCH: enabled ? "1" : "0",
+      FENCE_CONTROL_PLANE_URL: url,
+      FENCE_CACHE_DIR: cache,
+      FENCE_API_KEY: "benchmark",
+      FENCE_APP_ID: "bench",
+      FENCE_BENCH: enabled ? "1" : "0",
     },
   });
   const agent = new Agent({ keepAlive: true, maxSockets: concurrency });
@@ -161,7 +161,7 @@ await once(plane, "listening");
 const address = plane.address();
 if (!address || typeof address === "string") throw new Error("Missing address");
 const url = `http://127.0.0.1:${address.port}`;
-const cache = await mkdtemp(join(process.cwd(), ".immune-bench-"));
+const cache = await mkdtemp(join(process.cwd(), ".fence-bench-"));
 try {
   const base = await run(false, url, cache);
   const protectedRun = await run(true, url, cache);
@@ -170,9 +170,9 @@ try {
   const row = (label: string, r: typeof base) =>
     `| ${[label, ...r.latency, r.rps, r.rss, r.cpu].join(" | ")} |`;
   const output = [
-    "# Benchmark local de Immune",
+    "# Benchmark local de Fence",
     "",
-    "Para repetirlo desde la raíz, ejecutá `pnpm --filter @immune/performance bench`. El comando vuelve a generar este archivo.",
+    "Para repetirlo desde la raíz, ejecutá `pnpm --filter @fence/performance bench`. El comando vuelve a generar este archivo.",
     "",
     [
       process.version,
@@ -184,12 +184,12 @@ try {
       `${(totalmem() / 1073741824).toFixed(1)} GiB RAM`,
     ].join(" · "),
     "",
-    "Dos procesos Express idénticos, en serie. Primero el control y después el preload ESM. Cada uno recibe 5.000 requests de calentamiento y 40.000 medidos con 16 conexiones HTTP keep-alive en loopback, sin pipelining. GET /users/:id?mode=public devuelve JSON. Cada conexión usa un ID de sesión estable. Con Immune se carga un bundle firmado con 50 reglas GET, 10 rutas aplicables y una condición de query que no bloquea. Se ejecutan los hooks de request e identidad sin perfil conductual.",
+    "Dos procesos Express idénticos, en serie. Primero el control y después el preload ESM. Cada uno recibe 5.000 requests de calentamiento y 40.000 medidos con 16 conexiones HTTP keep-alive en loopback, sin pipelining. GET /users/:id?mode=public devuelve JSON. Cada conexión usa un ID de sesión estable. Con Fence se carga un bundle firmado con 50 reglas GET, 10 rutas aplicables y una condición de query que no bloquea. Se ejecutan los hooks de request e identidad sin perfil conductual.",
     "",
     "| Variante | p50 ms | p95 ms | p99 ms | req/s | RSS final MiB | CPU µs/req |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     row("Express", base),
-    row("Express + Immune", protectedRun),
+    row("Express + Fence", protectedRun),
     "",
     `La diferencia de p99 fue de ${delta} ms. La CPU es la suma de tiempo de usuario y sistema del servidor. El RSS corresponde al proceso completo al final de la muestra.`,
     "",

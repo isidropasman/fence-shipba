@@ -44,8 +44,8 @@ describe("target guard", () => {
   };
 
   it("accepts a .vercel.app origin over https", () => {
-    const target = resolveTarget({ VERCEL_TEST_URL: "https://immune-edge-target.vercel.app/" });
-    expect(target).toMatchObject({ ok: true, value: { origin: "https://immune-edge-target.vercel.app", host: "immune-edge-target.vercel.app" } });
+    const target = resolveTarget({ VERCEL_TEST_URL: "https://fence-edge-target.vercel.app/" });
+    expect(target).toMatchObject({ ok: true, value: { origin: "https://fence-edge-target.vercel.app", host: "fence-edge-target.vercel.app" } });
   });
 
   it("refuses anything else", () => {

@@ -1,4 +1,4 @@
-import { buildBaseline } from "@immune/behavioral-engine";
+import { buildBaseline } from "@fence/behavioral-engine";
 import { expect, it } from "vitest";
 import { generateDataset } from "../fixtures/behavior/generate";
 import { measure } from "./evaluate";

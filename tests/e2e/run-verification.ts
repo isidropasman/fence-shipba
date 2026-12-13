@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { VerificationJobSchema, type VerificationJob } from "@immune/shared-types";
+import { VerificationJobSchema, type VerificationJob } from "@fence/shared-types";
 import { demoCEnvelope, ledgerlyTarget, regressionEnvelope } from "../../apps/demo-app/src/envelopes";
 import { ConcurrencyLimitedRunner, DockerSandboxRunner, ProcessSandboxRunner, dockerAvailable } from "../../packages/appclone/src/runner";
 import { runVerification } from "../../packages/appclone/src/verification";

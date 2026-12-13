@@ -1,10 +1,10 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import type { FunnelRequest } from "@immune/traffic-funnel/request";
+import type { FunnelRequest } from "@fence/traffic-funnel/request";
 import { z } from "zod";
 import type { Result } from "./result";
 
 /**
- * `parseVercelLogDrain` from `@immune/log-drain` drops the query string, the request id and the firewall
+ * `parseVercelLogDrain` from `@fence/log-drain` drops the query string, the request id and the firewall
  * action, which the funnel and the metrics need. This reads the same NDJSON lines keeping those fields.
  * The detector is still fed through the real parser.
  */

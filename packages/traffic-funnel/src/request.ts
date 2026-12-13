@@ -1,5 +1,5 @@
 /**
- * Structurally compatible with `NormalizedLogEntry` from `@immune/log-drain/vercel`, which can be passed as is.
+ * Structurally compatible with `NormalizedLogEntry` from `@fence/log-drain/vercel`, which can be passed as is.
  * The extra optional fields are what a richer source (an inline proxy, another log format) can add.
  */
 export interface FunnelRequest {

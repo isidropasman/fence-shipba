@@ -44,15 +44,15 @@ Campos de la configuración:
 | `rules[].id` | requerido | `resourceId` del recibo; destino de `rules.remove` |
 | `rules[].name` | requerido | Ownership: tiene que ser `ruleName(policyId)` |
 | `rules[].active` | requerido | Una regla inactiva se lee como `drifted` |
-| `rules[].description` | opcional | Marcador `immune-<revisión>-<digest>` |
+| `rules[].description` | opcional | Marcador `fence-<revisión>-<digest>` |
 | `rules[].valid` | opcional | `valid === false` se lee como `drifted` |
 | `rules[].conditionGroup` | opcional | Digest de las condiciones (ver abajo) |
 | `rules[].action` | opcional | Tiene que ser un deny simple (ver abajo) |
 
-En las reglas que son nuestras (nombre `immune-…`) la lectura es estricta. Un campo de más ahí no rompe el
+En las reglas que son nuestras (nombre `fence-…`) la lectura es estricta. Un campo de más ahí no rompe el
 parseo: hace que la regla se lea como `drifted`.
 
-| Campo de una regla `immune-*` | Uso | Para qué |
+| Campo de una regla `fence-*` | Uso | Para qué |
 | --- | --- | --- |
 | `description` | requerido | Sin el marcador hay `Ownership conflict` |
 | `conditionGroup[].conditions[].type`, `.op`, `.value` | requerido | Entran en el digest que detecta ediciones externas |
@@ -89,14 +89,14 @@ VERCEL_TOKEN=... VERCEL_PROJECT_ID=... VERCEL_TEAM_ID=... npx tsx scripts/contra
 | `result.id` | requerido | Arma `/rulesets/{id}/rules` para crear, actualizar y borrar |
 | `result.rules` | opcional | Dónde buscamos la regla de cada policy; ausente equivale a vacío |
 | `result.rules[].id` | requerido | `resourceId` del recibo; destino de `PATCH` y `DELETE` |
-| `result.rules[].ref` | opcional | Ownership: tiene que ser `immune:<policyId>` |
-| `result.rules[].description` | opcional | Marcador `immune:<revisión>:<digest>` |
+| `result.rules[].ref` | opcional | Ownership: tiene que ser `fence:<policyId>` |
+| `result.rules[].description` | opcional | Marcador `fence:<revisión>:<digest>` |
 | `result.rules[].expression` | opcional | Se hashea y se compara con el marcador |
 | `result.rules[].action` | opcional | Tiene que ser `"block"` en las nuestras |
 | `result.rules[].enabled` | opcional | `enabled === false` se lee como `drifted` |
 | `result.rules[].action_parameters` | opcional | Tiene que estar ausente en las nuestras |
 
-En las reglas que son nuestras (`ref` `immune:…`), `description`, `expression` y `action` pasan a ser
+En las reglas que son nuestras (`ref` `fence:…`), `description`, `expression` y `action` pasan a ser
 necesarios: sin `description` hay `Ownership conflict`, sin los otros dos la regla se lee como `drifted`.
 Si Cloudflare empezara a devolver `action_parameters` en reglas `block`, todas se leerían como `drifted`.
 

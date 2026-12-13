@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { type Server, createServer } from "node:http";
 import { join } from "node:path";
-import type { BundledPolicy, PolicyBundle } from "@immune/policy-schema";
-import { generateSigningKey, newNonce, signBundle } from "@immune/security";
+import type { BundledPolicy, PolicyBundle } from "@fence/policy-schema";
+import { generateSigningKey, newNonce, signBundle } from "@fence/security";
 import {
   type AgentHeartbeat,
   AgentHeartbeatSchema,
@@ -12,7 +12,7 @@ import {
   BundleAckSchema,
   type TelemetryBatch,
   TelemetryBatchSchema,
-} from "@immune/shared-types";
+} from "@fence/shared-types";
 
 export async function listen(server: Server) {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -38,7 +38,7 @@ export const quarantine: BundledPolicy = {
   action: { type: "quarantine" },
 };
 export async function plane() {
-  const cacheDir = await mkdtemp(join(process.cwd(), ".immune-test-"));
+  const cacheDir = await mkdtemp(join(process.cwd(), ".fence-test-"));
   const state = {
     key: generateSigningKey(),
     acks: [] as BundleAck[],

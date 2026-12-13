@@ -17,7 +17,7 @@ Los fixtures salen del schema de respuesta documentado en
 <https://vercel.com/docs/rest-api/reference/endpoints/security/read-firewall-configuration> y de las formas
 que ya usa `test/http-adapter.test.ts`. El ejemplo de esa página muestra los booleanos como texto
 (`"false"`) y `version` como `"123"`; el schema de la misma página dice `boolean` y `number`, y es lo que
-usan los fixtures. La regla `immune-contract-fixture-…` del fixture es la que el adapter escribe hoy para la
+usan los fixtures. La regla `fence-contract-fixture-…` del fixture es la que el adapter escribe hoy para la
 policy `contract-fixture`; un test falla si deja de serlo. La página no documenta el contenido de
 `conditionGroup[].conditions[]` ni de `action.mitigate`: en el fixture, `neg: false` y los `null` de
 `mitigate` son lo que el schema de `inspect` tolera, no algo citado de la doc. El canary en vivo es el que
@@ -26,7 +26,7 @@ lo confirma.
 ## Tests de contrato
 
 ```sh
-pnpm --filter @immune/enforcer-vercel test
+pnpm --filter @fence/enforcer-vercel test
 ```
 
 Por cada campo `required` de la lista se borra el campo del fixture y se exige que el parser real rechace la
@@ -60,5 +60,5 @@ Correrlo con `npx tsx` desde el paquete: `pnpm --filter … exec` convierte cual
 | 4 | Nada para validar: el proyecto todavía no tiene configuración de firewall (HTTP 404) |
 
 Con código 3, revisar cada campo y sumarlo a `contract/vercel-contract.ts` como `known`. Si el campo nuevo
-está dentro de `conditionGroup` o `action` de una regla `immune-*`, es urgente: esos schemas son estrictos y
+está dentro de `conditionGroup` o `action` de una regla `fence-*`, es urgente: esos schemas son estrictos y
 la regla pasa a leerse como `drifted`.

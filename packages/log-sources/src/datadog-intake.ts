@@ -1,4 +1,4 @@
-import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
+import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
 import {
   type DatadogError,
   type FetchLike,
@@ -12,7 +12,7 @@ import { datadogIntakeUrl, parseDatadogSite } from "./datadog-site";
 import type { Result } from "./result";
 
 /** Every seeded log carries this tag, so synthetic traffic can always be told apart and excluded. */
-export const LAB_SYNTHETIC_TAG = "immune_synthetic:true";
+export const LAB_SYNTHETIC_TAG = "fence_synthetic:true";
 
 export interface DatadogIntakeLimits {
   maxBatchBytes: number;
@@ -162,7 +162,7 @@ export function buildLabIntakeBatches(
 
 /**
  * Laboratory utility: fills an empty test account with HTTP logs so the pull path has something to read.
- * Not part of the product path — Immune never writes to a customer's Datadog.
+ * Not part of the product path — Fence never writes to a customer's Datadog.
  */
 export async function labSeedDatadogLogs(
   config: LabSeedConfig,

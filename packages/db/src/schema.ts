@@ -492,7 +492,7 @@ export const deploymentReceipts = pgTable(
 );
 
 /**
- * One row per (policy, provider): what Immune asked the customer's own firewall to do and what the provider answered.
+ * One row per (policy, provider): what Fence asked the customer's own firewall to do and what the provider answered.
  * `resourceId` is the provider's rule id; `reasons` carries why a policy was not deployed or why a call failed.
  */
 export const externalDeployments = pgTable(
@@ -593,7 +593,7 @@ export const codeInventories = pgTable(
     repository: text("repository").notNull(),
     generatedAt: ms("generated_at").notNull(),
     receivedAt: ms("received_at").notNull(),
-    /** `Manifest` of `@immune/repo-inventory/contract`, validated when it was received. */
+    /** `Manifest` of `@fence/repo-inventory/contract`, validated when it was received. */
     manifest: json<unknown>("manifest").notNull(),
   },
   (t) => [index("code_inventories_tenant").on(t.tenantId)],
@@ -642,7 +642,7 @@ export const codeInventoryProposals = pgTable(
     revisionPolicyId: text("revision_policy_id"),
     reason: text("reason"),
     edge: json<{ vercel: boolean; cloudflare: boolean; reasons: string[] }>("edge"),
-    /** The `RuleProposal` of `@immune/repo-inventory/rules` this row was derived from. */
+    /** The `RuleProposal` of `@fence/repo-inventory/rules` this row was derived from. */
     rule: json<Json>("rule").notNull(),
     deniedMethods: json<string[]>("denied_methods").notNull().default([]),
     staleSince: ms("stale_since"),

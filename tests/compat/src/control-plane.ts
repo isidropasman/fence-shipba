@@ -1,6 +1,6 @@
 import { type Server, createServer } from "node:http";
-import type { BundledPolicy, PolicyBundle } from "@immune/policy-schema";
-import { generateSigningKey, newNonce, signBundle } from "@immune/security";
+import type { BundledPolicy, PolicyBundle } from "@fence/policy-schema";
+import { generateSigningKey, newNonce, signBundle } from "@fence/security";
 import {
   AgentHeartbeatSchema,
   type AgentRegisterRequest,
@@ -9,7 +9,7 @@ import {
   BundleAckSchema,
   type TelemetryBatch,
   TelemetryBatchSchema,
-} from "@immune/shared-types";
+} from "@fence/shared-types";
 
 export const API_KEY = "compat-key";
 export const APPLICATION_ID = "compat-app";

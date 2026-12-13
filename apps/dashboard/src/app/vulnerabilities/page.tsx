@@ -1,4 +1,4 @@
-import type { Exposure, Vulnerability } from "@immune/shared-types";
+import type { Exposure, Vulnerability } from "@fence/shared-types";
 import Link from "next/link";
 import { ActionButton } from "@/components/action-button";
 import { Badge, Empty, Failure, Mono, PageHeader, Section, TabLinks, Time, type Tone, severityTone } from "@/components/ui";

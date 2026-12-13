@@ -1,7 +1,7 @@
-import { newId } from "@immune/db";
-import { baselineRevisions, baselines, behavioralEvents, behaviorImports, exposures, organizations, quarantines, sessions, vulnerabilities, workflowModels } from "@immune/db/schema";
-import { BehaviorProfileSchema, RISK_LEVELS } from "@immune/policy-schema";
-import { type BehavioralEvent, type Exposure, ok } from "@immune/shared-types";
+import { newId } from "@fence/db";
+import { baselineRevisions, baselines, behavioralEvents, behaviorImports, exposures, organizations, quarantines, sessions, vulnerabilities, workflowModels } from "@fence/db/schema";
+import { BehaviorProfileSchema, RISK_LEVELS } from "@fence/policy-schema";
+import { type BehavioralEvent, type Exposure, ok } from "@fence/shared-types";
 import { and, desc, eq, gt, ilike, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as engines from "../adapters/engines";

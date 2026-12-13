@@ -1,4 +1,4 @@
-import type { SecurityEnforcer, SecurityPolicy } from "@immune/enforcer-sdk";
+import type { SecurityEnforcer, SecurityPolicy } from "@fence/enforcer-sdk";
 import { APP_MANIFEST } from "./app-manifest";
 import { type ArmMetrics, computeMetrics } from "./metrics";
 import type { Result } from "./result";

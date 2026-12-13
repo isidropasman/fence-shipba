@@ -13,8 +13,8 @@
  * real drain would deliver for the requests it makes itself. On a Pro plan the real drain replaces it,
  * pointed at the same ingest URL.
  *
- * Reads IMMUNE_DEMO_DRAIN_URL, IMMUNE_DEMO_DRAIN_SECRET and IMMUNE_DEMO_DRAIN_WINDOW_SECONDS (baseline,
- * attack, live); IMMUNE_CONTROL_PLANE_URL, IMMUNE_USER_TOKEN and IMMUNE_APP_ID (setup); DEMO_ALLOWED_HOST
+ * Reads FENCE_DEMO_DRAIN_URL, FENCE_DEMO_DRAIN_SECRET and FENCE_DEMO_DRAIN_WINDOW_SECONDS (baseline,
+ * attack, live); FENCE_CONTROL_PLANE_URL, FENCE_USER_TOKEN and FENCE_APP_ID (setup); DEMO_ALLOWED_HOST
  * (live, one extra host besides *.vercel.app). See docs/getting-started/demo-firewall.md.
  */
 import { createHmac } from "node:crypto";
@@ -246,10 +246,10 @@ async function runAttack(target: DrainTarget, requests: number, normalRequests: 
 }
 
 async function runSetup(windowSeconds: number | null, onlyUserAgent: boolean): Promise<Result<true, string>> {
-  const base = (process.env.IMMUNE_CONTROL_PLANE_URL ?? "http://localhost:4100").replace(/\/+$/, "");
-  const token = process.env.IMMUNE_USER_TOKEN;
-  const applicationId = process.env.IMMUNE_APP_ID;
-  if (!token || !applicationId) return { ok: false, error: "IMMUNE_USER_TOKEN and IMMUNE_APP_ID are required (source .env.generated)" };
+  const base = (process.env.FENCE_CONTROL_PLANE_URL ?? "http://localhost:4100").replace(/\/+$/, "");
+  const token = process.env.FENCE_USER_TOKEN;
+  const applicationId = process.env.FENCE_APP_ID;
+  if (!token || !applicationId) return { ok: false, error: "FENCE_USER_TOKEN and FENCE_APP_ID are required (source .env.generated)" };
   const detector = { ...(windowSeconds === null ? {} : { windowSeconds }), ...(onlyUserAgent ? { proposeKinds: ["user-agent"] } : {}) };
   let response: Response;
   let body: unknown;
@@ -265,9 +265,9 @@ async function runSetup(windowSeconds: number | null, onlyUserAgent: boolean): P
   // The ingest URL the control plane advertises is its public one; the demo posts to the instance it just talked to.
   const url = `${base}${new URL(created.ingestUrl).pathname}`;
   note(`created drain for application ${applicationId} (window ${windowSeconds ?? DEFAULT_WINDOW_SECONDS}s, proposes ${onlyUserAgent ? "user-agent rules only" : "every origin kind"}); the secret is shown only here`);
-  out(`export IMMUNE_DEMO_DRAIN_URL='${url}'`);
-  out(`export IMMUNE_DEMO_DRAIN_SECRET='${created.secret}'`);
-  out(`export IMMUNE_DEMO_DRAIN_WINDOW_SECONDS='${windowSeconds ?? DEFAULT_WINDOW_SECONDS}'`);
+  out(`export FENCE_DEMO_DRAIN_URL='${url}'`);
+  out(`export FENCE_DEMO_DRAIN_SECRET='${created.secret}'`);
+  out(`export FENCE_DEMO_DRAIN_WINDOW_SECONDS='${windowSeconds ?? DEFAULT_WINDOW_SECONDS}'`);
   return { ok: true, value: true };
 }
 
@@ -282,7 +282,7 @@ const LIVE_REQUEST_TIMEOUT_MS = 10_000;
  */
 const LIVE_PLACEHOLDER_CLIENT_IP = "192.0.2.1";
 /** Not a real tool's name on purpose: a 403 for it can only come from the rule this demo deploys, not from the platform's own bot rules. */
-const LIVE_SCANNER_USER_AGENT = "immune-demo-scanner/1.0 (firewall demo; inert)";
+const LIVE_SCANNER_USER_AGENT = "fence-demo-scanner/1.0 (firewall demo; inert)";
 /** Endpoints of examples/vercel-edge-target that answer 200 to a plain GET. */
 const LIVE_BROWSE_PATHS = ["/api/health", "/api/products", "/api/invoices", "/api/invoices/inv_1001", "/api/invoices/inv_1003"] as const;
 const LIVE_ATTACK_PATHS = ["/.env", "/.git/config", "/wp-login.php", "/api/admin/users", "/wp-admin/install.php", "/phpmyadmin/index.php", "/.aws/credentials", "/admin/config.php", "/backup.sql", "/.env.production"] as const;
@@ -448,10 +448,10 @@ async function main(): Promise<Result<true, string>> {
   }
   if (mode !== "baseline" && mode !== "attack" && mode !== "live") return { ok: false, error: USAGE };
 
-  const url = process.env.IMMUNE_DEMO_DRAIN_URL;
-  const secret = process.env.IMMUNE_DEMO_DRAIN_SECRET;
-  if (!url || !secret) return { ok: false, error: 'IMMUNE_DEMO_DRAIN_URL and IMMUNE_DEMO_DRAIN_SECRET are required: eval "$(pnpm exec tsx scripts/demo-traffic.ts setup)"' };
-  const windowSeconds = positiveInt(values["window-seconds"] ?? process.env.IMMUNE_DEMO_DRAIN_WINDOW_SECONDS, DEFAULT_WINDOW_SECONDS, "window-seconds");
+  const url = process.env.FENCE_DEMO_DRAIN_URL;
+  const secret = process.env.FENCE_DEMO_DRAIN_SECRET;
+  if (!url || !secret) return { ok: false, error: 'FENCE_DEMO_DRAIN_URL and FENCE_DEMO_DRAIN_SECRET are required: eval "$(pnpm exec tsx scripts/demo-traffic.ts setup)"' };
+  const windowSeconds = positiveInt(values["window-seconds"] ?? process.env.FENCE_DEMO_DRAIN_WINDOW_SECONDS, DEFAULT_WINDOW_SECONDS, "window-seconds");
   if (!windowSeconds.ok) return windowSeconds;
   const windowMs = windowSeconds.value * 1000;
 

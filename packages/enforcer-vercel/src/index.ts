@@ -6,9 +6,9 @@ import type {
   PolicyDeploymentStatus,
   RollbackReceipt,
   SecurityPolicy,
-} from "@immune/enforcer-sdk";
-import { validatePolicyStatic } from "@immune/policy-engine";
-import { type ConditionLeaf, parseIp } from "@immune/policy-schema";
+} from "@fence/enforcer-sdk";
+import { validatePolicyStatic } from "@fence/policy-engine";
+import { type ConditionLeaf, parseIp } from "@fence/policy-schema";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -28,7 +28,7 @@ const config = z.object({ firewallEnabled: z.boolean(), rules: z.array(rule) });
  * mapping injective, otherwise "a.b" and "a:b" would claim ownership of each other's rule.
  */
 export const ruleName = (id: string) =>
-  `immune-${id.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 40)}-${createHash("sha256").update(id).digest("hex").slice(0, 12)}`;
+  `fence-${id.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 40)}-${createHash("sha256").update(id).digest("hex").slice(0, 12)}`;
 const name = ruleName;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 const EDGE_SCOPE = new Set(["methods", "routes"]);
@@ -53,16 +53,16 @@ const storedCondition = z
   .strict();
 const storedGroups = z.array(z.object({ conditions: z.array(storedCondition).min(1) }).strict()).min(1);
 
-/** The digest binds the marker to the exact conditions, so any edit made outside Immune shows up as drift. */
+/** The digest binds the marker to the exact conditions, so any edit made outside Fence shows up as drift. */
 const digest = (groups: readonly Group[]) =>
   createHash("sha256")
     .update(JSON.stringify(groups.map((g) => g.conditions.map((c) => [c.type, c.op, c.value]))))
     .digest("hex")
     .slice(0, 24);
-const description = (revision: number, groups: readonly Group[]) => `immune-${revision}-${digest(groups)}`;
+const description = (revision: number, groups: readonly Group[]) => `fence-${revision}-${digest(groups)}`;
 
 function inspect(r: Rule, id: string) {
-  const parts = r.description?.match(/^immune-(\d+)-([a-f0-9]{24})$/);
+  const parts = r.description?.match(/^fence-(\d+)-([a-f0-9]{24})$/);
   if (!parts || r.name !== name(id)) return undefined;
   const groups = storedGroups.safeParse(r.conditionGroup);
   const action = z
@@ -257,7 +257,7 @@ export class VercelEnforcer implements SecurityEnforcer {
       permissions: [...(readable ? ["firewall:read"] : []), ...(this.write ? ["firewall:write"] : [])],
       propagation: "eventual",
       rollback: true,
-      ownership: "immune-",
+      ownership: "fence-",
     };
   }
   async validatePolicy(p: SecurityPolicy): Promise<ValidationResult> {

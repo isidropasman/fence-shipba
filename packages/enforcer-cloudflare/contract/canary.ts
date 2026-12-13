@@ -78,7 +78,7 @@ export async function runCloudflareCanary(
       counts.set(state, (counts.get(state) ?? 0) + 1);
     }
     const summary = [...counts].map(([state, count]) => `${count} ${state}`).join(", ");
-    lines.push(`rules with ref immune:*: ${summary || "none"} (replayed from the same response, no extra request)`);
+    lines.push(`rules with ref fence:*: ${summary || "none"} (replayed from the same response, no extra request)`);
   }
   lines.push(...formatReport(report));
   if (rejected || isBroken(report)) {
@@ -87,7 +87,7 @@ export async function runCloudflareCanary(
   }
   if (report.unknown.length > 0) {
     lines.push(
-      "UNKNOWN FIELDS: the parser still accepts the response; review them and extend contract/cloudflare-contract.ts. action_parameters on an immune:* rule makes that rule read as drifted",
+      "UNKNOWN FIELDS: the parser still accepts the response; review them and extend contract/cloudflare-contract.ts. action_parameters on an fence:* rule makes that rule read as drifted",
     );
     return finish(3);
   }

@@ -1,4 +1,4 @@
-import { logDrains } from "@immune/db/schema";
+import { logDrains } from "@fence/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SecurityEvent } from "../src/events";
@@ -66,15 +66,15 @@ const events: SecurityEvent[] = [];
 beforeAll(async () => {
   h = await createHarness({ externalFetch: datadog.fetch });
   h.cp.ctx.events.subscribe((e) => {
-    if (e.tenantId === h.a.IMMUNE_TENANT_ID) events.push(e);
+    if (e.tenantId === h.a.FENCE_TENANT_ID) events.push(e);
   });
 });
 afterAll(async () => {
   await h.close();
 });
 
-const user = () => h.a.IMMUNE_USER_TOKEN;
-const app = () => h.a.IMMUNE_APP_ID;
+const user = () => h.a.FENCE_USER_TOKEN;
+const app = () => h.a.FENCE_APP_ID;
 const input = (over: Record<string, unknown> = {}) => ({ applicationId: app(), site: "datadoghq.com", apiKey: API_KEY, applicationKey: APP_KEY, query: "service:web @http.method:*", ...over });
 const sources = async (token = user()) => (await h.call(token, "GET", "/v1/integrations/datadog/log-sources")).body.items as { id: string; pull: Record<string, unknown>; counters: Record<string, number> }[];
 const source = async (id: string) => {
@@ -127,8 +127,8 @@ describe("datadog log source registration", () => {
     }
     // None of the malformed inputs reached Datadog.
     expect(datadog.calls.length).toBe(before + 1);
-    expect((await h.call(user(), "POST", "/v1/integrations/datadog/log-sources", input({ applicationId: h.b.IMMUNE_APP_ID }))).status).toBe(404);
-    expect((await h.call(h.a.IMMUNE_MCP_TOKEN, "POST", "/v1/integrations/datadog/log-sources", input())).status).toBe(403);
+    expect((await h.call(user(), "POST", "/v1/integrations/datadog/log-sources", input({ applicationId: h.b.FENCE_APP_ID }))).status).toBe(404);
+    expect((await h.call(h.a.FENCE_MCP_TOKEN, "POST", "/v1/integrations/datadog/log-sources", input())).status).toBe(403);
     expect((await h.call(null, "POST", "/v1/integrations/datadog/log-sources", input())).status).toBe(401);
     expect(await sources()).toEqual([]);
 
@@ -238,7 +238,7 @@ describe("datadog log source pull", () => {
     try {
       capped.clock.now = h.clock.now + 3_600_000;
       const base = capped.clock.now - 5 * 60_000;
-      const created = await capped.call(capped.a.IMMUNE_USER_TOKEN, "POST", "/v1/integrations/datadog/log-sources", input({ applicationId: capped.a.IMMUNE_APP_ID, lookbackMinutes: 5 }));
+      const created = await capped.call(capped.a.FENCE_USER_TOKEN, "POST", "/v1/integrations/datadog/log-sources", input({ applicationId: capped.a.FENCE_APP_ID, lookbackMinutes: 5 }));
       expect(created.status).toBe(201);
       for (let i = 0; i < 25; i++) datadog.add({ timestamp: base + i * 1000, ip: `190.1.${i % 5}.${i + 1}`, path: "/api/products" });
       const accepted: number[] = [];
@@ -246,7 +246,7 @@ describe("datadog log source pull", () => {
       // Each capped run re-reads the last timestamp it reached; its events are recognised by id.
       expect(accepted.reduce((a, b) => a + b, 0)).toBe(25);
       expect(accepted[0]).toBe(10);
-      const [view] = (await capped.call(capped.a.IMMUNE_USER_TOKEN, "GET", "/v1/integrations/datadog/log-sources")).body.items;
+      const [view] = (await capped.call(capped.a.FENCE_USER_TOKEN, "GET", "/v1/integrations/datadog/log-sources")).body.items;
       expect(view.counters.entriesAccepted).toBe(25);
       expect(view.pull).toMatchObject({ status: "ok", cursor: capped.clock.now - MARGIN_MS, lastRun: { truncated: null } });
     } finally {
@@ -277,7 +277,7 @@ describe("datadog log source pull", () => {
   });
 
   it("keeps sources of one tenant away from another", async () => {
-    const other = h.b.IMMUNE_USER_TOKEN;
+    const other = h.b.FENCE_USER_TOKEN;
     expect(await sources(other)).toEqual([]);
     expect((await h.call(other, "GET", `/v1/integrations/datadog/log-sources?applicationId=${app()}`)).body).toEqual({ items: [] });
     expect((await h.call(other, "GET", `/v1/integrations/datadog/log-sources/${id}/funnel`)).status).toBe(404);

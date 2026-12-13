@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { SecurityPolicy } from "@immune/enforcer-sdk";
+import type { SecurityPolicy } from "@fence/enforcer-sdk";
 import { CloudflareEnforcer } from "../src/index";
 import { runCloudflareCanary } from "../contract/canary";
 import {
@@ -38,13 +38,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 function withOwnedRule(edit: (rule: Record<string, unknown>) => unknown): unknown {
   const copy = structuredClone(typical);
   const owned = ownedRules(copy)[0];
-  if (owned === undefined || owned.index !== 1) throw new Error("the fixture lost its Immune-owned rule");
+  if (owned === undefined || owned.index !== 1) throw new Error("the fixture lost its Fence-owned rule");
   if (isRecord(copy) && isRecord(copy.result) && Array.isArray(copy.result.rules)) copy.result.rules[1] = edit(owned.rule);
   return copy;
 }
 
 describe("Cloudflare custom firewall entry point contract", () => {
-  it("accepts the documented response and reads the rule Immune owns as active", async () => {
+  it("accepts the documented response and reads the rule Fence owns as active", async () => {
     expect(await parseCloudflareEntrypoint(typical)).toEqual({ ok: true });
     expect(formatReport(checkCloudflareEntrypoint(typical))).toEqual([]);
     expect(await readCloudflarePolicyStatus(typical, FIXTURE_POLICY.id)).toEqual({
@@ -114,12 +114,12 @@ describe("Cloudflare custom firewall entry point contract", () => {
     expect(report.unknown.map((issue) => issue.path).sort()).toEqual([
       "result.rules[1].action_parameters",
       "result.rules[1].position",
-      "result.x_immune_canary_probe",
+      "result.x_fence_canary_probe",
       "result_info",
     ]);
   });
 
-  describe("reading of the rule Immune owns", () => {
+  describe("reading of the rule Fence owns", () => {
     it("reads the rule as drifted when Cloudflare attaches action_parameters, and the contract check flags it", async () => {
       const body = withOwnedRule((rule) => setAt(rule, "action_parameters", { response: { status_code: 403 } }));
       expect(await parseCloudflareEntrypoint(body)).toEqual({ ok: true });
@@ -183,7 +183,7 @@ describe("Cloudflare contract canary", () => {
         method: "GET",
       },
     ]);
-    expect(outcome.lines).toContain("rules with ref immune:*: 1 active (replayed from the same response, no extra request)");
+    expect(outcome.lines).toContain("rules with ref fence:*: 1 active (replayed from the same response, no extra request)");
     expect(outcome.lines.at(-1)).toBe("OK: the response matches the contract");
   });
 
@@ -202,8 +202,8 @@ describe("Cloudflare contract canary", () => {
   it("exits 3 and lists the unknown fields while the parser still accepts", async () => {
     const outcome = await runCloudflareCanary(env, serving(fixture("entrypoint.unknown-fields")).fetchImpl);
     expect(outcome.exitCode).toBe(3);
-    expect(outcome.lines).toContain("+ UNKNOWN  result.x_immune_canary_probe (string, not in contract)");
-    expect(outcome.lines).toContain("rules with ref immune:*: 1 drifted (replayed from the same response, no extra request)");
+    expect(outcome.lines).toContain("+ UNKNOWN  result.x_fence_canary_probe (string, not in contract)");
+    expect(outcome.lines).toContain("rules with ref fence:*: 1 drifted (replayed from the same response, no extra request)");
   });
 
   it.each([

@@ -1,10 +1,10 @@
-# IMMUNE — MASTER PRODUCT & ENGINEERING BUILD SPECIFICATION
+# FENCE — MASTER PRODUCT & ENGINEERING BUILD SPECIFICATION
 
 ## 0. Your role and execution mandate
 
 Act as a world-class founding CTO, principal security engineer, distributed systems architect, AI engineer, product designer, and senior full-stack engineer.
 
-Your mission is to design and implement Immune end-to-end.
+Your mission is to design and implement Fence end-to-end.
 
 You are not building a landing page, a superficial MVP, a chatbot, or a collection of disconnected AI agents. You are building the foundation of a production-grade autonomous application security platform.
 
@@ -41,7 +41,7 @@ Make reasonable engineering decisions independently. Document significant assump
 
 ## Product name
 
-Immune.
+Fence.
 
 ## Product category
 
@@ -49,9 +49,9 @@ Autonomous Adaptive Application Security.
 
 ## Product vision
 
-Build an adaptive immune system for software applications.
+Build an adaptive fence system for software applications.
 
-Immune continuously learns:
+Fence continuously learns:
 
 - What vulnerabilities exist in the external world.
 - What technologies each application uses.
@@ -62,21 +62,21 @@ Immune continuously learns:
 - Which emerging behaviors represent potential threats.
 - Which defensive policies successfully mitigate those threats.
 
-Immune transforms that knowledge into verified, contextual, dynamically updated security policies.
+Fence transforms that knowledge into verified, contextual, dynamically updated security policies.
 
 It can autonomously contain threats within explicitly delegated authority, generate actionable incidents, communicate with engineering agents, and coordinate safe recovery.
 
 ## Core value proposition
 
-Immune protects applications against known vulnerabilities, emerging threats, suspicious authenticated behavior, and application-specific security risks through continuously evolving defenses.
+Fence protects applications against known vulnerabilities, emerging threats, suspicious authenticated behavior, and application-specific security risks through continuously evolving defenses.
 
-Unlike systems that primarily inspect isolated HTTP requests, Immune combines global vulnerability intelligence, application runtime telemetry, historical behavioral patterns, identity context, and adaptive policy enforcement.
+Unlike systems that primarily inspect isolated HTTP requests, Fence combines global vulnerability intelligence, application runtime telemetry, historical behavioral patterns, identity context, and adaptive policy enforcement.
 
-Immune must complement existing security infrastructure rather than require customers to replace it.
+Fence must complement existing security infrastructure rather than require customers to replace it.
 
 ## Product positioning
 
-Immune is:
+Fence is:
 
 - Agent-first.
 - Developer-first.
@@ -88,7 +88,7 @@ Immune is:
 - Safe by design.
 - Compatible with existing infrastructure.
 
-Immune is not merely:
+Fence is not merely:
 
 - A traditional WAF with an LLM attached.
 - An automated dependency scanner.
@@ -104,7 +104,7 @@ Its distinctive value is the closed-loop integration of these capabilities.
 
 # 2. The no-brainer principle
 
-The product must be so easy to adopt, useful, and operationally safe that installing Immune becomes an obvious decision for engineering teams.
+The product must be so easy to adopt, useful, and operationally safe that installing Fence becomes an obvious decision for engineering teams.
 
 Every architectural and product decision should be evaluated against this principle.
 
@@ -129,7 +129,7 @@ Advanced instrumentation may require additional integration, but basic installat
 
 ## Time to value
 
-Immediately after installation, Immune should be able to:
+Immediately after installation, Fence should be able to:
 
 - Register the application.
 - Identify its supported runtime and dependencies.
@@ -155,7 +155,7 @@ Design towards:
 - Immediate ability to pause protection or roll back a policy.
 - Continued local enforcement of valid cached policies during control-plane outages.
 
-The customer must always understand what Immune is observing, what it is blocking, why it is blocking it, and how to reverse an authorized intervention.
+The customer must always understand what Fence is observing, what it is blocking, why it is blocking it, and how to reverse an authorized intervention.
 
 Never make unsupported claims of complete security.
 
@@ -191,7 +191,7 @@ The initial buyer is a founder, CTO, engineering lead, or developer who is respo
 
 # 4. Architecture
 
-Build Immune around independently deployable components.
+Build Fence around independently deployable components.
 
 ```text
                          INTERNET
@@ -205,7 +205,7 @@ Build Immune around independently deployable components.
             +--------------------------------+
             | CUSTOMER APPLICATION PROCESS   |
             |                                |
-            | Immune Runtime Agent           |
+            | Fence Runtime Agent           |
             | - Automatic instrumentation    |
             | - Local policy evaluation      |
             | - Session context              |
@@ -219,7 +219,7 @@ Build Immune around independently deployable components.
                       |              |
                       v              |
             +--------------------------------+
-            | IMMUNE CONTROL PLANE           |
+            | FENCE CONTROL PLANE           |
             |                                |
             | Global Intelligence            |
             | Application Intelligence       |
@@ -252,7 +252,7 @@ Responsible for:
 - Privacy-preserving telemetry.
 - Health reporting.
 
-The data plane must remain operational without connectivity to Immune Cloud, within documented policy validity and failure-mode constraints.
+The data plane must remain operational without connectivity to Fence Cloud, within documented policy validity and failure-mode constraints.
 
 ## Intelligence plane
 
@@ -357,7 +357,7 @@ Pin dependencies and commit lockfiles.
 Create a clean, modular repository.
 
 ```text
-immune/
+fence/
 ├── apps/
 │   ├── dashboard/
 │   ├── control-plane/
@@ -425,7 +425,7 @@ Avoid unnecessary abstraction and premature microservices.
 
 ---
 
-# 7. Immune Runtime Agent
+# 7. Fence Runtime Agent
 
 The Runtime Agent is the primary customer-facing deployment mechanism.
 
@@ -434,13 +434,13 @@ It must be installable as an npm package.
 Target developer experience:
 
 ```bash
-npm install @immune/node
+npm install @fence/node
 ```
 
 ```bash
-IMMUNE_API_KEY=your_key
-IMMUNE_APP_ID=your_application
-NODE_OPTIONS="--require @immune/node/register"
+FENCE_API_KEY=your_key
+FENCE_APP_ID=your_application
+NODE_OPTIONS="--require @fence/node/register"
 ```
 
 The application should then start using its existing startup command.
@@ -452,11 +452,11 @@ Do not assume that CommonJS preloading automatically provides complete ESM instr
 Provide explicit integration as a fallback:
 
 ```typescript
-import { immune } from "@immune/node";
+import { fence } from "@fence/node";
 
-immune.initialize({
-  apiKey: process.env.IMMUNE_API_KEY,
-  applicationId: process.env.IMMUNE_APP_ID
+fence.initialize({
+  apiKey: process.env.FENCE_API_KEY,
+  applicationId: process.env.FENCE_APP_ID
 });
 ```
 
@@ -494,14 +494,14 @@ Integrate with verified authentication context.
 Provide explicit context enrichment APIs:
 
 ```typescript
-immune.setIdentity({
+fence.setIdentity({
   userId: "verified-user-id",
   sessionId: "verified-session-id",
   role: "accountant",
   tenantId: "verified-tenant-id"
 });
 
-immune.recordBusinessEvent({
+fence.recordBusinessEvent({
   action: "invoice.export",
   resourceType: "invoice",
   sensitivity: "high"
@@ -555,7 +555,7 @@ Some authorization and business-context decisions will only become available aft
 
 ## Reliability
 
-Immune must not:
+Fence must not:
 
 - Block the Node.js event loop with AI inference.
 - Perform expensive synchronous network calls per request.
@@ -580,7 +580,7 @@ Distinguish failure modes for observability, optional protection, confirmed secu
 
 ---
 
-# 8. Immune Enforcer abstraction
+# 8. Fence Enforcer abstraction
 
 Do not couple enforcement to Node.js.
 
@@ -619,7 +619,7 @@ The local enforcer must work without external infrastructure.
 
 ## Existing WAF integration
 
-Where the customer already uses Cloudflare, Vercel, or another supported provider, Immune should be able to use their existing firewall as an additional enforcement layer.
+Where the customer already uses Cloudflare, Vercel, or another supported provider, Fence should be able to use their existing firewall as an additional enforcement layer.
 
 Implement provider capability discovery.
 
@@ -640,7 +640,7 @@ If a policy cannot be safely expressed at the edge, use supported local enforcem
 
 ## Policy ownership
 
-Immune must only manage rules that it owns unless an explicit separate migration is authorized.
+Fence must only manage rules that it owns unless an explicit separate migration is authorized.
 
 Do not overwrite existing customer-managed WAF configurations.
 
@@ -768,7 +768,7 @@ Where temporary protection is possible, generate declarative policies, verify th
 
 # 10. Application Intelligence and Inventory
 
-Immune must maintain an accurate representation of every protected application.
+Fence must maintain an accurate representation of every protected application.
 
 Call this Application DNA.
 
@@ -834,7 +834,7 @@ Use this graph to identify relevant vulnerabilities, affected operations, behavi
 
 This is a core product differentiator.
 
-Immune must learn the normal usage patterns of individual applications from historical and ongoing telemetry.
+Fence must learn the normal usage patterns of individual applications from historical and ongoing telemetry.
 
 The goal is not merely to detect unusual requests.
 
@@ -850,7 +850,7 @@ Individual requests may be syntactically valid.
 
 Traditional traffic signatures may provide little evidence.
 
-Immune should detect suspicious deviations from the application's approved behavioral baseline.
+Fence should detect suspicious deviations from the application's approved behavioral baseline.
 
 ## Historical data ingestion
 
@@ -1077,7 +1077,7 @@ Clearly document the accuracy and consistency trade-offs between instance-local 
 
 # 12. Continuous learning and poisoning resistance
 
-Immune must improve over time without learning that malicious behavior is legitimate.
+Fence must improve over time without learning that malicious behavior is legitimate.
 
 Maintain separate datasets and model states:
 
@@ -1252,7 +1252,7 @@ Customer-approved exceptions must remain bounded to their specified scope.
 
 A behavioral policy must never grant access that the application itself would deny.
 
-Immune supplements application authorization; it does not replace it.
+Fence supplements application authorization; it does not replace it.
 
 ## Performance
 
@@ -1322,7 +1322,7 @@ Do not mark an application as contained merely because a policy deployment API r
 
 This is a mandatory core feature.
 
-Immune must be able to temporarily disable affected endpoints without requiring source-code changes or application redeployment.
+Fence must be able to temporarily disable affected endpoints without requiring source-code changes or application redeployment.
 
 ## Quarantine scope
 
@@ -1415,7 +1415,7 @@ Never imply that blocking an endpoint reverses previous side effects.
 
 # 16. AppClone
 
-AppClone is Immune's isolated experimentation and verification environment.
+AppClone is Fence's isolated experimentation and verification environment.
 
 It is not a mandatory synchronous dependency for normal production traffic.
 
@@ -1650,7 +1650,7 @@ Ask the customer to confirm the important workflows and proposed rules.
 
 Each rule card should show:
 
-- What Immune learned.
+- What Fence learned.
 - What behavior is considered expected.
 - Why the rule was proposed.
 - Evidence from historical data.
@@ -1840,7 +1840,7 @@ Send concise, actionable notifications with:
 
 Example:
 
-IMMUNE — Critical incident
+FENCE — Critical incident
 
 Affected application: Production API
 
@@ -1852,7 +1852,7 @@ Action taken: Authorized endpoint restriction
 
 Evidence: Verified vulnerability affecting the deployed component
 
-Next step: Retrieve the remediation plan through Immune MCP.
+Next step: Retrieve the remediation plan through Fence MCP.
 
 ## Interactive approvals
 
@@ -1868,7 +1868,7 @@ Support:
 
 Validate Slack request signatures and timestamps.
 
-Map Slack users to authorized Immune users.
+Map Slack users to authorized Fence users.
 
 Verify tenant membership and permissions server-side.
 
@@ -1893,9 +1893,9 @@ Group related signals into incidents rather than sending one alert per request.
 
 ---
 
-# 21. Immune MCP Server
+# 21. Fence MCP Server
 
-Build an MCP server that makes Immune accessible to coding agents such as Claude Code, Cursor, Codex, and other compatible clients.
+Build an MCP server that makes Fence accessible to coding agents such as Claude Code, Cursor, Codex, and other compatible clients.
 
 This is a major product interface.
 
@@ -1967,13 +1967,13 @@ The developer receives a Slack incident notification.
 
 The developer asks their coding agent:
 
-"Fix the critical security incident reported by Immune."
+"Fix the critical security incident reported by Fence."
 
 The coding agent retrieves the incident through MCP, understands the affected code, proposes or implements the fix, adds regression tests, and requests verification.
 
-Immune independently verifies the remediation and coordinates authorized recovery.
+Fence independently verifies the remediation and coordinates authorized recovery.
 
-Immune owns the incident lifecycle.
+Fence owns the incident lifecycle.
 
 The external coding agent owns implementation of the code change.
 
@@ -1997,7 +1997,7 @@ The GitHub integration should be optional for basic application protection.
 
 ## PR generation
 
-Immune may generate remediation plans and, when authorized, create a pull request.
+Fence may generate remediation plans and, when authorized, create a pull request.
 
 A PR should include:
 
@@ -2111,11 +2111,11 @@ Research a global vulnerability once and reuse verified knowledge across applica
 
 ---
 
-# 24. Security of Immune itself
+# 24. Security of Fence itself
 
-Immune is a high-trust security product.
+Fence is a high-trust security product.
 
-A compromised Immune control plane, runtime agent, or policy distribution system could affect many customer applications.
+A compromised Fence control plane, runtime agent, or policy distribution system could affect many customer applications.
 
 Create a formal threat model before implementation.
 
@@ -2293,9 +2293,9 @@ Make this a first-class product surface.
 Display:
 
 - What happened.
-- Why Immune believes it happened.
+- Why Fence believes it happened.
 - What was affected.
-- What Immune did.
+- What Fence did.
 - What remains uncertain.
 - What the developer should do.
 - Whether the application is contained.
@@ -2414,7 +2414,7 @@ Do not expose internal control-plane endpoints publicly without appropriate acce
 
 # 28. Observability and reliability
 
-Immune must observe itself as carefully as it observes customer applications.
+Fence must observe itself as carefully as it observes customer applications.
 
 Collect:
 
@@ -2458,7 +2458,7 @@ Test behavior during:
 
 Establish a reproducible benchmark suite.
 
-Compare an identical application with and without Immune.
+Compare an identical application with and without Fence.
 
 Measure:
 
@@ -2546,9 +2546,9 @@ Build a polished, functional demo environment.
 
 Use two visually identical applications.
 
-One application runs without Immune.
+One application runs without Fence.
 
-The other runs with Immune.
+The other runs with Fence.
 
 Both use synthetic data and deliberately controlled security scenarios.
 
@@ -2559,9 +2559,9 @@ All security tests must operate exclusively against the authorized local demo en
 Demonstrate:
 
 1. A vulnerability advisory is introduced into a reproducible advisory ingestion scenario.
-2. Immune identifies an affected application component.
-3. Immune assesses exposure.
-4. Immune generates an appropriate defensive policy.
+2. Fence identifies an affected application component.
+3. Fence assesses exposure.
+4. Fence generates an appropriate defensive policy.
 5. The policy is validated.
 6. The authorized protection is deployed.
 7. The application is protected before the corresponding controlled security test.
@@ -2577,7 +2577,7 @@ Do not pretend they are live newly discovered zero-days.
 
 Generate a synthetic historical dataset representing normal application usage.
 
-Immune must genuinely analyze the dataset.
+Fence must genuinely analyze the dataset.
 
 Demonstrate:
 
@@ -2618,7 +2618,7 @@ Build a split-screen interface:
 
 Left: unprotected application.
 
-Right: Immune-protected application.
+Right: Fence-protected application.
 
 Include:
 
@@ -2729,7 +2729,7 @@ Acceptance: A real Node.js application can connect, receive a dynamically update
 - Approval interface.
 - Shadow evaluation.
 
-Acceptance: Immune genuinely learns from historical data and proposes explainable, application-specific policies.
+Acceptance: Fence genuinely learns from historical data and proposes explainable, application-specific policies.
 
 ## Phase 3: Global intelligence
 
@@ -2741,7 +2741,7 @@ Acceptance: Immune genuinely learns from historical data and proposes explainabl
 - Policy verification.
 - Authorized distribution.
 
-Acceptance: Immune discovers and evaluates a relevant vulnerability without waiting for a malicious production request.
+Acceptance: Fence discovers and evaluates a relevant vulnerability without waiting for a malicious production request.
 
 ## Phase 4: Incident response
 
@@ -2798,7 +2798,7 @@ Where credentials are unavailable, clearly distinguish adapter tests from live p
 The product must demonstrate the following complete lifecycle:
 
 ```text
-Install Immune
+Install Fence
     -> Observe application
     -> Discover application inventory
     -> Import historical logs
@@ -2906,7 +2906,7 @@ Do not treat an AI review score as proof that a system is secure.
 
 # 36. Final product principles
 
-Immune should follow these principles:
+Fence should follow these principles:
 
 1. Intelligence is centralized logically; enforcement is distributed.
 
@@ -2942,11 +2942,11 @@ Immune should follow these principles:
 
 17. Be explicit about uncertainty and unsupported environments.
 
-18. Treat Immune's own security as a critical product requirement.
+18. Treat Fence's own security as a critical product requirement.
 
 19. Ensure the product becomes more useful as it learns, without weakening its trusted security boundaries.
 
-20. Make Immune an obvious addition to any supported application.
+20. Make Fence an obvious addition to any supported application.
 
 ---
 
@@ -3052,4 +3052,4 @@ The ultimate goal is not to create the most complicated security platform.
 
 The ultimate goal is to create the simplest way for an application to acquire continuously improving, context-aware, autonomous defense.
 
-Build Immune.
+Build Fence.

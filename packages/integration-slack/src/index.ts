@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import type { Integration, IntegrationStatus, RequestedPermission, SecretValue } from "@immune/integration-sdk";
-import { type Incident, type ProtectionStatus, type Result, type Severity, err, ok } from "@immune/shared-types";
+import type { Integration, IntegrationStatus, RequestedPermission, SecretValue } from "@fence/integration-sdk";
+import { type Incident, type ProtectionStatus, type Result, type Severity, err, ok } from "@fence/shared-types";
 import { WebClient } from "@slack/web-api";
 import { z } from "zod";
 
@@ -99,18 +99,18 @@ const CONTAINMENT_LABEL: Record<Incident["containmentStatus"], string> = {
 /* ───────────── Action ids and approval binding ───────────── */
 
 export const SLACK_ACTIONS = {
-  approvalApprove: "immune.approval.approve",
-  approvalReject: "immune.approval.reject",
-  approvalSimulate: "immune.approval.simulate",
-  approvalView: "immune.approval.view",
-  ruleApprove: "immune.rule.approve",
-  ruleReject: "immune.rule.reject",
-  ruleSimulate: "immune.rule.simulate",
-  ruleAddException: "immune.rule.add-exception",
-  incidentView: "immune.incident.view",
-  remediationView: "immune.incident.remediation",
-  restorationRequest: "immune.restoration.request",
-  digestView: "immune.digest.view",
+  approvalApprove: "fence.approval.approve",
+  approvalReject: "fence.approval.reject",
+  approvalSimulate: "fence.approval.simulate",
+  approvalView: "fence.approval.view",
+  ruleApprove: "fence.rule.approve",
+  ruleReject: "fence.rule.reject",
+  ruleSimulate: "fence.rule.simulate",
+  ruleAddException: "fence.rule.add-exception",
+  incidentView: "fence.incident.view",
+  remediationView: "fence.incident.remediation",
+  restorationRequest: "fence.restoration.request",
+  digestView: "fence.digest.view",
 } as const;
 export type SlackActionId = (typeof SLACK_ACTIONS)[keyof typeof SLACK_ACTIONS];
 
@@ -164,9 +164,9 @@ export function buildIncidentNotification(input: IncidentNotificationInput): Sla
   const surface = affectedSurface(input);
   const status = CONTAINMENT_LABEL[incident.containmentStatus];
   return {
-    text: `IMMUNE — ${incident.severity} incident on ${input.applicationName}: ${surface} — ${status}`,
+    text: `FENCE — ${incident.severity} incident on ${input.applicationName}: ${surface} — ${status}`,
     blocks: [
-      header(`IMMUNE — ${severity} incident`),
+      header(`FENCE — ${severity} incident`),
       fields([
         ["Affected application", input.applicationName],
         ["Affected operation", surface],
@@ -176,7 +176,7 @@ export function buildIncidentNotification(input: IncidentNotificationInput): Sla
       section(`*Detection reason*\n${escapeMrkdwn(input.detectionReason)}`),
       section(`*Operational impact*\n${escapeMrkdwn(input.operationalImpact)}`),
       section(`*Next step*\n${escapeMrkdwn(input.nextAction)}`),
-      actions(`immune.incident:${incident.id}`, [
+      actions(`fence.incident:${incident.id}`, [
         { text: "View incident", actionId: SLACK_ACTIONS.incidentView, url: input.incidentUrl, value: incident.id },
         { text: "Remediation context", actionId: SLACK_ACTIONS.remediationView, url: input.remediationUrl, value: incident.id },
       ]),
@@ -208,9 +208,9 @@ export interface ApprovalRequestInput {
 export function buildApprovalRequest(input: ApprovalRequestInput): SlackMessageContent {
   const value = encodeBinding(input.binding);
   return {
-    text: `IMMUNE — approval needed on ${input.applicationName}: ${input.proposedAction}`,
+    text: `FENCE — approval needed on ${input.applicationName}: ${input.proposedAction}`,
     blocks: [
-      header("IMMUNE — approval needed"),
+      header("FENCE — approval needed"),
       section(`*Proposed action*\n${escapeMrkdwn(input.proposedAction)}`),
       fields([
         ["Application", input.applicationName],
@@ -220,7 +220,7 @@ export function buildApprovalRequest(input: ApprovalRequestInput): SlackMessageC
       ]),
       section(`*Why*\n${escapeMrkdwn(input.reason)}`),
       section(`*Operational impact if approved*\n${escapeMrkdwn(input.operationalImpact)}`),
-      actions(`immune.approval:${input.binding.approvalId}`, [
+      actions(`fence.approval:${input.binding.approvalId}`, [
         { text: "Approve", actionId: SLACK_ACTIONS.approvalApprove, value, style: "primary" },
         { text: "Reject", actionId: SLACK_ACTIONS.approvalReject, value, style: "danger" },
         { text: "Simulate", actionId: SLACK_ACTIONS.approvalSimulate, value },
@@ -252,14 +252,14 @@ export function buildBehavioralRuleReview(input: BehavioralRuleReviewInput): Sla
     ? `Over the last ${input.backtest.windowDays} days: ${input.backtest.wouldMatch} of ${input.backtest.evaluatedEvents} events would have matched, ${input.backtest.wouldBlock} would have been blocked.`
     : "No backtest has been run for this rule yet. Use Simulate before approving.";
   return {
-    text: `IMMUNE — behavioral rule to review on ${input.applicationName}: ${input.ruleTitle}`,
+    text: `FENCE — behavioral rule to review on ${input.applicationName}: ${input.ruleTitle}`,
     blocks: [
-      header("IMMUNE — behavioral rule review"),
+      header("FENCE — behavioral rule review"),
       section(`*${escapeMrkdwn(input.ruleTitle)}*  ·  ${escapeMrkdwn(input.applicationName)}`),
-      section(`*What Immune learned*\n${escapeMrkdwn(input.learnedBehavior)}`),
+      section(`*What Fence learned*\n${escapeMrkdwn(input.learnedBehavior)}`),
       section(`*What the rule would do*\n${escapeMrkdwn(input.proposedEffect)}`),
       section(`*Historical check*\n${backtest}`),
-      actions(`immune.rule:${input.binding.approvalId}`, [
+      actions(`fence.rule:${input.binding.approvalId}`, [
         { text: "Approve rule", actionId: SLACK_ACTIONS.ruleApprove, value, style: "primary" },
         { text: "Reject", actionId: SLACK_ACTIONS.ruleReject, value, style: "danger" },
         { text: "Simulate", actionId: SLACK_ACTIONS.ruleSimulate, value },
@@ -298,7 +298,7 @@ export function buildRestorationRequest(input: RestorationRequestInput): SlackMe
   const verificationMissing = missing.filter((k) => k !== "restorationAuthorized");
   const value = JSON.stringify({ v: 1, q: input.quarantineId, i: input.incidentId });
   const blocks: SlackBlock[] = [
-    header("IMMUNE — restoration review"),
+    header("FENCE — restoration review"),
     fields([
       ["Application", input.applicationName],
       ["Quarantined scope", input.scopeSummary],
@@ -307,14 +307,14 @@ export function buildRestorationRequest(input: RestorationRequestInput): SlackMe
   ];
   if (verificationMissing.length === 0) {
     blocks.push(
-      actions(`immune.restoration:${input.quarantineId}`, [
+      actions(`fence.restoration:${input.quarantineId}`, [
         { text: "Request restoration", actionId: SLACK_ACTIONS.restorationRequest, value, style: "primary" },
         { text: "View", actionId: SLACK_ACTIONS.incidentView, value: input.incidentId, url: input.viewUrl },
       ]),
     );
   } else {
     blocks.push(section(`Restoration cannot be requested yet: ${verificationMissing.length} verification item${verificationMissing.length === 1 ? "" : "s"} outstanding.`));
-    blocks.push(actions(`immune.restoration:${input.quarantineId}`, [{ text: "View", actionId: SLACK_ACTIONS.incidentView, value: input.incidentId, url: input.viewUrl }]));
+    blocks.push(actions(`fence.restoration:${input.quarantineId}`, [{ text: "View", actionId: SLACK_ACTIONS.incidentView, value: input.incidentId, url: input.viewUrl }]));
   }
   blocks.push(
     context([
@@ -323,7 +323,7 @@ export function buildRestorationRequest(input: RestorationRequestInput): SlackMe
         : `Review due <!date^${Math.floor(input.reviewAt / 1000)}^{date_short_pretty} {time}|${new Date(input.reviewAt).toISOString()}>. The deadline is for review, not automatic restoration.`,
     ]),
   );
-  return { text: `IMMUNE — restoration review for ${input.applicationName}: ${missing.length === 0 ? "ready" : `${missing.length} item(s) outstanding`}`, blocks };
+  return { text: `FENCE — restoration review for ${input.applicationName}: ${missing.length === 0 ? "ready" : `${missing.length} item(s) outstanding`}`, blocks };
 }
 
 export interface LearningDigestInput {
@@ -359,7 +359,7 @@ export function buildLearningDigest(input: LearningDigestInput): SlackMessageCon
     flag(p.externalEnforcementConnected, "External enforcement connected"),
   ].join("\n");
   const blocks: SlackBlock[] = [
-    header(`IMMUNE — learning digest · ${input.applicationName}`),
+    header(`FENCE — learning digest · ${input.applicationName}`),
     context([escapeMrkdwn(input.periodLabel)]),
     section(`*New learned workflows*\n${bullets(input.newWorkflows.map(escapeMrkdwn))}`),
     section(`*Behavioral changes*\n${bullets(input.behavioralChanges.map(escapeMrkdwn))}`),
@@ -370,9 +370,9 @@ export function buildLearningDigest(input: LearningDigestInput): SlackMessageCon
     section(`*Current protection status*\n${protection}`),
   ];
   if (p.degraded.length > 0) blocks.push(section(`*Degraded*\n${bullets(p.degraded.map(escapeMrkdwn))}`));
-  blocks.push(actions("immune.digest", [{ text: "Open dashboard", actionId: SLACK_ACTIONS.digestView, url: input.dashboardUrl }]));
+  blocks.push(actions("fence.digest", [{ text: "Open dashboard", actionId: SLACK_ACTIONS.digestView, url: input.dashboardUrl }]));
   return {
-    text: `IMMUNE learning digest for ${input.applicationName} (${input.periodLabel}): ${input.rulesRequiringReview.length} rule(s) to review, ${input.newVulnerabilities.length} new relevant vulnerabilit${input.newVulnerabilities.length === 1 ? "y" : "ies"}`,
+    text: `FENCE learning digest for ${input.applicationName} (${input.periodLabel}): ${input.rulesRequiringReview.length} rule(s) to review, ${input.newVulnerabilities.length} new relevant vulnerabilit${input.newVulnerabilities.length === 1 ? "y" : "ies"}`,
     blocks: blocks.slice(0, LIMITS.blocks),
   };
 }
@@ -524,7 +524,7 @@ export function parseInteraction(payload: string | unknown): Result<SlackInterac
   }
 }
 
-/* ───────────── Slack user → Immune user ───────────── */
+/* ───────────── Slack user → Fence user ───────────── */
 
 export interface MappedSlackUser {
   tenantId: string;
@@ -533,7 +533,7 @@ export interface MappedSlackUser {
 
 /**
  * Implemented by the control plane over its own tables. A Slack user that is not explicitly linked resolves to
- * null and can do nothing; role and scopes are then read from the Immune user, never from Slack.
+ * null and can do nothing; role and scopes are then read from the Fence user, never from Slack.
  */
 export interface SlackUserDirectory {
   resolve(slackTeamId: string, slackUserId: string): Promise<MappedSlackUser | null>;
@@ -754,7 +754,7 @@ export class SlackIncidentAnnouncer {
 /* ───────────── Integration descriptor ───────────── */
 
 export const SLACK_REQUESTED_PERMISSIONS: readonly RequestedPermission[] = [
-  { name: "chat:write", access: "write", reason: "Post incident notifications, approval requests and digests to the channel Immune is invited to, and edit its own messages." },
+  { name: "chat:write", access: "write", reason: "Post incident notifications, approval requests and digests to the channel Fence is invited to, and edit its own messages." },
 ];
 
 export class SlackIntegration implements Integration {

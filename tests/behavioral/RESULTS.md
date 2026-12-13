@@ -1,6 +1,6 @@
 # Behavioral evaluation
 
-Run `pnpm --filter @immune/behavioral evaluate` to regenerate this report. The generator uses seed 817 and 30 days of synthetic SaaS traffic.
+Run `pnpm --filter @fence/behavioral evaluate` to regenerate this report. The generator uses seed 817 and 30 days of synthetic SaaS traffic.
 
 Training covers Jan 1–23, 2026 UTC (51475 events, 4140 sessions). The holdout covers Jan 24–30 (17424 events). Each session counts once if it crosses the threshold at any event. Novel legitimate sessions include an invoice preview introduced in the holdout.
 

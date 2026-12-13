@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERIFICATION_RESULTS, type VerificationJob } from "@immune/shared-types";
+import { VERIFICATION_RESULTS, type VerificationJob } from "@fence/shared-types";
 import { beforeAll, describe, expect, it } from "vitest";
 import { LEDGERLY_IMAGE, demoAEnvelope, demoCEnvelope, ledgerlyTarget, regressionEnvelope } from "../../../apps/demo-app/src/envelopes";
 import {
@@ -97,12 +97,12 @@ describe("credential refusal", () => {
         ANTHROPIC_API_KEY: "x",
         INNOCENT: "postgres://user:pw@db.internal/prod",
         TOKEN_LIKE: "ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        IMMUNE_API_KEY: "immune_ak_realrealreal",
+        FENCE_API_KEY: "fence_ak_realrealreal",
         PORT: "4201",
         FIXED: "1",
       }),
-    ).toEqual(["ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "IMMUNE_API_KEY", "INNOCENT", "TOKEN_LIKE"]);
-    expect(findProductionCredentials({ IMMUNE_API_KEY: "appclone-synthetic-abc", NODE_ENV: "production" })).toEqual([]);
+    ).toEqual(["ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "FENCE_API_KEY", "INNOCENT", "TOKEN_LIKE"]);
+    expect(findProductionCredentials({ FENCE_API_KEY: "appclone-synthetic-abc", NODE_ENV: "production" })).toEqual([]);
   });
 
   it.each([["docker", new DockerSandboxRunner()], ["process", new ProcessSandboxRunner()]] as const)("%s runner refuses to start", async (_name, runner) => {
@@ -203,7 +203,7 @@ const done=v=>{out.egress=v;console.log(JSON.stringify(out));process.exit(0)};
 s.on('connect',()=>done('REACHED'));s.on('error',e=>done('DENIED:'+e.code));s.on('timeout',()=>done('DENIED:timeout'));`;
 
   it("has no network, a read-only root and a non-root user", async (ctx) => {
-    if (!docker || !image) return skipBecause(ctx, `needs Docker and the ${LEDGERLY_IMAGE} image (pnpm --filter @immune/demo-app docker:build); docker=${docker} image=${image}`);
+    if (!docker || !image) return skipBecause(ctx, `needs Docker and the ${LEDGERLY_IMAGE} image (pnpm --filter @fence/demo-app docker:build); docker=${docker} image=${image}`);
     const result = await new DockerSandboxRunner().run(spec({ command: ["node", "-e", probe] }));
     expect(result.ok).toBe(true);
     if (!result.ok) return;

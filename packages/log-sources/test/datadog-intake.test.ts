@@ -1,4 +1,4 @@
-import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
+import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
 import { describe, expect, it } from "vitest";
 import { mapDatadogEvent } from "../src/datadog";
 import {
@@ -9,7 +9,7 @@ import {
 } from "../src/datadog-intake";
 import { API_KEY, CHROME, T0, fakeFetch, hang, json } from "./fake-datadog";
 
-const META = { service: "immune-lab", ddsource: "immune-lab", ddtags: ["immune_seed_run:abc123"] };
+const META = { service: "fence-lab", ddsource: "fence-lab", ddtags: ["fence_seed_run:abc123"] };
 
 const entries = (count: number, overrides: Partial<NormalizedLogEntry> = {}): NormalizedLogEntry[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -71,7 +71,7 @@ describe("buildLabIntakeBatches", () => {
     const built = buildLabIntakeBatches(entries(1), { service: "web", ddsource: "nginx" }, { now: T0 });
     if (!built.ok) throw new Error(built.error.code);
     expect(built.value.tags).toEqual([LAB_SYNTHETIC_TAG]);
-    for (const ddtags of [["env:prod,immune_synthetic:false"], ["has space:x"], [""]]) {
+    for (const ddtags of [["env:prod,fence_synthetic:false"], ["has space:x"], [""]]) {
       expect(buildLabIntakeBatches(entries(1), { ...META, ddtags }, { now: T0 })).toMatchObject({
         ok: false,
         error: { code: "invalid_config" },
@@ -86,9 +86,9 @@ describe("buildLabIntakeBatches", () => {
     if (!built.ok) throw new Error(built.error.code);
     const [log] = JSON.parse(built.value.batches[0] ?? "[]") as Record<string, unknown>[];
     expect(log).toMatchObject({
-      ddsource: "immune-lab",
-      service: "immune-lab",
-      ddtags: `${LAB_SYNTHETIC_TAG},immune_seed_run:abc123`,
+      ddsource: "fence-lab",
+      service: "fence-lab",
+      ddtags: `${LAB_SYNTHETIC_TAG},fence_seed_run:abc123`,
       message: "GET /productos/0 200",
     });
     const { ddsource, ddtags, service, message, timestamp, ...attributes } = log ?? {};
@@ -111,7 +111,7 @@ describe("labSeedDatadogLogs", () => {
         sent: 1500,
         batches: 2,
         skipped: { tooOld: 0, inFuture: 0, oversized: 0 },
-        tags: [LAB_SYNTHETIC_TAG, "immune_seed_run:abc123"],
+        tags: [LAB_SYNTHETIC_TAG, "fence_seed_run:abc123"],
       },
     });
     expect(calls.map((call) => call.url)).toEqual(

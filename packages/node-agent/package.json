@@ -1,5 +1,5 @@
 {
-  "name": "@immune/node",
+  "name": "@fence/node",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -26,16 +26,16 @@
   "engines": { "node": ">=20.11" },
   "module": "./dist/index.js",
   "devDependencies": {
-    "@immune/telemetry": "workspace:*",
-    "@immune/instrumentation": "workspace:*",
-    "@immune/security": "workspace:*",
-    "@immune/shared-types": "workspace:*",
-    "@immune/policy-schema": "workspace:*",
-    "@immune/policy-engine": "workspace:*",
-    "@immune/enforcer-sdk": "workspace:*",
+    "@fence/telemetry": "workspace:*",
+    "@fence/instrumentation": "workspace:*",
+    "@fence/security": "workspace:*",
+    "@fence/shared-types": "workspace:*",
+    "@fence/policy-schema": "workspace:*",
+    "@fence/policy-engine": "workspace:*",
+    "@fence/enforcer-sdk": "workspace:*",
     "tsup": "^8.5.0",
     "express": "^5.1.0",
     "@types/express": "^5.0.0",
-    "@immune/behavioral-engine": "workspace:*"
+    "@fence/behavioral-engine": "workspace:*"
   }
 }

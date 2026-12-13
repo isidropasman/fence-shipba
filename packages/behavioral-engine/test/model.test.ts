@@ -1,5 +1,5 @@
-import { validatePolicyStatic } from "@immune/policy-engine";
-import { BehaviorProfileSchema, PolicyProposalSchema } from "@immune/policy-schema";
+import { validatePolicyStatic } from "@fence/policy-engine";
+import { BehaviorProfileSchema, PolicyProposalSchema } from "@fence/policy-schema";
 import { expect, it } from "vitest";
 import {
   type ImportedEvent,

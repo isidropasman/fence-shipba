@@ -1,4 +1,4 @@
-import type { RestorationChecklist } from "@immune/shared-types";
+import type { RestorationChecklist } from "@fence/shared-types";
 
 export const CHECKLIST_ITEMS: { key: keyof RestorationChecklist; label: string; how: string }[] = [
   { key: "fixImplemented", label: "Fix implemented", how: "A code or configuration change addressing the root cause exists." },

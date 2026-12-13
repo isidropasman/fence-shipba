@@ -1,5 +1,5 @@
-import { pseudonymize } from "@immune/security";
-import type { BehavioralEvent } from "@immune/shared-types";
+import { pseudonymize } from "@fence/security";
+import type { BehavioralEvent } from "@fence/shared-types";
 
 export function normalizeRoute(path: string) {
   return path

@@ -1,4 +1,4 @@
-# Immune code inventory — GitHub Action
+# Fence code inventory — GitHub Action
 
 Tells the people who run the firewall what the application actually exposes. On every change it lists the
 HTTP endpoints declared in the code (method, route, body kind, whether authentication is required) and the
@@ -8,7 +8,7 @@ firewall rules those endpoints justify.
   endpoints added, removed and changed, plus the rules that would be proposed for the routes the PR touches.
   Nothing is sent anywhere.
 - **Push to the default branch**: scans and publishes the manifest (with the diff against the previous
-  commit when that commit is available) to the Immune control plane.
+  commit when that commit is available) to the Fence control plane.
 - **Anything else** (other branches, `workflow_dispatch`): scans and writes the summary.
 
 The scan is static. Source files are parsed with the TypeScript compiler; nothing from the repository is
@@ -21,8 +21,8 @@ See [`example-workflow.yml`](./example-workflow.yml).
 | Input | Default | |
 | --- | --- | --- |
 | `control-plane-url` | | Base URL of the control plane. `https` only (`http` is accepted for `localhost`). |
-| `application-id` | | Immune application the inventory belongs to. |
-| `api-key` | | Immune API key; pass a secret. Empty → publishing is skipped with a warning. |
+| `application-id` | | Fence application the inventory belongs to. |
+| `api-key` | | Fence API key; pass a secret. Empty → publishing is skipped with a warning. |
 | `working-directory` | `.` | Directory to scan, relative to the workspace. Must stay inside it. |
 | `soft-fail` | `false` | `true` turns a failed scan or publish into a warning. |
 
@@ -32,7 +32,7 @@ Requirements on the runner: `bash`, `git` and Node.js 20 or newer (GitHub-hosted
 
 `POST {control-plane-url}/v1/applications/{application-id}/code-inventory` with
 `Authorization: Bearer <api-key>` and the body described by `CodeInventoryPublishSchema` in
-`@immune/repo-inventory/contract`:
+`@fence/repo-inventory/contract`:
 
 ```json
 { "commit": "<sha>", "ref": "refs/heads/main", "repository": "owner/name", "generatedAt": "<ISO 8601>", "manifest": { }, "diff": { } }
@@ -62,10 +62,10 @@ The request has a 10 s timeout, is retried twice on network errors, 429 and 5xx,
 
 ## Building
 
-The action runs `dist/cli.cjs`, a single-file bundle of the `@immune/repo-inventory` CLI:
+The action runs `dist/cli.cjs`, a single-file bundle of the `@fence/repo-inventory` CLI:
 
 ```sh
-pnpm --filter @immune/repo-inventory build:action
+pnpm --filter @fence/repo-inventory build:action
 ```
 
 `dist` is ignored at the repository root and re-included by this directory's `.gitignore`: the bundle has to

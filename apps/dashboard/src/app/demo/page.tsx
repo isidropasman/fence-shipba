@@ -11,7 +11,7 @@ export default async function DemoPage() {
   return (
     <>
       <PageHeader
-        title="Same application, same attack, with and without Immune"
+        title="Same application, same attack, with and without Fence"
         sub="Two instances of one synthetic invoicing app run locally from the same code. Every button sends the identical scenario to both. All data is synthetic and every test targets only these two local instances."
       />
       <DemoConsole

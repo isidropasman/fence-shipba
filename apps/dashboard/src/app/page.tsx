@@ -1,5 +1,5 @@
-import type { Policy } from "@immune/policy-schema";
-import type { Exposure, Incident } from "@immune/shared-types";
+import type { Policy } from "@fence/policy-schema";
+import type { Exposure, Incident } from "@fence/shared-types";
 import Link from "next/link";
 import { ProtectionFacts, protectionSummary } from "@/components/protection-facts";
 import { Badge, Empty, Failure, Mono, PageHeader, Section, Stat, Time, agentTone, incidentTone, severityTone } from "@/components/ui";
@@ -25,7 +25,7 @@ export default async function OverviewPage() {
       <>
         <PageHeader title="Overview" />
         <Empty title="No application is connected" action={<Link className="btn sm primary" href="/applications">Add an application</Link>}>
-          Immune has nothing to observe yet. Create an application to get an install command; the overview fills in once its runtime agent registers.
+          Fence has nothing to observe yet. Create an application to get an install command; the overview fills in once its runtime agent registers.
         </Empty>
       </>
     );

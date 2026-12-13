@@ -1,5 +1,5 @@
 import { inspect } from "node:util";
-import { type Result, err, ok } from "@immune/shared-types";
+import { type Result, err, ok } from "@fence/shared-types";
 
 export type IntegrationKind = "slack" | "github" | "cloudflare" | "vercel";
 

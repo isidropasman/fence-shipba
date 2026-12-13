@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { compilePolicies, createRateLimiter, evaluate, validatePolicyStatic } from "@immune/policy-engine";
+import { compilePolicies, createRateLimiter, evaluate, validatePolicyStatic } from "@fence/policy-engine";
 import {
   ACTION_TYPES,
   type BundledPolicy,
@@ -7,7 +7,7 @@ import {
   type EvaluationContext,
   FIELD_CATALOG,
   type Hook,
-} from "@immune/policy-schema";
+} from "@fence/policy-schema";
 import type {
   DeploymentReceipt,
   EnforcementCapabilities,

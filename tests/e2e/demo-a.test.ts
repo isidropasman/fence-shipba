@@ -79,7 +79,7 @@ describe("Demo A — proactive vulnerability protection (SPEC §31)", () => {
     const unprotected = await demo(UNPROTECTED, "/__demo/scenarios/prototype-pollution");
     expect(field(unprotected.json, "result.reproduced")).toBe(true);
     const guarded = await demo(PROTECTED, "/__demo/scenarios/prototype-pollution");
-    expect(field(guarded.json, "result")).toMatchObject({ httpStatus: 403, blockedByImmune: true, markerAfter: false, reproduced: false });
+    expect(field(guarded.json, "result")).toMatchObject({ httpStatus: 403, blockedByFence: true, markerAfter: false, reproduced: false });
   });
 
   it("8. legitimate functionality keeps working", async (ctx) => {

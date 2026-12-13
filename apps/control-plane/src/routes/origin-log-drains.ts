@@ -1,6 +1,6 @@
-import { logDrains } from "@immune/db/schema";
-import { DRAIN_SIGNATURE_HEADER } from "@immune/log-drain/signature";
-import { ok } from "@immune/shared-types";
+import { logDrains } from "@fence/db/schema";
+import { DRAIN_SIGNATURE_HEADER } from "@fence/log-drain/signature";
+import { ok } from "@fence/shared-types";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { appScope, type Ctx, getApp } from "../core";
