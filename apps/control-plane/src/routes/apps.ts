@@ -20,7 +20,15 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").repla
 
 const LimitsSchema = z.object({ minSeverity: SeveritySchema.optional(), minConfidence: z.number().min(0).max(1).optional(), maxEndpoints: z.number().int().min(0).optional(), maxSessions: z.number().int().min(0).optional(), maxActionsPerHour: z.number().int().min(0).optional(), maxDurationSeconds: z.number().int().min(0).optional() }).strict();
 
-export function parseInventory(format: string, data: unknown): { deps: { name: string; version: string; direct: boolean | null }[]; source: "lockfile" | "sbom" } | null {
+/** Lowercase OSV-style ecosystem from a CycloneDX purl ("pkg:nuget/Castle.Core/4.4.0" -> "nuget"); npm everywhere else. */
+function ecosystemFromPurl(purl: unknown): string {
+  if (typeof purl !== "string" || !purl.startsWith("pkg:")) return "npm";
+  const slug = purl.slice(4).split("/")[0] ?? "";
+  const ecosystem = slug.split("@")[0]?.toLowerCase() ?? "";
+  return ecosystem || "npm";
+}
+
+export function parseInventory(format: string, data: unknown): { deps: { name: string; version: string; ecosystem: string; direct: boolean | null }[]; source: "lockfile" | "sbom" } | null {
   let doc: unknown = data;
   if (typeof data === "string") {
     try {
@@ -33,7 +41,7 @@ export function parseInventory(format: string, data: unknown): { deps: { name: s
   const root = rec(doc);
   if (format === "dependencies") {
     const parsed = z.array(DependencySchema).max(20_000).safeParse(Array.isArray(doc) ? doc : root?.dependencies);
-    return parsed.success ? { deps: parsed.data.map((d) => ({ name: d.name, version: d.version, direct: d.direct ?? null })), source: "lockfile" } : null;
+    return parsed.success ? { deps: parsed.data.map((d) => ({ name: d.name, version: d.version, ecosystem: d.ecosystem, direct: d.direct ?? null })), source: "lockfile" } : null;
   }
   if (format === "package-lock") {
     const packages = rec(root?.packages);
@@ -43,7 +51,7 @@ export function parseInventory(format: string, data: unknown): { deps: { name: s
     const deps = Object.entries(packages).flatMap(([path, v]) => {
       const version = rec(v)?.version;
       const name = path.split("node_modules/").pop();
-      return path !== "" && name && typeof version === "string" ? [{ name, version, direct: direct.has(name) && path === `node_modules/${name}` }] : [];
+      return path !== "" && name && typeof version === "string" ? [{ name, version, ecosystem: "npm", direct: direct.has(name) && path === `node_modules/${name}` }] : [];
     });
     return { deps, source: "lockfile" };
   }
@@ -52,7 +60,7 @@ export function parseInventory(format: string, data: unknown): { deps: { name: s
     const deps = root.components.flatMap((c: unknown) => {
       const o = rec(c);
       const name = typeof o?.group === "string" && o.group ? `${o.group}/${o?.name}` : o?.name;
-      return typeof name === "string" && typeof o?.version === "string" ? [{ name, version: o.version, direct: null }] : [];
+      return typeof name === "string" && typeof o?.version === "string" ? [{ name, version: o.version, ecosystem: ecosystemFromPurl(o?.purl), direct: null }] : [];
     });
     return { deps, source: "sbom" };
   }
@@ -260,7 +268,7 @@ export function appRoutes(route: RouteFn, ctx: Ctx): void {
       const now = ctx.now();
       const unique = [...new Map(parsed.deps.filter((d) => d.name.length <= 214 && d.version.length <= 64).map((d) => [`${d.name}@${d.version}`, d])).values()].slice(0, 20_000);
       for (let i = 0; i < unique.length; i += 500) {
-        await ctx.db.insert(dependencies).values(unique.slice(i, i + 500).map((d) => ({ id: newId("dpn"), tenantId: p.tenantId, applicationId: body.applicationId, name: d.name, version: d.version, direct: d.direct, source: parsed.source, firstSeenAt: now, lastSeenAt: now }))).onConflictDoUpdate({ target: [dependencies.applicationId, dependencies.name, dependencies.version, dependencies.source], set: { lastSeenAt: now } });
+        await ctx.db.insert(dependencies).values(unique.slice(i, i + 500).map((d) => ({ id: newId("dpn"), tenantId: p.tenantId, applicationId: body.applicationId, name: d.name, version: d.version, ecosystem: d.ecosystem, direct: d.direct, source: parsed.source, firstSeenAt: now, lastSeenAt: now }))).onConflictDoUpdate({ target: [dependencies.applicationId, dependencies.name, dependencies.version, dependencies.source], set: { lastSeenAt: now } });
       }
       await ctx.db.insert(inventoryImports).values({ id: newId("inv"), tenantId: p.tenantId, applicationId: body.applicationId, format: body.format, source: parsed.source, imported: unique.length, createdAt: now });
       await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "inventory.import", resourceType: "application", resourceId: body.applicationId, applicationId: body.applicationId, requestId, detail: { format: body.format, imported: unique.length } });
