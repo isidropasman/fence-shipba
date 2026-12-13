@@ -134,6 +134,21 @@ export interface ExternalIntegrationStatus {
 }
 
 /** Live capability discovery for `GET /v1/integrations`. Credentials never leave this module. */
+/** Connect-time check: the token must at least read the firewall Fence writes to, otherwise nothing is stored. */
+export async function probeExternalConfig(ctx: Ctx, provider: ExternalProvider, config: Record<string, string>): Promise<R<{ detail: string }>> {
+  const enforcer = build(ctx, provider, config);
+  if (!enforcer) return fail(400, "validation_failed", `invalid ${provider} configuration`);
+  const read = provider === "cloudflare" ? "rulesets:read" : "firewall:read";
+  const caps = await within(enforcer.capabilities().then((c) => c, () => null), ctx.config.externalSyncWaitMs, null);
+  if (!caps) return fail(400, "validation_failed", `${provider} did not answer the capability check; try again`);
+  if (!caps.permissions.includes(read)) {
+    const hint = provider === "cloudflare" ? "check the API token, the Zone ID and that the zone has a custom firewall ruleset" : "check the access token, the Project ID and the Team ID";
+    return fail(400, "validation_failed", `${provider} rejected the credentials: could not read the firewall (${hint})`);
+  }
+  // A fresh enforcer only learns write access from its first mutation, so connect can vouch for read alone.
+  return ok({ detail: "read access verified; write is checked on the first rule deploy" });
+}
+
 export async function describeExternalIntegrations(ctx: Ctx, tenantId: string): Promise<Record<ExternalProvider, ExternalIntegrationStatus>> {
   const out: Record<ExternalProvider, ExternalIntegrationStatus> = { vercel: { connected: false }, cloudflare: { connected: false } };
   await Promise.all(

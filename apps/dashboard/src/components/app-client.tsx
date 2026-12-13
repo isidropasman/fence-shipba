@@ -81,17 +81,20 @@ export function ConnectIntegration({ info, connected }: { info: Pick<Integration
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verified, setVerified] = useState<string | null>(null);
 
   async function connect() {
     setBusy(true);
     setError(null);
+    setVerified(null);
     const config = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ""));
-    const res = await callControlPlane(`/v1/integrations/${info.key}/connect`, { method: "POST", body: { config } });
+    const res = await callControlPlane<{ verified: string | null }>(`/v1/integrations/${info.key}/connect`, { method: "POST", body: { config } });
     setBusy(false);
     if (!res.ok) setError(res.error);
     else {
       setOpen(false);
       setValues({});
+      setVerified(res.value.verified);
       router.refresh();
     }
   }
@@ -111,6 +114,7 @@ export function ConnectIntegration({ info, connected }: { info: Pick<Integration
         {connected ? <button type="button" className="btn sm danger" onClick={disconnect} disabled={busy}>Disconnect</button> : null}
         <button type="button" className="btn sm" onClick={() => setOpen(!open)}>{open ? "Cancel" : connected ? "Replace credentials" : "Connect"}</button>
         {error ? <span className="action-error">{error}</span> : null}
+        {verified ? <span className="faint small">Connected: {verified}</span> : null}
       </div>
       {open ? (
         <div className="stack sm" style={{ maxWidth: 420 }}>

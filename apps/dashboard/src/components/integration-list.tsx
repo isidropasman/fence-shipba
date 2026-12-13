@@ -3,8 +3,9 @@ import type { Integrations } from "@/lib/types";
 import { ConnectIntegration } from "./app-client";
 import { Badge } from "./ui";
 
-export function adapterStatus(key: (typeof INTEGRATIONS)[number]["key"], state: Integrations): { label: string; tone: "ok" | "warn" | "neutral" } {
+export function adapterStatus(key: (typeof INTEGRATIONS)[number]["key"], state: Integrations): { label: string; tone: "ok" | "warn" | "neutral" | "danger" } {
   if (key === "slack") {
+    if (state.slack.mode === "web-api" && state.slack.lastDelivery?.error) return { label: `last post failed · ${state.slack.lastDelivery.error}`, tone: "danger" };
     if (state.slack.mode === "web-api" && state.slack.connected) return { label: "live · Slack Web API", tone: "ok" };
     return { label: "local adapter · outbox only", tone: "warn" };
   }

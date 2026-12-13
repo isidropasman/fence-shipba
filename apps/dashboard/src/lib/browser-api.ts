@@ -8,7 +8,10 @@ function describe(status: number, body: unknown): string {
     typeof details === "object" && details !== null && "missing" in details && Array.isArray(details.missing)
       ? ` Missing: ${details.missing.join(", ")}.`
       : "";
-  return `${code}: ${message}${missing}`;
+  const fields = Array.isArray(details)
+    ? details.flatMap((d: unknown) => (typeof d === "object" && d !== null && "message" in d && typeof d.message === "string" ? [`${"path" in d && d.path ? `${String(d.path)}: ` : ""}${d.message}`] : []))
+    : [];
+  return `${code}: ${message}${missing}${fields.length > 0 ? ` (${fields.join("; ")})` : ""}`;
 }
 
 export async function callControlPlane<T>(path: string, init?: { method?: string; body?: unknown; form?: FormData }): Promise<Result<T, string>> {

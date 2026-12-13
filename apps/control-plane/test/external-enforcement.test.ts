@@ -41,7 +41,7 @@ describe("external firewall integration", () => {
     expect(before.body.vercel).toEqual({ connected: false });
 
     const connected = await h.call(user(), "POST", "/v1/integrations/vercel/connect", { config: { token: TOKEN, projectId: "prj_demo", applicationId: app() } });
-    expect(connected.body).toEqual({ provider: "vercel", connected: true });
+    expect(connected.body).toEqual({ provider: "vercel", connected: true, verified: "read access verified; write is checked on the first rule deploy" });
 
     const status = await h.call(user(), "GET", "/v1/integrations");
     expect(status.body.vercel).toMatchObject({ connected: true, applicationId: app(), capabilities: { actions: ["deny", "quarantine"], permissions: ["firewall:read"], rollback: true } });

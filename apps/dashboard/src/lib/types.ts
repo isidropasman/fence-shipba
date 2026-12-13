@@ -246,7 +246,7 @@ export interface RemediationContext {
 }
 
 export interface Integrations {
-  slack: { connected: boolean; mode: "local-outbox" | "web-api"; channel: string | null };
+  slack: { connected: boolean; mode: "local-outbox" | "web-api"; channel: string | null; lastDelivery?: { at: number; error: string | null } | null };
   github: { connected: boolean };
   cloudflare: { connected: boolean };
   vercel: { connected: boolean };

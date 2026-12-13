@@ -2,7 +2,7 @@ import type { Db } from "@fence/db";
 import { integrations } from "@fence/db/schema";
 import type { Result } from "@fence/shared-types";
 import { err, ok } from "@fence/shared-types";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { postToLocalOutbox } from "./slack.local-adapter";
 
 /** Structural subset of `SlackOutgoingMessage` from @fence/integration-slack. */
@@ -31,6 +31,8 @@ export interface SlackSettings {
   botToken: string | null;
   signingSecret: string | null;
   approverSlackUserIds: string[];
+  /** Outcome of the last Web API post, so a broken token shows on the integration instead of only in incident timelines. */
+  lastDelivery: { at: number; error: string | null } | null;
 }
 
 export async function slackSettings(db: Db, tenantId: string, env: NodeJS.ProcessEnv = process.env): Promise<SlackSettings> {
@@ -43,7 +45,27 @@ export async function slackSettings(db: Db, tenantId: string, env: NodeJS.Proces
     botToken,
     signingSecret: cfg.signingSecret || env.SLACK_SIGNING_SECRET || null,
     approverSlackUserIds: (cfg.approverSlackUserIds ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    lastDelivery: cfg.lastDeliveryAt ? { at: Number(cfg.lastDeliveryAt), error: cfg.lastDeliveryError || null } : null,
   };
+}
+
+/** Connect-time check of a bot token with auth.test; chat:write alone cannot inspect the channel, so only the token is vouched for. */
+export async function probeSlackToken(botToken: string, fetchImpl: typeof fetch = fetch): Promise<Result<string, string>> {
+  try {
+    const res = await fetchImpl("https://slack.com/api/auth.test", { method: "POST", headers: { authorization: `Bearer ${botToken}` }, signal: AbortSignal.timeout(5000) });
+    const body: unknown = await res.json();
+    if (typeof body !== "object" || body === null) return err(`http_${res.status}`);
+    if ("ok" in body && body.ok === true) return ok("team" in body && typeof body.team === "string" ? `token valid for workspace ${body.team}` : "token valid");
+    return err("error" in body && typeof body.error === "string" ? body.error : `http_${res.status}`);
+  } catch (e) {
+    return err(e instanceof Error ? e.message : "unknown error");
+  }
+}
+
+// ponytail: stored as config keys instead of a column to avoid a migration; move to its own column if more delivery state is needed.
+async function recordDelivery(db: Db, tenantId: string, error: string | null): Promise<void> {
+  const patch = { lastDeliveryAt: String(Date.now()), lastDeliveryError: error ?? "" };
+  await db.update(integrations).set({ config: sql`${integrations.config} || ${JSON.stringify(patch)}::jsonb` }).where(and(eq(integrations.tenantId, tenantId), eq(integrations.provider, "slack"), eq(integrations.connected, true)));
 }
 
 export function createSlackNotifier(db: Db, fetchImpl: typeof fetch = fetch): SlackNotifier {
@@ -62,11 +84,17 @@ export function createSlackNotifier(db: Db, fetchImpl: typeof fetch = fetch): Sl
           signal: AbortSignal.timeout(5000),
         });
         const body: unknown = await res.json();
-        if (typeof body === "object" && body !== null && "ok" in body && body.ok === true) return ok({ mode: "web-api", channel: settings.channel });
+        if (typeof body === "object" && body !== null && "ok" in body && body.ok === true) {
+          await recordDelivery(db, tenantId, null).catch(() => undefined);
+          return ok({ mode: "web-api", channel: settings.channel });
+        }
         const slackError = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string" ? body.error : `http_${res.status}`;
+        await recordDelivery(db, tenantId, slackError).catch(() => undefined);
         return err({ code: "slack-api-error", slackError });
       } catch (e) {
-        return err({ code: "transport-error", message: e instanceof Error ? e.message : "unknown error" });
+        const message = e instanceof Error ? e.message : "unknown error";
+        await recordDelivery(db, tenantId, message).catch(() => undefined);
+        return err({ code: "transport-error", message });
       }
     },
     async respond(tenantId, responseUrl, message) {

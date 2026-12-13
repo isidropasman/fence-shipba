@@ -5,12 +5,12 @@ import { AUTHORITY_ACTIONS, AuthorityActionSchema, AuthorityModeSchema, Dependen
 import { and, desc, eq, gt, ilike, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { slackSettings } from "../adapters/slack";
+import { probeSlackToken, slackSettings } from "../adapters/slack";
 import { appScope, audit, canSeeApp, type Ctx, cursorWhere, fail, getApp, notFound, toPage, type UserPrincipal } from "../core";
 import { PageQuerySchema, type RouteFn } from "../http";
 import { authorize, getMatrix, setGrant, toGrant } from "../services/authority";
 import { agentStatus, cutBundle } from "../services/bundles";
-import { describeExternalIntegrations, isExternalProvider, parseExternalConfig } from "../services/external-enforcement";
+import { describeExternalIntegrations, isExternalProvider, parseExternalConfig, probeExternalConfig } from "../services/external-enforcement";
 import { matchApplicationExposures } from "../services/vulnerabilities";
 
 const Id = z.object({ id: z.string().max(128) });
@@ -373,7 +373,7 @@ export function appRoutes(route: RouteFn, ctx: Ctx): void {
   route({ method: "GET", path: "/v1/integrations", auth: "user", scope: "read", summary: "Integration status", handler: async ({ p }) => {
     const slack = await slackSettings(ctx.db, p.tenantId);
     const external = await externalFor(p);
-    return ok({ body: { slack: { connected: true, mode: slack.mode, channel: slack.channel }, github: { connected: await isConnected(p.tenantId, "github") }, cloudflare: external.cloudflare, vercel: external.vercel } });
+    return ok({ body: { slack: { connected: true, mode: slack.mode, channel: slack.channel, lastDelivery: slack.lastDelivery }, github: { connected: await isConnected(p.tenantId, "github") }, cloudflare: external.cloudflare, vercel: external.vercel } });
   } });
   route({
     method: "GET", path: "/v1/integrations/slack/local-outbox", auth: "user", scope: "read", summary: "Messages captured by the local Slack adapter", query: z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }),
@@ -390,17 +390,27 @@ export function appRoutes(route: RouteFn, ctx: Ctx): void {
       if (p.applicationIds !== null) return fail(403, "forbidden", "tokens with an application allow-list cannot manage tenant integrations");
       const now = ctx.now();
       let config = body.config;
+      let verified: string | null = null;
       const external = isExternalProvider(params.provider);
       if (isExternalProvider(params.provider)) {
         const parsed = parseExternalConfig(params.provider, body.config);
         if (!parsed.ok) return parsed;
         if (parsed.value.applicationId && !(await getApp(ctx.db, p, parsed.value.applicationId)).ok) return notFound("application");
         config = parsed.value;
+        const probe = await probeExternalConfig(ctx, params.provider, config);
+        if (!probe.ok) return probe;
+        verified = probe.value.detail;
+      }
+      if (params.provider === "slack" && config.botToken) {
+        const probe = await probeSlackToken(config.botToken, ctx.externalFetch);
+        if (!probe.ok) return fail(400, "validation_failed", `Slack rejected the bot token (${probe.error}); check that it starts with xoxb- and the app is installed`);
+        verified = probe.value;
+        config = { ...config, lastDeliveryAt: "", lastDeliveryError: "" };
       }
       // Firewall credentials are replaced as a set: merging would keep a team or application binding the caller just dropped.
       await ctx.db.insert(integrations).values({ id: newId("int"), tenantId: p.tenantId, provider: params.provider, connected: true, config, createdAt: now, updatedAt: now }).onConflictDoUpdate({ target: [integrations.tenantId, integrations.provider], set: { connected: true, config: external ? config : sql`${integrations.config} || excluded.config`, updatedAt: now } });
       await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "integration.connect", resourceType: "integration", resourceId: params.provider, requestId, detail: { keys: Object.keys(body.config) } });
-      return ok({ body: { provider: params.provider, connected: true } });
+      return ok({ body: { provider: params.provider, connected: true, verified } });
     },
   });
   route({ method: "DELETE", path: "/v1/integrations/:provider", auth: "user", scope: "integrations:write", summary: "Disconnect an integration", params: Provider, handler: async ({ p, params, actor, requestId }) => {
@@ -412,7 +422,7 @@ export function appRoutes(route: RouteFn, ctx: Ctx): void {
   route({ method: "GET", path: "/v1/integrations/:provider/status", auth: "user", scope: "read", summary: "Status of one integration", params: Provider, handler: async ({ p, params }) => {
     if (params.provider === "slack") {
       const s = await slackSettings(ctx.db, p.tenantId);
-      return ok({ body: { provider: "slack", connected: true, mode: s.mode, detail: s.mode === "local-outbox" ? "No bot token configured: messages are captured locally." : `Posting to ${s.channel}` } });
+      return ok({ body: { provider: "slack", connected: true, mode: s.mode, lastDelivery: s.lastDelivery, detail: s.mode === "local-outbox" ? "No bot token configured: messages are captured locally." : s.lastDelivery?.error ? `Last post to ${s.channel} failed: ${s.lastDelivery.error}` : `Posting to ${s.channel}` } });
     }
     if (isExternalProvider(params.provider)) return ok({ body: { provider: params.provider, ...(await externalFor(p))[params.provider] } });
     return ok({ body: { provider: params.provider, connected: await isConnected(p.tenantId, params.provider) } });

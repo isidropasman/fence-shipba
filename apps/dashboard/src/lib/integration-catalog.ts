@@ -39,7 +39,7 @@ export const INTEGRATIONS: IntegrationInfo[] = [
       { name: "rulesets:read", access: "read", reason: "Discover capabilities and reconcile Fence-owned rules." },
       { name: "rulesets:write", access: "write", reason: "Create, update and roll back Fence-owned custom rules only.", optional: true },
     ],
-    configFields: [{ key: "apiToken", label: "API token", secret: true }, { key: "zoneId", label: "Zone ID", secret: false }],
+    configFields: [{ key: "token", label: "API token", secret: true }, { key: "zoneId", label: "Zone ID", secret: false }, { key: "hostnames", label: "Hostnames (optional, comma-separated, for shared zones)", secret: false, placeholder: "app.example.com" }],
     activation: "Read-only tokens are accepted: Fence then reports what it would deploy without writing.",
   },
   {

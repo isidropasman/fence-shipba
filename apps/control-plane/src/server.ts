@@ -91,7 +91,7 @@ export async function createRuntime(options: BuildOptions = {}): Promise<Runtime
     config,
     log,
     events: createEventBus(log, redis?.pub ?? null, redis?.sub ?? null),
-    slack: createSlackNotifier(handle.db),
+    slack: createSlackNotifier(handle.db, options.externalFetch),
     metrics: new Map(),
     now: options.now ?? Date.now,
     externalFetch: options.externalFetch,
