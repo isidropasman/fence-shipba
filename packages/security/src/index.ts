@@ -113,7 +113,7 @@ export function parseOwnJson(text: string): unknown {
  * reporting concern (`bundle.expiresAt`), not a reason to drop protection.
  */
 export function verifyBundle(input: unknown, expect: VerifyExpectations): Result<PolicyBundle, BundleRejection> {
-  // Re-read through parseOwnJson so a caller holding a plain object is just as immune to inherited keys.
+  // Re-read through parseOwnJson so a caller holding a plain object is just as safe from inherited keys.
   let own: unknown;
   try {
     own = parseOwnJson(JSON.stringify(input) ?? "null");
