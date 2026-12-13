@@ -177,6 +177,25 @@ describe("origin detector", () => {
     expect(findings[0]?.proposal.evidence.observed).toMatchObject({ requests: 80, errorRatio: 1 });
   });
 
+  it("never proposes a block on a user-agent family that also matches ordinary browsers", () => {
+    const actions = (userAgent: string) => {
+      const state = warmState();
+      const w = BASELINE_WINDOWS;
+      const scan = Array.from({ length: 80 }, (_, i) =>
+        entry(w, i, { ip: `190.0.200.${i + 1}`, userAgent, path: "/.env", status: 404 }),
+      );
+      return runWindow(state, [...normalWindow(w), ...scan])
+        .filter((f) => f.kind === "user-agent")
+        .map((f) => f.proposal.suggestedAction);
+    };
+    for (const chosen of ["a", "win64", "gecko", "like", "applewebkit/1.0"]) {
+      const result = actions(chosen);
+      expect(result.length).toBeGreaterThan(0);
+      expect(new Set(result)).toEqual(new Set(["log"]));
+    }
+    expect(new Set(actions("sqlmap/1.8"))).toEqual(new Set(["deny"]));
+  });
+
   it("downgrades proposals on established origins and mainstream browsers to log", () => {
     const state = warmState();
     const w = BASELINE_WINDOWS;

@@ -372,6 +372,21 @@ describe("telemetry and detection", () => {
     expect((await h.call(key, "POST", "/v1/policy-bundles/ack", { agentId, applicationId: app(), revision: 999_999, status: "active", at: 1 })).status).toBe(404);
   });
 
+  it("caps the content types accumulated on an endpoint across telemetry batches", async () => {
+    const agentId = await registerAgent(h, "i-content-types");
+    const route = "/api/content-type-cap";
+    for (let batch = 0; batch < 4; batch++) {
+      const contentTypes = Array.from({ length: 8 }, (_, i) => `application/x-batch-${batch}-${i}`);
+      const res = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0, endpoints: [{ method: "POST", route, count: 1, contentTypes }, { method: "POST", route, count: 1, contentTypes: contentTypes.map((t) => `${t}-again`) }] });
+      expect(res.body).toMatchObject({ accepted: { endpoints: 1 } });
+      expect(res.status).toBe(202);
+    }
+    const listed = await h.call(user(), "GET", `/v1/endpoints?applicationId=${app()}&limit=200`);
+    const stored = listed.body.items.find((e: { route: string }) => e.route === route);
+    expect(stored.contentTypes).toHaveLength(8);
+    expect(stored.contentTypes[0]).toBe("application/x-batch-0-0");
+  });
+
   it("stores events and endpoints, and folds repeated enforcement into one incident with one Slack message", async () => {
     const agentId = await registerAgent(h, "i-1");
     const event = (i: number) => ({ timestamp: Date.now() + i, requestId: `e-${i}`, method: "GET", normalizedRoute: "/api/projects/:id", sessionId: "s-1", userId: "u-1", role: "member", statusCode: 200 });

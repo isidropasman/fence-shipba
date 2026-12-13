@@ -167,13 +167,15 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
         );
       }
 
+      // The per-request schema cap does not bound what accumulates on the row across batches.
+      const MAX_ENDPOINT_CONTENT_TYPES = 8;
       const seenEndpoints = new Map<string, { method: string; route: string; count: number; contentTypes: string[] }>();
       const addEndpoint = (method: string, route: string, n: number, contentTypes: string[] = []) => {
         const key = `${method} ${route}`;
         const cur = seenEndpoints.get(key);
         if (cur) {
           cur.count += n;
-          cur.contentTypes = [...new Set([...cur.contentTypes, ...contentTypes])];
+          cur.contentTypes = [...new Set([...cur.contentTypes, ...contentTypes])].slice(0, MAX_ENDPOINT_CONTENT_TYPES);
         } else seenEndpoints.set(key, { method: method.slice(0, 16), route: route.slice(0, 512), count: n, contentTypes });
       };
       if (body.endpoints) for (const e of body.endpoints) addEndpoint(e.method, e.route, e.count, e.contentTypes);
@@ -184,7 +186,7 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
           .values(part.map((e) => ({ id: newId("ep"), tenantId, applicationId, method: e.method, route: e.route, hits: e.count, contentTypes: e.contentTypes, firstSeenAt: now, lastSeenAt: now })))
           .onConflictDoUpdate({
             target: [endpoints.applicationId, endpoints.method, endpoints.route],
-            set: { hits: sql`${endpoints.hits} + excluded.hits`, contentTypes: sql`(select coalesce(jsonb_agg(distinct t), '[]'::jsonb) from jsonb_array_elements("endpoints"."content_types" || excluded.content_types) t)`, lastSeenAt: now },
+            set: { hits: sql`${endpoints.hits} + excluded.hits`, contentTypes: sql`(select coalesce(jsonb_agg(g.t order by g.o), '[]'::jsonb) from (select e.t, min(e.o) as o from jsonb_array_elements("endpoints"."content_types" || excluded.content_types) with ordinality as e(t, o) group by e.t order by o limit ${MAX_ENDPOINT_CONTENT_TYPES}) g)`, lastSeenAt: now },
           });
       }
 

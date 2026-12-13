@@ -163,6 +163,29 @@ const MAINSTREAM_BROWSER_FAMILIES: ReadonlySet<string> = new Set([
   "mozilla",
 ]);
 
+// The family is taken from a header the client controls and ends up in a "contains" rule, so a client could
+// pick one ("a", "win64", "gecko") that also matches every ordinary visitor.
+const ORDINARY_BROWSER_USER_AGENTS = [
+  "mozilla/5.0 (windows nt 10.0; win64; x64) applewebkit/537.36 (khtml, like gecko) chrome/131.0.0.0 safari/537.36 edg/131.0.0.0",
+  "mozilla/5.0 (windows nt 10.0; win64; x64) applewebkit/537.36 (khtml, like gecko) chrome/131.0.0.0 safari/537.36 opr/116.0.0.0",
+  "mozilla/5.0 (macintosh; intel mac os x 10_15_7) applewebkit/605.1.15 (khtml, like gecko) version/18.1 safari/605.1.15",
+  "mozilla/5.0 (x11; linux x86_64; rv:133.0) gecko/20100101 firefox/133.0",
+  "mozilla/5.0 (x11; ubuntu; linux x86_64) applewebkit/537.36 (khtml, like gecko) chrome/131.0.0.0 safari/537.36",
+  "mozilla/5.0 (iphone; cpu iphone os 18_1 like mac os x) applewebkit/605.1.15 (khtml, like gecko) version/18.1 mobile/15e148 safari/604.1",
+  "mozilla/5.0 (ipad; cpu os 18_1 like mac os x) applewebkit/605.1.15 (khtml, like gecko) crios/131.0.0.0 mobile/15e148 safari/604.1",
+  "mozilla/5.0 (linux; android 14; pixel 8; sm-s918b) applewebkit/537.36 (khtml, like gecko) chrome/131.0.0.0 mobile safari/537.36 samsungbrowser/27.0",
+  "mozilla/5.0 (android 14; mobile; rv:133.0) gecko/133.0 firefox/133.0 fxios/133.0",
+] as const;
+const MIN_BLOCKABLE_FAMILY_LENGTH = 4;
+
+function matchesOrdinaryBrowsers(family: string): boolean {
+  return (
+    family.length < MIN_BLOCKABLE_FAMILY_LENGTH ||
+    MAINSTREAM_BROWSER_FAMILIES.has(family) ||
+    ORDINARY_BROWSER_USER_AGENTS.some((userAgent) => userAgent.includes(family))
+  );
+}
+
 /** The result is always a lowercase substring of the header, so it can be used verbatim in a "contains" rule. */
 export function userAgentFamily(userAgent: string | undefined): string {
   const lower = (userAgent ?? "").trim().toLowerCase();
@@ -287,7 +310,7 @@ function suggestAction(
   config: DetectorConfig,
 ): SuggestedAction {
   if (baselineShare >= config.establishedOriginShare) return "log";
-  if (kind === "user-agent" && MAINSTREAM_BROWSER_FAMILIES.has(key)) return "log";
+  if (kind === "user-agent" && matchesOrdinaryBrowsers(key)) return "log";
   // A country rule hits every visitor from that country, so it never starts as a hard block.
   if (kind === "country") return "challenge";
   return rule === "error-concentration" || rule === "sensitive-path-concentration" ? "deny" : "challenge";
