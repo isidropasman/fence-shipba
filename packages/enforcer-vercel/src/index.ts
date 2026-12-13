@@ -34,12 +34,13 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIO
 const EDGE_SCOPE = new Set(["methods", "routes"]);
 const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~/:%]*\*?$/;
 
-const CONDITION_TYPES = ["path", "method", "ip_address", "geo_country", "geo_as_number", "user_agent"] as const;
-const CONDITION_OPS = ["re", "eq", "neq", "inc", "ninc", "sub"] as const;
+const CONDITION_TYPES = ["path", "method", "ip_address", "geo_country", "geo_as_number", "user_agent", "query"] as const;
+const CONDITION_OPS = ["re", "eq", "neq", "inc", "ninc", "sub", "ex"] as const;
 interface Condition {
   type: (typeof CONDITION_TYPES)[number];
   op: (typeof CONDITION_OPS)[number];
-  value: string | string[];
+  value?: string | string[];
+  key?: string;
 }
 type Group = { conditions: Condition[] };
 
@@ -47,7 +48,8 @@ const storedCondition = z
   .object({
     type: z.enum(CONDITION_TYPES),
     op: z.enum(CONDITION_OPS),
-    value: z.union([z.string(), z.array(z.string())]),
+    value: z.union([z.string(), z.array(z.string())]).optional(),
+    key: z.string().min(1).max(64).optional(),
     neg: z.literal(false).optional(),
   })
   .strict();
@@ -56,7 +58,13 @@ const storedGroups = z.array(z.object({ conditions: z.array(storedCondition).min
 /** The digest binds the marker to the exact conditions, so any edit made outside Immune shows up as drift. */
 const digest = (groups: readonly Group[]) =>
   createHash("sha256")
-    .update(JSON.stringify(groups.map((g) => g.conditions.map((c) => [c.type, c.op, c.value]))))
+    .update(
+      JSON.stringify(
+        groups.map((g) =>
+          g.conditions.map((c) => (c.key === undefined ? [c.type, c.op, c.value] : [c.type, c.op, c.value, c.key])),
+        ),
+      ),
+    )
     .digest("hex")
     .slice(0, 24);
 const description = (revision: number, groups: readonly Group[]) => `immune-${revision}-${digest(groups)}`;
@@ -84,7 +92,7 @@ function inspect(r: Rule, id: string) {
       r.active &&
       r.valid !== false &&
       groups.success &&
-      digest(groups.data.map((g) => ({ conditions: g.conditions.map(({ type, op, value }) => ({ type, op, value })) }))) === parts[2] &&
+      digest(groups.data.map((g) => ({ conditions: g.conditions.map(({ type, op, value, key }) => (key === undefined ? { type, op, value } : { type, op, value, key })) }))) === parts[2] &&
       action.safeParse(r.action).success,
   };
 }
@@ -168,8 +176,21 @@ export function translateVercel(
       continue;
     }
     const condition = originCondition(leaf);
-    if (!condition)
+    if (!condition) {
+      // Vercel expresses query parameters as {type: "query", key, op}; "exists" needs no value.
+      if (leaf.field.startsWith("request.query.")) {
+        const key = leaf.field.slice("request.query.".length);
+        if (leaf.operator === "exists") {
+          origin.push({ type: "query", key, op: "ex" });
+          continue;
+        }
+        if ((leaf.operator === "equals" || leaf.operator === "contains") && typeof leaf.value === "string") {
+          origin.push({ type: "query", key, op: leaf.operator === "equals" ? "eq" : "sub", value: leaf.value });
+          continue;
+        }
+      }
       return { status: "unsupported", reasons: [`Condition "${leaf.field} ${leaf.operator}" cannot be expressed exactly`] };
+    }
     origin.push(condition);
   }
   for (const m of methods) if (!METHODS.has(m)) return { status: "unsupported", reasons: [`Method "${m}" is not supported`] };
@@ -242,12 +263,12 @@ export class VercelEnforcer implements SecurityEnforcer {
     return {
       provider: "vercel",
       plan,
-      fields: ["request.method", "request.path", "request.ip", "request.country", "request.asn", "request.userAgent"],
+      fields: ["request.method", "request.path", "request.ip", "request.country", "request.asn", "request.userAgent", "request.query.<name>"],
       actions: ["deny", "quarantine"],
       ruleLimit: plan === "enterprise" ? 1000 : plan === "pro" ? 40 : plan === "hobby" ? 3 : null,
       limitations: [
         "Existing active firewall required",
-        "Only method and route scope plus client IP, country, AS number and user-agent conditions; no expiry, identity, session, body or operation context",
+        "Only method and route scope plus client IP, country, AS number, user-agent and named query-parameter conditions; no expiry, identity, session, body or operation context",
         "Path matching happens on the path Vercel routes; the in-process agent remains the exact enforcement point",
         "Origin conditions are resolved by Vercel and compared case-insensitively; a negated user-agent match is not supported",
         "Deny only: the policy language has no challenge action",
