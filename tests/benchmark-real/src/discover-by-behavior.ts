@@ -6,7 +6,7 @@
  * managed WAF never authors this rule because the header looks valid; Fence authors it from behavior.
  */
 
-import { type HeaderAnomalyFinding, type HeaderAnomalyResult, discoverHeaderAnomalies } from "@immune/traffic-funnel/header-anomaly";
+import { type HeaderAnomalyFinding, type HeaderAnomalyResult, discoverHeaderAnomalies } from "@fence/traffic-funnel/header-anomaly";
 import { type GeneratedStream, generateOriginLogStream } from "./origin-log-stream";
 
 export interface DiscoveryOutcome {

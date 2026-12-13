@@ -1,4 +1,4 @@
-import type { FunnelRequest } from "@immune/traffic-funnel/request";
+import type { FunnelRequest } from "@fence/traffic-funnel/request";
 import { CVE_NEXT_RESUME_HEADER } from "./profiles/juice-shop";
 
 export interface StreamOptions {

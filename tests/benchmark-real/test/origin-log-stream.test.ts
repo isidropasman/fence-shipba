@@ -1,4 +1,4 @@
-import type { FunnelRequest } from "@immune/traffic-funnel/request";
+import type { FunnelRequest } from "@fence/traffic-funnel/request";
 import { describe, expect, it } from "vitest";
 import { generateOriginLogStream } from "../src/origin-log-stream";
 
