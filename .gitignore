@@ -1,0 +1,11 @@
+node_modules
+dist
+.next
+coverage
+.env
+.env.local
+.env.generated
+*.log
+.turbo
+.immune
+*.tsbuildinfo
