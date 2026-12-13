@@ -1,6 +1,7 @@
 import { createDb, type DbHandle } from "@fence/db";
 import { createScratchDatabase } from "@fence/db/migrate";
 import { seed, type SeedResult } from "@fence/db/seed";
+import type { LlmProvider } from "@fence/ai";
 import pino from "pino";
 import type { Config } from "../src/core";
 import { buildControlPlane, type ControlPlane } from "../src/server";
@@ -17,7 +18,7 @@ export interface Harness {
 }
 
 /** One migrated scratch database per test file, two seeded tenants, the real server driven through inject(). */
-export async function createHarness(options: { externalFetch?: typeof fetch; config?: Partial<Config> } = {}): Promise<Harness> {
+export async function createHarness(options: { externalFetch?: typeof fetch; config?: Partial<Config>; llm?: LlmProvider } = {}): Promise<Harness> {
   const scratch = await createScratchDatabase();
   const db = createDb(scratch.url, { max: 4 });
   const a = await seed(db.db, { org: "demo", app: "demo-saas" });
@@ -27,6 +28,8 @@ export async function createHarness(options: { externalFetch?: typeof fetch; con
     // Tenant "demo"'s owner is the platform operator; tenant "other"'s owner is an ordinary tenant owner.
     config: { databaseUrl: scratch.url, rateLimitPerMinute: { user: 100_000, agent: 100_000 }, platformOperators: [a.FENCE_PLATFORM_OPERATORS], externalSyncWaitMs: 5000, ...options.config },
     externalFetch: options.externalFetch,
+    // Tests never reach a real model: no provider unless the suite passes one.
+    llm: options.llm ?? null,
     logger: pino({ level: "silent" }),
     now: () => clock.now,
   });

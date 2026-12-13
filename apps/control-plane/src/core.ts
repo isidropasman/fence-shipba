@@ -9,6 +9,8 @@ import type { Logger } from "pino";
 import type { EventBus } from "./events";
 import type { GeoResolver } from "@fence/log-drain/geo";
 import type { SlackNotifier } from "./adapters/slack";
+import type { LlmProvider } from "@fence/ai";
+import type { Redis } from "ioredis";
 
 export interface Config {
   databaseUrl: string;
@@ -54,6 +56,24 @@ export interface Config {
     maxEventsPerRun: number;
     maxBackoffMs: number;
   };
+  alarms: {
+    enabled: boolean;
+    /** Raw entries per application kept in Redis for alarm windows; the key expires this long after the last batch. */
+    bufferTtlMs: number;
+    bufferMaxEntries: number;
+    /** A second firing of the same (application, alarm, key) inside this is folded into the first. */
+    cooldownMs: number;
+    maxFiringsPerBatch: number;
+    /** Per-tenant model budget for alarm agents: calls per rolling hour and tokens per rolling day. */
+    llmCallsPerTenantPerHour: number;
+    llmTokensPerTenantPerDay: number;
+    /** Ceiling for one agent call (prompt bytes + output), as the workflow reserves it before calling. */
+    llmTokensPerCall: number;
+    model: string;
+    /** Off by default: when on, an agent proposal is validated and submitted, and moves to SHADOW only if `authorize` allows it. */
+    autoShadow: boolean;
+    agentBatch: number;
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -94,6 +114,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       maxEventsPerRun: num(env.FENCE_LOG_SOURCE_MAX_EVENTS, 5000),
       maxBackoffMs: num(env.FENCE_LOG_SOURCE_MAX_BACKOFF_MS, 15 * 60_000),
     },
+    alarms: {
+      enabled: env.FENCE_ALARMS_ENABLED !== "false",
+      bufferTtlMs: num(env.FENCE_ALARM_BUFFER_TTL_MS, 5 * 60_000),
+      bufferMaxEntries: num(env.FENCE_ALARM_BUFFER_MAX_ENTRIES, 5000),
+      cooldownMs: num(env.FENCE_ALARM_COOLDOWN_MS, 15 * 60_000),
+      maxFiringsPerBatch: num(env.FENCE_ALARM_MAX_FIRINGS_PER_BATCH, 20),
+      llmCallsPerTenantPerHour: num(env.FENCE_ALARM_LLM_CALLS_PER_HOUR, 20),
+      llmTokensPerTenantPerDay: num(env.FENCE_ALARM_LLM_TOKENS_PER_DAY, 500_000),
+      llmTokensPerCall: num(env.FENCE_ALARM_LLM_TOKENS_PER_CALL, 60_000),
+      model: env.FENCE_ALARM_MODEL || "claude-opus-5-5",
+      autoShadow: env.FENCE_ALARM_AUTO_SHADOW === "true",
+      agentBatch: num(env.FENCE_ALARM_AGENT_BATCH, 10),
+    },
   };
 }
 
@@ -109,6 +142,10 @@ export interface Ctx {
   externalFetch?: typeof fetch;
   /** Country / ASN lookup for log drain entries; absent = the country dimension stays empty. */
   geo?: GeoResolver;
+  /** Command connection for short-lived state (the alarm raw-log buffer). Absent when REDIS_URL is unset. */
+  redis?: Redis;
+  /** Model behind the alarm agents. Absent = AI unavailable: alarms are still recorded, without a proposal. */
+  llm?: LlmProvider;
 }
 
 export const count = (ctx: Ctx, metric: string, by = 1): void => {

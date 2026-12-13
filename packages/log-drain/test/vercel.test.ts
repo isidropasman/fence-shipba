@@ -36,6 +36,15 @@ function parsed(body: string, limits = DEFAULT_DRAIN_PARSE_LIMITS) {
 }
 
 describe("parseVercelLogDrain", () => {
+  it("keeps the documented firewall fields when the drain carries them", () => {
+    const body = `${JSON.stringify(record({}, { statusCode: 429, wafAction: "RATE_LIMIT", wafRuleId: "rule_gAHz8jtSB1Gy" }))}\n${JSON.stringify(record({}, { statusCode: 429 }))}`;
+    const [limited, bare] = parsed(body).entries;
+    expect(limited).toMatchObject({ status: 429, wafAction: "rate_limit", wafRuleId: "rule_gAHz8jtSB1Gy" });
+    // A 429 without the firewall field stays a plain 429: nothing is inferred from the status.
+    expect(bare?.status).toBe(429);
+    expect(bare && "wafAction" in bare).toBe(false);
+  });
+
   it("normalizes an NDJSON batch", () => {
     const body = `${JSON.stringify(record())}\r\n${JSON.stringify(record({}, { clientIp: "2001:db8::1", method: "POST", statusCode: 403 }))}\n`;
     const report = parsed(body);

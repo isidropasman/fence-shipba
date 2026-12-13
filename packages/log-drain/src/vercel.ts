@@ -15,6 +15,14 @@ export interface NormalizedLogEntry {
   /** Raw query string without the leading "?", when the source delivers one. Absent when the request had none. */
   query?: string;
   status: number;
+  /**
+   * `proxy.wafAction`: what the Vercel Firewall did with the request (documented examples: log, challenge, deny,
+   * bypass, rate_limit; the docs do not call that list closed). Absent when no firewall rule acted, and always
+   * absent from sources other than a Vercel drain. Lower-cased as received.
+   */
+  wafAction?: string;
+  /** `proxy.wafRuleId`: the firewall rule that matched, when `wafAction` is set. */
+  wafRuleId?: string;
 }
 
 export interface DrainParseLimits {
@@ -63,6 +71,8 @@ const proxySchema = z.object({
   statusCode: z.number().int().optional(),
   clientIp: z.string().optional(),
   vercelId: z.string().optional(),
+  wafAction: z.string().max(64).optional(),
+  wafRuleId: z.string().max(128).optional(),
 });
 
 const vercelLogSchema = z.object({
@@ -103,6 +113,8 @@ function normalize(record: unknown): Outcome {
   const query = queryStart === -1 ? "" : rawPath.slice(queryStart + 1, queryStart + 1 + MAX_QUERY_LENGTH);
   if (query.length > 0) entry.query = query;
   if (rawUserAgent !== undefined) entry.userAgent = rawUserAgent.slice(0, MAX_USER_AGENT_LENGTH);
+  if (proxy.wafAction !== undefined && proxy.wafAction.length > 0) entry.wafAction = proxy.wafAction.toLowerCase();
+  if (proxy.wafRuleId !== undefined && proxy.wafRuleId.length > 0) entry.wafRuleId = proxy.wafRuleId;
   return { kind: "entry", entry, requestKey: log.requestId ?? proxy.vercelId };
 }
 

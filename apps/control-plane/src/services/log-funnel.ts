@@ -6,6 +6,9 @@ import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
 import type { Manifest } from "@fence/repo-inventory/contract";
 import { classifyRequest, createFunnelState, DEFAULT_FUNNEL_CONFIG, type FunnelConfig, type FunnelDecision, type FunnelState, type FunnelSummary, restoreFunnelState, snapshotFunnelState, summarizeFunnel } from "@fence/traffic-funnel";
 import { type AppProfile, buildProfile, compileProfile, createLearnerState, DEFAULT_LEARNER_CONFIG, type LearnerConfig, type LearnerState, observeRequest, profileFromManifest, restoreLearnerState, snapshotLearnerState } from "@fence/traffic-funnel/profile";
+import { staticInactive } from "@fence/alarms";
+import type { BaselineWindow, SourceCapabilities } from "@fence/alarms/types";
+import { normalizeRoute } from "@fence/traffic-funnel/profile";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -17,10 +20,13 @@ const WINDOWS_KEPT = 12;
 const REVIEW_KEPT = 50;
 const MAX_SAMPLE_PATH = 120;
 const MAX_DETAIL = 240;
+/** Routes tallied per window for the A5 baseline; past this, a window's further routes are not tallied. */
+const MAX_ROUTES_PER_WINDOW = 200;
 const CLOSED_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] as const;
 
 const count = z.number().int().nonnegative();
-const tallySchema = z.object({ total: count, stage1: z.record(count), stage2Allowed: count, stage2: z.record(count), stage3: z.record(count) });
+/** `routes`: per normalized route, [requests, 5xx answers]. Absent on windows stored before it existed. */
+const tallySchema = z.object({ total: count, stage1: z.record(count), stage2Allowed: count, stage2: z.record(count), stage3: z.record(count), routes: z.record(z.tuple([count, count])).optional() });
 type Tally = z.infer<typeof tallySchema>;
 
 const reviewSchema = z.object({ at: z.number(), method: z.string(), path: z.string(), status: z.number(), network: z.string().nullable(), reason: z.string(), detail: z.string() });
@@ -162,13 +168,29 @@ export interface FunnelBatch {
   profile: ProfileInfo;
 }
 
-/** Classifies a batch against the profile as it stood before the batch, then lets the learner see it. Mutates `runtime`. */
-export function runFunnel(runtime: FunnelRuntime, entries: readonly NormalizedLogEntry[], code: CodeManifest | null): FunnelBatch {
+function tallyRoute(into: Tally, entry: NormalizedLogEntry): void {
+  const routes = into.routes ?? {};
+  into.routes = routes;
+  const route = normalizeRoute(entry.path);
+  const current = routes[route];
+  if (!current && Object.keys(routes).length >= MAX_ROUTES_PER_WINDOW) return;
+  const next: [number, number] = current ?? [0, 0];
+  next[0] += 1;
+  if (entry.status >= 500 && entry.status < 600) next[1] += 1;
+  routes[route] = next;
+}
+
+/**
+ * Classifies a batch against the profile as it stood before the batch, then lets the learner see it. Mutates `runtime`.
+ * `onDecision` receives each entry's classification, in `entries` order.
+ */
+export function runFunnel(runtime: FunnelRuntime, entries: readonly NormalizedLogEntry[], code: CodeManifest | null, onDecision?: (index: number, decision: FunnelDecision) => void): FunnelBatch {
   const { profile, info } = chooseProfile(code, runtime.learner);
   const compiled = compileProfile(profile);
   const batch = emptyTally();
-  for (const entry of entries) {
+  for (const [index, entry] of entries.entries()) {
     const decision = classifyRequest(runtime.funnel, entry, compiled, FUNNEL_CONFIG);
+    onDecision?.(index, decision);
     tally(batch, decision);
     const start = Math.floor(entry.timestamp / WINDOW_MS) * WINDOW_MS;
     let window = runtime.windows.find((w) => w.start === start);
@@ -177,6 +199,7 @@ export function runFunnel(runtime: FunnelRuntime, entries: readonly NormalizedLo
       runtime.windows.push(window);
     }
     tally(window.tally, decision);
+    tallyRoute(window.tally, entry);
     if (decision.verdict !== "allow") {
       const ip = parseIp(entry.ip);
       const sample: ReviewSample = {
@@ -216,6 +239,29 @@ export function inactiveRules(provider: string, profile: ProfileInfo | null): In
   return out;
 }
 
+/** What the alarm triggers can read from this source and profile; the rest are reported inactive. */
+export function alarmCapabilities(provider: string, profile: ProfileInfo | null): SourceCapabilities {
+  return {
+    wafAction: provider === "vercel",
+    query: provider === "vercel",
+    // Log entries carry no content type or body size, so the only stage-3 reason a log can produce is rare-route,
+    // which a complete code profile turns into unknown-endpoint.
+    review: !(profile?.source === "code" && profile.coverage === "complete"),
+  };
+}
+
+/** The funnel windows that are over by event time `before`, as the A5/A7 baseline. */
+export function baselineWindows(runtime: FunnelRuntime, before: number): BaselineWindow[] {
+  return runtime.windows
+    .filter((w) => w.start + WINDOW_MS <= before)
+    .map((w) => {
+      const review = sum(w.tally.stage3);
+      const base: BaselineWindow = { start: w.start, end: w.start + WINDOW_MS, total: w.tally.total, review };
+      if (w.tally.routes) base.routes = Object.fromEntries(Object.entries(w.tally.routes).map(([route, [total, errors5xx]]) => [route, { total, errors5xx }]));
+      return base;
+    });
+}
+
 export function funnelView(provider: string, runtime: FunnelRuntime, limit: number) {
   const recent = emptyTally();
   for (const window of runtime.windows) merge(recent, window.tally);
@@ -227,6 +273,7 @@ export function funnelView(provider: string, runtime: FunnelRuntime, limit: numb
     windows: runtime.windows.map((window) => ({ start: window.start, end: window.start + WINDOW_MS, ...summaryOf(window.tally) })),
     profile: runtime.profile,
     inactive: inactiveRules(provider, runtime.profile),
+    alarms: { inactive: staticInactive(alarmCapabilities(provider, runtime.profile)) },
     review: runtime.review.slice(-limit).reverse(),
   };
 }

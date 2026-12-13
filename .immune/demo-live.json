@@ -1,0 +1,11 @@
+{
+  "controlPlaneUrl": "http://localhost:4100",
+  "applicationId": "app_fd3c5ac1f98546b0a764",
+  "agentKey": "immune_ak_RfsN4CQ11SUlfv5X1J_gjQbjNYQPaGUJ",
+  "host": "localhost:4201",
+  "drainId": "drn_f2ce9dad3d7446089dc6",
+  "drainUrl": "http://localhost:4100/v1/integrations/origin/log-drain/drn_f2ce9dad3d7446089dc6",
+  "drainSecret": "zQ6KBQOd2sV1uXPDX66i3Oc0eRC7yuGeTKNoPNhYFUo",
+  "windowSeconds": 10,
+  "repository": null
+}

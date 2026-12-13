@@ -306,7 +306,11 @@ LogDrain = { id, applicationId, provider: "vercel", label, ingestUrl, createdAt,
              detector: { windowSeconds /* 300 unless set at registration */, proposeKinds: ("country"|"cidr"|"user-agent")[] } }
 IngestSummary = { drainId, format: "ndjson"|"json-array", received, accepted, skipped, late /* older than the previous window, dropped */, findings,
                   suppressed /* findings for an origin kind this drain does not propose */,
-                  proposals: { proposalId, policyId, kind, value, deduplicated: boolean, occurrences }[] }
+                  proposals: { proposalId, policyId, kind, value, deduplicated: boolean, occurrences }[],
+                  funnel: FunnelBatch,
+                  alarms: { fired: { firingId, alarm, key }[], suppressed /* folded into a firing inside the cooldown */,
+                            dropped /* over FENCE_ALARM_MAX_FIRINGS_PER_BATCH */, inactive: { alarm, why }[],
+                            buffered: boolean /* false: Redis unavailable, the triggers saw this batch only */ } | null }
 DrainProposal = { id, applicationId, drainId, kind: "country"|"cidr"|"user-agent", value, policyId, rules: string[] /* detector rules that fired */,
                   suggestedAction: "deny"|"challenge"|"log", requiresReview: boolean, rationale,
                   evidence: { windowStart, windowEnd, sampleCount, observed: { requests, total, share, errorRatio, sensitiveRatio },
@@ -353,8 +357,50 @@ FunnelView = { drainId, applicationId, provider, readable /* false: the stored s
                windows: (FunnelSummary & { start, end })[],
                profile: { source: "code", coverage, endpoints, commit, repository } | { source: "learned", coverage: "partial", endpoints, observed } | null,
                inactive: { stage, rule, why }[]   // what cannot trigger with this source or profile; a zero there is not "nothing happened"
+               alarms: { inactive: { alarm: "A1".."A7", why }[] }   // alarms this source/profile cannot evaluate (see Alarms)
                review: { at, method, path, status, network /* /24 or /48 */, reason, detail }[] }
 ```
+
+### Alarms — `read`
+
+Deterministic triggers (`@fence/alarms`, no LLM) over every batch a log drain or log source delivers, evaluated after the funnel, outside the ingest transaction. Each batch is appended to a raw buffer per application in Redis (`fence:alarm-buffer:<tenant>:<app>`, capped at `FENCE_ALARM_BUFFER_MAX_ENTRIES` = 5000 entries, expiring `FENCE_ALARM_BUFFER_TTL_MS` = 5 min after the last batch, entries older than that by event time ignored); raw addresses and query strings exist only there. Only entries of the new batch can trigger; older buffered entries are context. Every span and window is anchored on the entries' timestamps, not on the clock, so a late batch is judged as if it had arrived on time.
+
+| Alarm | Key | Fires when (defaults) | Agent goal |
+|---|---|---|---|
+| A1 rate-limit block | network (`/24`, IPv6 `/48`: the detector's prefixes) | ≥ 3 entries with `wafAction = "rate_limit"` within 60 s. A bare 429 never counts. | content-based rule (path / query / user agent / method), not an IP ban |
+| A2 signature reached app | network + route | a stage-1 signature match (also re-checked for `ip-banned` entries) answered 2xx or 5xx and not stopped by the firewall. Severity `critical`; also opens or folds into an incident (`detectionSource: "runtime-policy"`, severity `high`, dedup `alarm:A2:<app>:<key>`) | block the payload on the route |
+| A3 credential stuffing | route | ≥ 20 answers 401/403 on an auth-like route (a segment `login`, `signin`, `auth`, `session`, `token`, `oauth`, `password`, `otp`, `mfa`, …) within 120 s, from ≥ 8 addresses, the busiest ≤ 25 % | step-up on the route keyed on user agent or ASN |
+| A4 scanning | network | ≥ 20 answers 404/405 or funnel `unknown-endpoint`/`unexpected-method` to ≥ 10 distinct paths within 60 s | path-pattern or scanner user-agent rule, not an IP ban |
+| A5 route 5xx spike | route | ≥ 10 5xx within 120 s, rate ≥ max(3 × baseline, baseline + 10 pts), ≥ 1 stage-3 review request on the route in the same span. Baseline = the funnel's closed 5-minute windows (per-route tallies): ≥ 3 windows and ≥ 100 requests on the route, otherwise reported inactive instead of firing | endpoint quarantine or payload rule |
+| A6 evasion after block | network | after a blocked request (`wafAction` deny/challenge, or 403/406 on a signature match), ≥ 3 distinct spellings (case, percent-encoding, method) of the same canonical request within 120 s | hardened revision of the covering active policy (`supersedes` it), else one rule naming every spelling |
+| A7 review-rate spike | app | ≥ 10 review requests and ≥ 50 requests within 5 min, rate ≥ max(3 × baseline, baseline + 5 pts); baseline ≥ 3 closed funnel windows and ≥ 300 requests, otherwise inactive | investigate; no candidate is a valid answer |
+
+**Inactive.** A1 needs Vercel's `proxy.wafAction` (only Vercel drains carry it; Datadog and origin sources report A1 inactive). A6 is partial without it. A5 and A7 need stage-3 review, which logs can only produce as `rare-route` on a learned or partial profile; with a complete code manifest they are inactive. Returned in `IngestSummary.alarms.inactive` and `FunnelView.alarms.inactive`.
+
+**Window** (what is stored and shown to the agent): the key's entries from `max(10 s, time since the key's first entry in the last 2 min)` before the triggering entry up to it, newest 100 kept (`truncated` counts the rest). Entries are redacted before they are stored: the address becomes its network, query values become `[redacted:<length>]` except a value that itself matched a stage-1 signature (the payload), and JWTs, e-mails, long digit runs and opaque tokens are masked everywhere.
+
+**Cooldown and budget.** A firing for the same `(application, alarm, key)` within `FENCE_ALARM_COOLDOWN_MS` (15 min) only increments `suppressed` on the first one (serialized with an advisory lock). At most `FENCE_ALARM_MAX_FIRINGS_PER_BATCH` (20) firings per batch, most severe first. Model calls per tenant: `FENCE_ALARM_LLM_CALLS_PER_HOUR` (20) and `FENCE_ALARM_LLM_TOKENS_PER_DAY` (500 000), each call reserved at `FENCE_ALARM_LLM_TOKENS_PER_CALL` (60 000) before it is made.
+
+**Agent.** The worker job `alarm-agent` (5 s tick) takes pending firings; nothing runs in the drain request. Each firing carries deterministic candidate policies built from its window and already passed through `PolicyProposalSchema` and `validatePolicyStatic`; the model (role `reviewAlarm` of `@fence/ai`, fenced untrusted data, zod-validated output) can only pick one by index or none — it never writes a condition. The pick is re-validated and created as a **DRAFT** (`source.generatedBy = "llm-proposal"`, `ref = "alarm:<id>"`, mode `shadow`, `incidentId` for A2, `supersedes` for an A6 hardening). With `FENCE_ALARM_AUTO_SHADOW=true` the draft is validated and submitted, and moves to SHADOW only when `authorize` allows the action outright; it never reaches ENFORCING. No `ANTHROPIC_API_KEY` ⇒ `ai-unavailable`: the firing is stored and listed, with no proposal. Model: `FENCE_ALARM_MODEL` (default `claude-opus-5-5`).
+
+```ts
+AlarmFiring = { id, applicationId, drainId, alarm: "A1".."A7", name, key, keyKind: "network"|"network+route"|"route"|"app",
+                severity: "low"|"medium"|"high"|"critical", triggerAt /* event time */, reason, goal, metrics: Record<string, number|string>,
+                window: { from, to, size, truncated, entries?: RedactedEntry[] /* GET /:id only */ },
+                candidates: { index, title, category, action, basis, supersedes: string|null, proposal?: PolicyProposal /* GET /:id only */ }[],
+                suppressed, lastSuppressedAt: number|null, incidentId: string|null,
+                agent: { status: "pending"|"running"|"proposed"|"no-action"|"ai-unavailable"|"budget-exceeded"|"failed", attempts, calledModel, tokens,
+                         result: { summary, evidence, confidence, limitations, requiredVerification, provenance, candidates, chosen: number|null, autoShadow? } | { reason } | { error } | null },
+                policyId: string|null, createdAt, updatedAt }
+RedactedEntry = { at, network, country?, asn?, method, path, query?, status, userAgent?, wafAction?, wafRuleId?, funnel?: { stage, verdict, reason, ruleId? } }
+```
+
+| Route | Response |
+|---|---|
+| `GET /v1/alarms?applicationId=&alarm=&status=&limit=&cursor=` | `Page<AlarmFiring>` newest first (`status` = agent status); 404 for an application that is not visible |
+| `GET /v1/alarms/:id` | `AlarmFiring` with window entries and candidate proposals; 404 for another tenant's firing |
+
+Events on the stream: `alarm.fired` `{ firingId, alarm, name, key, severity, reason, triggerAt, incidentId }`, `alarm.agent` `{ firingId, alarm, status, policyId }`. Firings are deleted after `FENCE_RETENTION_EVENTS_DAYS`.
 
 ### Log sources (Datadog) — pulled logs → the same detector and funnel
 

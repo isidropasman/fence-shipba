@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { AnthropicProvider, type LlmProvider } from "@fence/ai";
 import { createDb, type DbHandle } from "@fence/db";
 import { approvals, integrations } from "@fence/db/schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -14,6 +15,7 @@ import { audit, canSeeApp, type Config, type Ctx, loadConfig, lockApp, txResult 
 import { createEventBus, type SecurityEvent } from "./events";
 import { authenticate, bearer, createRouter, openApiDocument, sendError } from "./http";
 import { agentRoutes } from "./routes/agent";
+import { alarmRoutes } from "./routes/alarms";
 import { appRoutes } from "./routes/apps";
 import { codeInventoryRoutes } from "./routes/code-inventory";
 import { intelRoutes } from "./routes/intel";
@@ -41,16 +43,20 @@ export interface BuildOptions {
   logger?: Logger;
   now?: () => number;
   externalFetch?: typeof fetch;
+  /** Model for the alarm agents. Undefined = Anthropic when ANTHROPIC_API_KEY is set; null = none (AI unavailable). */
+  llm?: LlmProvider | null;
 }
 
-function connectRedis(url: string | null, log: Logger): { pub: Redis; sub: Redis } | null {
+function connectRedis(url: string | null, log: Logger): { pub: Redis; sub: Redis; cmd: Redis } | null {
   if (!url) return null;
   const opts = { lazyConnect: false, maxRetriesPerRequest: 1, enableOfflineQueue: false, retryStrategy: (times: number) => Math.min(times * 500, 10_000) };
   const pub = new Redis(url, opts);
   const sub = new Redis(url, opts);
+  // Commands may be issued before the first connect completes; a short timeout keeps a dead Redis off the ingest path.
+  const cmd = new Redis(url, { ...opts, enableOfflineQueue: true, commandTimeout: 1000 });
   // Redis is an accelerator (fan-out, worker queue). Its absence is logged once per state change, never fatal.
   let warned = false;
-  for (const client of [pub, sub]) {
+  for (const client of [pub, sub, cmd]) {
     client.on("error", (e) => {
       if (!warned) log.warn({ err: e.message }, "redis unavailable; continuing with in-process event delivery");
       warned = true;
@@ -59,7 +65,7 @@ function connectRedis(url: string | null, log: Logger): { pub: Redis; sub: Redis
       warned = false;
     });
   }
-  return { pub, sub };
+  return { pub, sub, cmd };
 }
 
 const SlackUser = z.object({ user: z.object({ id: z.string() }), actions: z.array(z.object({ action_id: z.string(), value: z.string().optional() })).min(1), response_url: z.string().max(2000).optional(), message: z.object({ blocks: z.array(z.unknown()).max(50).optional() }).optional() });
@@ -90,6 +96,8 @@ export async function createRuntime(options: BuildOptions = {}): Promise<Runtime
     now: options.now ?? Date.now,
     externalFetch: options.externalFetch,
     geo: geo.value ?? undefined,
+    redis: redis?.cmd,
+    llm: options.llm === null ? undefined : (options.llm ?? (process.env.ANTHROPIC_API_KEY ? new AnthropicProvider(config.alarms.model) : undefined)),
   };
   await ensureActiveKey(ctx.db, ctx.now());
   return {
@@ -99,6 +107,7 @@ export async function createRuntime(options: BuildOptions = {}): Promise<Runtime
       await ctx.events.close();
       redis?.pub.disconnect();
       redis?.sub.disconnect();
+      redis?.cmd.disconnect();
       await handle.close();
     },
   };
@@ -166,6 +175,7 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
   originLogDrainRoutes(route, ctx);
   repositoryRoutes(route, ctx);
   codeInventoryRoutes(route, ctx);
+  alarmRoutes(route, ctx);
   await registerLogDrainIngest(app, ctx);
   app.get("/v1/openapi.json", async () => openApiDocument([...registered, LOG_DRAIN_INGEST_ROUTE, ORIGIN_LOG_DRAIN_INGEST_ROUTE, { method: "GET", path: "/v1/events/stream", auth: "user", scope: "read", summary: "SSE stream of security events" }], config.publicUrl));
 

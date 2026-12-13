@@ -143,3 +143,26 @@ it("uses the official Anthropic SDK with an injected adapter, no live API calls"
   expect(result.provenance).toContain("anthropic/");
   expect(workflow.usage.tokens).toBe(25);
 });
+
+it("alarm review selects a supplied draft only through a configured provider, as a shadow proposal", async () => {
+  const { reviewAlarm, DeterministicLocalProvider } = await import("../src/index");
+  const draft = PolicyProposalSchema.parse({
+    category: "application",
+    title: "Block payload",
+    explanation: "test",
+    scope: { routes: ["/api/items"] },
+    conditions: { field: "request.query.id", operator: "contains", value: "union select" },
+    action: { type: "deny" },
+    evidence: [{ kind: "runtime", summary: "window" }],
+    confidence: 0.7,
+    suggestedMode: "enforce",
+  });
+  const picked = await reviewAlarm({ alarm: "A2" }, [draft], new Workflow("tenant:a", new DeterministicLocalProvider({ candidate: 0 }), budget));
+  expect(picked.proposal?.suggestedMode).toBe("shadow");
+  expect(picked.proposal?.conditions).toEqual(draft.conditions);
+  // Default adapter (what "no model configured" falls back to) never selects.
+  const none = await reviewAlarm({ alarm: "A2" }, [draft], new Workflow("tenant:a", new DeterministicLocalProvider(), budget));
+  expect(none.proposal).toBeUndefined();
+  const unavailable = await reviewAlarm({ alarm: "A2" }, [draft], new Workflow("tenant:a", new AnthropicProvider("m", ""), budget));
+  expect(unavailable.proposal).toBeUndefined();
+});

@@ -8,3 +8,4 @@ export { escalateStaleIncidents, listApplications, runRetention, timeOutVerifica
 export { closeIdleDrainWindows } from "./services/log-drains";
 export { pullLogSources } from "./services/datadog-sources";
 export { postShadowReports } from "./services/slack-rules";
+export { runAlarmAgents } from "./services/alarms";
