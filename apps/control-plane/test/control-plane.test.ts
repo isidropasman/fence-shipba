@@ -430,6 +430,47 @@ describe("telemetry and detection", () => {
     expect(remediation.status).toBe(200);
     expect(remediation.body.incident.id).toBe(incidents[0].id);
   });
+
+  it("raises a behavioral incident and a risky session from plain events without any enforcement record", async () => {
+    const agentId = await registerAgent(h, "i-plain-risk");
+    const event = (i: number) => ({
+      timestamp: Date.now() + i,
+      requestId: `pe-${i}`,
+      method: "POST",
+      normalizedRoute: "/api/session",
+      sessionId: "s-brute",
+      statusCode: 401,
+      riskLevel: "high",
+      riskScore: 75,
+      riskSignals: ["auth-failure-streak"],
+    });
+    const send = (events: unknown[]) => h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events, enforcement: [], droppedEvents: 0 });
+    expect((await send(Array.from({ length: 12 }, (_, i) => event(i)))).status).toBe(202);
+    await send([event(12)]);
+
+    const behavioral = (await h.call(user(), "GET", `/v1/incidents?applicationId=${app()}&limit=200`)).body.items.filter((i: { dedupKey: string }) => i.dedupKey.endsWith(":s-brute"));
+    expect(behavioral).toHaveLength(1);
+    expect(behavioral[0]).toMatchObject({ detectionSource: "behavioral", severity: "high", state: "DETECTED" });
+    expect(behavioral[0].affectedSessions).toEqual(["s-brute"]);
+    expect(behavioral[0].affectedEndpoints).toEqual([{ method: "POST", route: "/api/session" }]);
+    expect(behavioral[0].behavioralDeviations).toContain("auth-failure-streak");
+
+    const anomalies = await h.call(user(), "GET", `/v1/behavior/sessions/anomalies?applicationId=${app()}&minLevel=high`);
+    const risky = anomalies.body.items.find((s: { sessionId: string }) => s.sessionId === "s-brute");
+    expect(risky).toMatchObject({ level: "high", eventCount: 13 });
+    expect(risky.signals).toContain("auth-failure-streak");
+  });
+
+  it("folds an event risk reading into an existing session without resetting a batch that carries none", async () => {
+    const agentId = await registerAgent(h, "i-risk-then-plain");
+    const send = (events: unknown[]) => h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events, enforcement: [], droppedEvents: 0 });
+    const plain = (i: number) => ({ timestamp: Date.now() + i, requestId: `pe2-${i}`, method: "GET", normalizedRoute: "/api/browse", sessionId: "s-plain", statusCode: 200 });
+    await send([{ ...plain(0), riskLevel: "elevated", riskScore: 40, riskSignals: ["unseen-origin"] }]);
+    await send([plain(1), plain(2)]);
+    const anomalies = await h.call(user(), "GET", `/v1/behavior/sessions/anomalies?applicationId=${app()}&minLevel=elevated`);
+    const kept = anomalies.body.items.find((s: { sessionId: string }) => s.sessionId === "s-plain");
+    expect(kept).toMatchObject({ level: "elevated", eventCount: 3 });
+  });
 });
 
 describe("tenant isolation", () => {

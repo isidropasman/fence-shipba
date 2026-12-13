@@ -381,6 +381,43 @@ it("reports stream sizes without collecting payloads or query values", async () 
   );
   expect(JSON.stringify(cp.state.batches)).not.toContain("secret-");
 });
+
+it("derives a stable origin pseudosession, surfaces brute force and payload signals, and never exports raw values", async () => {
+  await immune.initialize(cp.options);
+  app = createServer(
+    immune.wrapListener((_, res) => {
+      res.statusCode = 401;
+      res.end("no");
+    }),
+  );
+  const url = await listen(app);
+  const events = () => cp.state.batches.flatMap((b) => b.events);
+
+  // Same origin repeated failed logins: one stable pseudosession that reaches high risk.
+  for (let i = 0; i < 12; i++) await fetch(`${url}/api/login?x=1`, { headers: { "user-agent": "brute/1.0" } });
+  await wait(() => expect(events().filter((e) => e.riskLevel === "high")).not.toHaveLength(0));
+  const originEvents = events().filter((e) => e.sessionId && e.normalizedRoute === "/api/login");
+  expect(new Set(originEvents.map((e) => e.sessionId)).size).toBe(1);
+  expect(events().some((e) => e.riskSignals?.includes("auth-failure-streak"))).toBe(true);
+
+  // A different user agent is a different origin, and a non-auth route never trips the streak.
+  await fetch(`${url}/api/login`, { headers: { "user-agent": "other/2.0" } });
+  await fetch(`${url}/search?q=apple`, { headers: { "user-agent": "brute/1.0" } });
+  await wait(() => expect(new Set(events().filter((e) => e.normalizedRoute === "/api/login").map((e) => e.sessionId)).size).toBe(2));
+
+  // Payload signatures become codes on the event; the payload value itself never leaves.
+  await fetch(`${url}/search?q=${encodeURIComponent("' or 1=1--")}`, { headers: { "user-agent": "brute/1.0" } });
+  await wait(() => expect(events().some((e) => e.riskSignals?.some((s) => s.startsWith("sqli-")))).toBe(true));
+  expect(JSON.stringify(cp.state.batches)).not.toContain("or 1=1");
+
+  // Encoded traversal collapses to the canonical route before the event leaves the process.
+  await fetch(`${url}/ftp/%2e%2e%2fetc/passwd`, { headers: { "user-agent": "brute/1.0" } });
+  await wait(() => expect(events().some((e) => e.normalizedRoute === "/etc/passwd")).toBe(true));
+
+  // The address only ever feeds the pseudonym hash.
+  expect(JSON.stringify(cp.state.batches)).not.toContain("127.0.0.1");
+});
+
 it.each([
   ["auto-registered through fastify.initialization", true],
   ["registered explicitly as a plugin", false],
@@ -411,4 +448,58 @@ it.each([
     expect(seen).toContainEqual(["/missing/:id", 404]);
     expect(seen).not.toContainEqual(["/v1/accounts/acme", 200]);
   });
+});
+
+/** fetch() resolves dot segments before sending; these requests must reach the server exactly as written. */
+const rawGet = (url: string, path: string, headers: Record<string, string> = {}) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const target = new URL(url);
+    const req = request({ host: target.hostname, port: target.port, path, headers }, (res) => {
+      let body = "";
+      res.on("data", (chunk) => {
+        body += chunk;
+      });
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
+it("blocks a route rule under both readings of a path with dot segments", async () => {
+  cp.state.publish(1, [
+    { ...deny, id: "deny-admin", scope: { routes: ["/admin/*"] } },
+    { ...deny, id: "deny-secret", scope: { routes: ["/files/secret"] } },
+  ]);
+  await immune.initialize(cp.options);
+  const web = express();
+  web.use(immune.expressMiddleware());
+  const admin = express.Router();
+  admin.get("/users/:a/:b/:c", (_req, res) => res.send("admin handler"));
+  web.use("/admin", admin);
+  web.use((_req, res) => res.send("public"));
+  app = createServer(immune.wrapListener(web));
+  const url = await listen(app);
+
+  // Express routes these to the admin router without resolving the dot segments.
+  expect((await rawGet(url, "/admin/users/%2e%2e/%2e%2e/public")).status).toBe(403);
+  expect((await rawGet(url, "/admin/users/../../public")).status).toBe(403);
+  // A handler that resolves them (a static file server) would serve the protected file.
+  expect((await rawGet(url, "/files/x/%2e%2e/secret")).status).toBe(403);
+  expect((await rawGet(url, "/files/x/../secret")).status).toBe(403);
+  expect(await rawGet(url, "/public")).toEqual({ status: 200, body: "public" });
+});
+
+it("keeps one origin session per client behind a proxy when trustProxy is set", async () => {
+  cp.state.publish(1, []);
+  await immune.initialize({ ...cp.options, trustProxy: true });
+  app = createServer(immune.wrapListener((_req, res) => res.end("ok")));
+  const url = await listen(app);
+  await rawGet(url, "/a", { "x-forwarded-for": "203.0.113.7, 10.0.0.1", "user-agent": "same-agent" });
+  await rawGet(url, "/b", { "x-forwarded-for": "203.0.113.7", "user-agent": "same-agent" });
+  await rawGet(url, "/c", { "x-forwarded-for": "198.51.100.9", "user-agent": "same-agent" });
+  const sessionOf = (route: string) => cp.state.batches.flatMap((b) => b.events).find((e) => e.normalizedRoute === route)?.sessionId;
+  await wait(() => expect(sessionOf("/c")).toBeDefined());
+  expect(sessionOf("/a")).toBe(sessionOf("/b"));
+  expect(sessionOf("/c")).not.toBe(sessionOf("/a"));
+  expect(JSON.stringify(cp.state.batches)).not.toContain("203.0.113.7");
 });

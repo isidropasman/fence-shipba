@@ -6,8 +6,9 @@ import { inspectJson, patchServers, trackResponseSize, wireSize } from "@immune/
 import { isBlocking } from "@immune/policy-engine";
 import type { Decision, EvaluationContext, Hook } from "@immune/policy-schema";
 import type { Result, TelemetryBatch } from "@immune/shared-types";
-import { normalizeRoute, privateIds } from "@immune/telemetry";
+import { literalRoute, normalizeRoute, privateIds } from "@immune/telemetry";
 import { Control, type Options } from "./control";
+import { authFailureTracker, originSessionId, suspiciousQuerySignatures } from "./heuristics";
 
 export type { Options } from "./control";
 
@@ -31,6 +32,8 @@ interface Context {
   start: number;
   blocked?: ImmuneBlockedError;
   signals?: string[];
+  preSignals?: string[];
+  literalRoute?: string;
 }
 const blockTag = Symbol.for("@immune/node/blocked");
 export class ImmuneBlockedError extends Error {
@@ -129,9 +132,16 @@ function onFastifyInitialization(message: unknown) {
 }
 const FASTIFY_INITIALIZATION = "fastify.initialization";
 
+/** Behind a proxy the socket peer is the proxy: with trustProxy the client is the first forwarded hop. */
+function clientAddress(req: IncomingMessage, trustProxy: boolean): string | undefined {
+  const forwarded = trustProxy ? req.headers["x-forwarded-for"] : undefined;
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
+  return first || req.socket.remoteAddress;
+}
 class Agent {
   private readonly storage = new AsyncLocalStorage<Context>();
   private readonly contexts = new WeakMap<IncomingMessage, Context>();
+  private readonly authFailures = authFailureTracker();
   private undo?: () => void;
   private control?: Control;
   private ready?: Promise<void>;
@@ -208,7 +218,7 @@ class Agent {
         query,
         queryKeys: Object.keys(query),
         contentType: req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase(),
-        ip: req.socket.remoteAddress,
+        ip: clientAddress(req, control.opts.trustProxy ?? process.env.IMMUNE_TRUST_PROXY === "true"),
       },
       deployment: { id: control.deploymentId, version: control.appVersion },
     };
@@ -223,13 +233,23 @@ class Agent {
       requestSize: bodySize,
     };
     const c: Context = { ctx, req, res, base, start: performance.now() };
+    const literal = literalRoute(path);
+    if (literal !== route) c.literalRoute = literal;
+    // Apps that never call setIdentity still get behavioral sessions: one stable pseudonym
+    // per (address, user agent), derived and pseudonymized inside the customer process.
+    if (control.pseudonymKey && !base.sessionId) {
+      const ids = privateIds({ sessionId: originSessionId(ctx.request.ip, headers["user-agent"]) }, control.pseudonymKey);
+      if (ids.sessionId) base.sessionId = ids.sessionId;
+    }
+    const querySignals = suspiciousQuerySignatures(query);
+    if (querySignals.length) c.preSignals = querySignals;
     this.contexts.set(req, c);
     const responseBytes = trackResponseSize(res);
     const finish = () => {
       res.off("finish", finish);
       res.off("close", finish);
       try {
-        const event = {
+        const partial = {
           ...base,
           normalizedRoute: frameworkRoute(req) ?? base.normalizedRoute,
           statusCode: res.writableFinished ? res.statusCode : 499,
@@ -239,8 +259,17 @@ class Agent {
           authorizationOutcome: c.blocked ? ("denied" as const) : base.authorizationOutcome,
         };
         if (control.pseudonymKey) {
+          // Risk must be assessed before the event leaves the process: enforcement records
+          // carry it, but plain events (the only trace of an attack no policy matched) did not.
+          this.score(control, c, { ...partial, businessAction: ctx.operation?.action });
+          this.observeAuthFailures(c, partial);
+          const session = c.ctx.session;
+          const event = {
+            ...partial,
+            ...(session ? { riskLevel: session.riskLevel, riskScore: session.riskScore } : {}),
+            ...(c.signals?.length ? { riskSignals: c.signals } : {}),
+          };
           control.exporter.push({ event, contentType: ctx.request.contentType });
-          this.score(control, c, { ...event, businessAction: ctx.operation?.action });
         }
       } catch {}
     };
@@ -304,21 +333,51 @@ class Agent {
         tenantId: control.tenantId,
       });
       c.ctx.session = risk ? { riskLevel: risk.level, riskScore: risk.score } : undefined;
-      c.signals = risk?.signals.slice(0, 16).map((s) => s.code);
+      c.signals = this.mergeSignals(c, risk?.signals.slice(0, 16).map((s) => s.code));
     } catch {
       c.ctx.session = undefined;
-      c.signals = undefined;
+      c.signals = this.mergeSignals(c);
     }
+  }
+  private mergeSignals(c: Context, scorerCodes: string[] = []): string[] | undefined {
+    const merged = [...new Set([...scorerCodes, ...(c.preSignals ?? [])])].slice(0, 16);
+    return merged.length ? merged : undefined;
+  }
+  private observeAuthFailures(c: Context, event: { normalizedRoute: string; statusCode?: number }) {
+    try {
+      const sessionId = c.base.sessionId;
+      if (!sessionId) return;
+      const auth = this.authFailures({
+        sessionId,
+        route: event.normalizedRoute,
+        statusCode: event.statusCode,
+        authenticationOutcome: c.base.authenticationOutcome,
+        now: Date.now(),
+      });
+      if (!auth.tripped) return;
+      c.preSignals = [...new Set([...(c.preSignals ?? []), "auth-failure-streak"])].slice(0, 16);
+      const session = c.ctx.session;
+      // A tripped streak is high risk regardless of the baseline: the scorer needs an approved
+      // baseline, and brute force has to be visible before any baseline can exist.
+      c.ctx.session = { riskLevel: "high", riskScore: Math.max(session?.riskScore ?? 0, 75) };
+      c.signals = this.mergeSignals(c);
+    } catch {}
   }
   private decide(control: Control, c: Context, hook: Hook) {
     if (c.blocked) return c.blocked;
     c.ctx.now = Date.now();
     const start = performance.now();
-    const decision = control.enforcer.evaluate(
-      c.ctx,
-      hook,
-      control.opts.failClosedOnContainmentError !== false,
-    );
+    const failClosed = control.opts.failClosedOnContainmentError !== false;
+    let decision = control.enforcer.evaluate(c.ctx, hook, failClosed);
+    // Dot segments resolve differently per handler: a static file server follows them, a router does not. A rule
+    // that blocks either reading of the path blocks the request, so neither form can be used to step around it.
+    if (c.literalRoute && !isBlocking(decision)) {
+      const canonical = c.ctx.request.route;
+      c.ctx.request.route = c.literalRoute;
+      const literal = control.enforcer.evaluate(c.ctx, hook, failClosed);
+      c.ctx.request.route = canonical;
+      if (isBlocking(literal)) decision = literal;
+    }
     control.recordTime((performance.now() - start) * 1000);
     const block = !control.paused && isBlocking(decision);
     try {

@@ -1,6 +1,6 @@
 import { newId } from "@immune/db";
 import { actors, agents, behavioralEvents, dependencies, deployments, endpoints, enforcementRecords, incidents, organizations, sessions } from "@immune/db/schema";
-import { AgentHeartbeatSchema, AgentRegisterRequestSchema, type AgentRegisterResponse, BundleAckSchema, type EnforcementRecord, ok, TelemetryBatchSchema } from "@immune/shared-types";
+import { AgentHeartbeatSchema, AgentRegisterRequestSchema, type AgentRegisterResponse, BundleAckSchema, type EnforcementRecord, ok, type TelemetryBatch, TelemetryBatchSchema } from "@immune/shared-types";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type AgentPrincipal, audit, count, type Ctx, lockApp, notFound, type R } from "../core";
@@ -215,7 +215,13 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
         return cur;
       };
       for (const e of body.events) {
-        if (e.sessionId) touch(e.sessionId, e.timestamp, e.userId, e.role).events++;
+        if (e.sessionId) {
+          const s = touch(e.sessionId, e.timestamp, e.userId, e.role);
+          s.events++;
+          // Plain events are the only trace of an attack no policy matched: their local risk
+          // reading (heuristics or baseline scorer) must reach the sessions table too.
+          if (e.riskLevel) s.risk = { level: e.riskLevel, score: e.riskScore ?? 0, signals: e.riskSignals ?? [] };
+        }
         if (e.userId) {
           const a = actorAgg.get(e.userId) ?? { role: e.role ?? null, actorType: e.actorType ?? null, events: 0, first: e.timestamp, last: e.timestamp };
           a.events++;
@@ -263,7 +269,7 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
       count(ctx, "immune_telemetry_enforcement_total", body.enforcement.length);
       count(ctx, "immune_telemetry_dropped_events_total", body.droppedEvents);
 
-      const signals = detect(tenantId, applicationId, body.enforcement);
+      const signals = detect(tenantId, applicationId, body.enforcement, body.events);
       // An agent key speaks for one application: a record can only fold into an incident of that application.
       const claimed = [...new Set(signals.flatMap((s) => (s.incidentId ? [s.incidentId] : [])))];
       const own = new Set(claimed.length === 0 ? [] : (await ctx.db.select({ id: incidents.id }).from(incidents).where(and(eq(incidents.tenantId, tenantId), eq(incidents.applicationId, applicationId), inArray(incidents.id, claimed)))).map((r) => r.id));
@@ -282,10 +288,20 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
   });
 }
 
+/** Fields every behavioral read shares, so records and plain events fold into the same signals. */
+interface BehavioralRead {
+  method: string;
+  normalizedRoute: string;
+  sessionId?: string;
+  riskLevel?: string;
+  riskScore?: number;
+  riskSignals?: string[];
+}
+
 /** Groups a batch into at most one signal per dedup key: incidents are per cause, never per request. */
-export function detect(tenantId: string, applicationId: string, records: readonly EnforcementRecord[]): Signal[] {
+export function detect(tenantId: string, applicationId: string, records: readonly EnforcementRecord[], events: readonly TelemetryBatch["events"][number][] = []): Signal[] {
   const byKey = new Map<string, Signal>();
-  const add = (key: string, r: EnforcementRecord, init: () => Signal) => {
+  const add = (key: string, r: BehavioralRead, init: () => Signal) => {
     const s = byKey.get(key) ?? init();
     if (byKey.has(key)) s.count++;
     const eps = s.affectedEndpoints ?? [];
@@ -295,6 +311,20 @@ export function detect(tenantId: string, applicationId: string, records: readonl
     if (r.riskSignals) s.behavioralDeviations = [...new Set([...(s.behavioralDeviations ?? []), ...r.riskSignals])].slice(0, 50);
     byKey.set(key, s);
   };
+  const behavioral = (key: string, r: BehavioralRead, impact: string) =>
+    add(key, r, () => ({
+      tenantId,
+      applicationId,
+      dedupKey: key,
+      title: `Session ${r.sessionId?.slice(0, 12)} reached high behavioral risk`,
+      severity: "high",
+      confidence: Math.min(1, Math.max(0.3, (r.riskScore ?? 70) / 100)),
+      detectionSource: "behavioral",
+      potentialImpact: impact,
+      uncertainties: ["Behavioral deviation is statistical evidence, not proof of compromise."],
+      count: 1,
+      summary: `Session risk high (score ${r.riskScore ?? "n/a"}) on ${r.method} ${r.normalizedRoute}`,
+    }));
   for (const r of records) {
     if (r.enforced && r.mode === "enforce" && BLOCKING.has(r.action) && r.category !== "endpoint-quarantine") {
       add(`runtime-policy:${applicationId}:${r.policyId}`, r, () => ({
@@ -314,19 +344,14 @@ export function detect(tenantId: string, applicationId: string, records: readonl
       }));
     }
     if (r.riskLevel === "high" && r.sessionId) {
-      add(`behavioral:${applicationId}:${r.sessionId}`, r, () => ({
-        tenantId,
-        applicationId,
-        dedupKey: `behavioral:${applicationId}:${r.sessionId}`,
-        title: `Session ${r.sessionId?.slice(0, 12)} reached high behavioral risk`,
-        severity: "high",
-        confidence: Math.min(1, Math.max(0.3, (r.riskScore ?? 70) / 100)),
-        detectionSource: "behavioral",
-        potentialImpact: "An authenticated session deviates strongly from the approved behavioral baseline; possible account takeover or abuse.",
-        uncertainties: ["Behavioral deviation is statistical evidence, not proof of compromise."],
-        count: 1,
-        summary: `Session risk high (score ${r.riskScore ?? "n/a"}) on ${r.method} ${r.normalizedRoute}`,
-      }));
+      behavioral(`behavioral:${applicationId}:${r.sessionId}`, r, "An authenticated session deviates strongly from the approved behavioral baseline; possible account takeover or abuse.");
+    }
+  }
+  // A high-risk event without any enforcement record is an attack no policy matched yet; the
+  // incident is the only place it becomes visible.
+  for (const e of events) {
+    if (e.riskLevel === "high" && e.sessionId) {
+      behavioral(`behavioral:${applicationId}:${e.sessionId}`, e, "A session reached high risk from local agent heuristics (for example repeated authentication failures) without any policy matching the traffic; possible credential attack or abuse.");
     }
   }
   return [...byKey.values()];

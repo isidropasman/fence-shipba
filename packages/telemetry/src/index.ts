@@ -1,12 +1,51 @@
 import { pseudonymize } from "@immune/security";
 import type { BehavioralEvent } from "@immune/shared-types";
 
-export function normalizeRoute(path: string) {
+const ID_SEGMENT = /^(?:\d+|[a-f\d]{8,}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i;
+
+/**
+ * The path as a router that does not resolve dot segments sees it (Express, Fastify, Node's http). Enforcement checks
+ * this form next to the canonical one, because which of the two reaches a handler depends on the handler.
+ */
+export function literalRoute(path: string) {
   return path
     .split(/[?#]/, 1)[0]!
     .split("/")
-    .map((s) => (/^(?:\d+|[a-f\d]{8,}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i.test(s) ? ":id" : s))
+    .map((s) => (ID_SEGMENT.test(s) ? ":id" : s))
     .join("/");
+}
+
+export function normalizeRoute(path: string) {
+  // %2e/%2f must be decoded before splitting: routers treat them as "." and "/", and an
+  // encoded traversal that survives normalization would fragment endpoint identity and
+  // let each variant escape exact-match rules.
+  const raw = path
+    .split(/[?#]/, 1)[0]!
+    .replace(/%2e/gi, ".")
+    .replace(/%2f/gi, "/");
+  const parts = raw.split("/");
+  const segments: string[] = [];
+  for (const [i, segment] of parts.entries()) {
+    if (segment === "") {
+      // Keep the leading separator and a trailing slash (route identity in most routers),
+      // collapse interior duplicates so variant spacing cannot fragment endpoints.
+      if (i === 0 || i === parts.length - 1) segments.push(segment);
+      continue;
+    }
+    if (segment === ".") continue;
+    if (segment === "..") {
+      const last = segments.at(-1);
+      // Clamped at the root: popping the leading empty segment or an unsatisfied
+      // parent would rewrite the path instead of resolving it.
+      if (last !== undefined && last !== "" && last !== "..") segments.pop();
+      continue;
+    }
+    segments.push(segment);
+  }
+  const out = segments
+    .map((s) => (ID_SEGMENT.test(s) ? ":id" : s))
+    .join("/");
+  return out === "" ? "/" : out;
 }
 
 type Identifiers = Pick<BehavioralEvent, "userId" | "sessionId" | "appTenantId" | "resourceId">;

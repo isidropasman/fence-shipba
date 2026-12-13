@@ -40,6 +40,10 @@ export const BehavioralEventSchema = z.object({
   authenticationOutcome: z.enum(["success", "failure"]).optional(),
   authorizationOutcome: z.enum(["allowed", "denied"]).optional(),
   sensitivity: SensitivitySchema.optional(),
+  /** Local agent assessment (baseline scorer or in-process heuristics). Signals are codes, never payloads or addresses. */
+  riskLevel: z.string().optional(),
+  riskScore: z.number().optional(),
+  riskSignals: z.array(z.string()).max(16).optional(),
 });
 export type BehavioralEvent = z.infer<typeof BehavioralEventSchema>;
 
