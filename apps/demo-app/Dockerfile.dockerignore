@@ -1,0 +1,4 @@
+**
+!packages/node-agent/dist
+!packages/node-agent/package.json
+!apps/demo-app/dist

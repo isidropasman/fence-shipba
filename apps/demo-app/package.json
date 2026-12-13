@@ -1,0 +1,30 @@
+{
+  "name": "@immune/demo-app",
+  "version": "2.3.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "start": "tsx src/launch.ts both",
+    "start:unprotected": "tsx src/launch.ts unprotected",
+    "start:protected": "tsx src/launch.ts protected",
+    "start:fixed": "tsx src/launch.ts protected --fixed",
+    "build": "esbuild src/server.ts --bundle --platform=node --target=node20 --format=cjs --external:express --external:lodash --outfile=dist/server.cjs",
+    "docker:build": "pnpm build && pnpm --filter @immune/node build && docker build -f Dockerfile -t ledgerly-demo:2.3.0 ../.."
+  },
+  "dependencies": {
+    "@immune/node": "workspace:*",
+    "express": "^5.1.0",
+    "lodash": "4.17.11"
+  },
+  "devDependencies": {
+    "@immune/appclone": "workspace:*",
+    "@types/express": "^5.0.0",
+    "@types/lodash": "^4.17.13",
+    "esbuild": "^0.25.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@immune/tests-security",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc -p tsconfig.json", "test": "vitest run --passWithNoTests" },
+  "devDependencies": {
+    "@immune/appclone": "workspace:*",
+    "@immune/demo-app": "workspace:*",
+    "@immune/policy-engine": "workspace:*",
+    "@immune/policy-schema": "workspace:*",
+    "@immune/security": "workspace:*",
+    "@immune/shared-types": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.12.0"
+  }
+}
