@@ -1,0 +1,21 @@
+{
+  "name": "@immune/benchmark-real",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/traffic.ts",
+  "types": "./src/traffic.ts",
+  "exports": {
+    ".": "./src/traffic.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "bench": "tsx src/bench.ts"
+  },
+  "dependencies": {
+    "@immune/log-drain": "workspace:*",
+    "@immune/traffic-funnel": "workspace:*",
+    "zod": "^3.25.76"
+  }
+}

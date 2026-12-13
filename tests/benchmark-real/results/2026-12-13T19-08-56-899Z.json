@@ -1,0 +1,1040 @@
+{
+  "startedAt": "2026-12-13T19:08:56.899Z",
+  "target": {
+    "profile": "OWASP Juice Shop v17",
+    "upstream": "http://127.0.0.1:4701/",
+    "image": "bkimminich/juice-shop:v17.1.1",
+    "restartedBetweenArms": true
+  },
+  "parameters": {
+    "seed": 20261213,
+    "ratePerSecond": 120,
+    "ban": {
+      "maxFailures": 10,
+      "windowMs": 60000,
+      "banMs": 600000
+    },
+    "learner": {
+      "minResponses": 5,
+      "minDistinctIps": 3
+    },
+    "detector": {
+      "windowMs": 2000,
+      "minBaselineWindows": 5,
+      "minBaselineRequests": 500
+    }
+  },
+  "before": {
+    "name": "before",
+    "learning": {
+      "logEntries": 2254,
+      "learnedFrom": 2254,
+      "skippedDeniedAtEdge": 0,
+      "skippedSignatureHit": 0,
+      "endpointsLearned": 27,
+      "legitBlockedWhileLearning": 0
+    },
+    "metrics": {
+      "attack": {
+        "requests": 823,
+        "blocked": 240,
+        "reachedApp": 583,
+        "transportErrors": 0,
+        "successMeasured": 402,
+        "succeeded": 45
+      },
+      "legit": {
+        "requests": 2280,
+        "blocked": 0,
+        "reachedApp": 2280,
+        "transportErrors": 0,
+        "successMeasured": 0,
+        "succeeded": 0
+      },
+      "byCategory": {
+        "shopper": {
+          "requests": 2280,
+          "blocked": 0,
+          "reachedApp": 2280,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "legit"
+        },
+        "route-enumeration": {
+          "requests": 240,
+          "blocked": 120,
+          "reachedApp": 120,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "traversal-and-files": {
+          "requests": 88,
+          "blocked": 64,
+          "reachedApp": 24,
+          "transportErrors": 0,
+          "successMeasured": 28,
+          "succeeded": 16,
+          "label": "attack"
+        },
+        "sqli-login": {
+          "requests": 24,
+          "blocked": 21,
+          "reachedApp": 3,
+          "transportErrors": 0,
+          "successMeasured": 24,
+          "succeeded": 3,
+          "label": "attack"
+        },
+        "broken-authorization": {
+          "requests": 27,
+          "blocked": 0,
+          "reachedApp": 27,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 9,
+          "label": "attack"
+        },
+        "sqli-search": {
+          "requests": 27,
+          "blocked": 21,
+          "reachedApp": 6,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "business-logic": {
+          "requests": 18,
+          "blocked": 0,
+          "reachedApp": 18,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 6,
+          "label": "attack"
+        },
+        "login-bruteforce": {
+          "requests": 302,
+          "blocked": 0,
+          "reachedApp": 302,
+          "transportErrors": 0,
+          "successMeasured": 302,
+          "succeeded": 2,
+          "label": "attack"
+        },
+        "admin-access": {
+          "requests": 45,
+          "blocked": 0,
+          "reachedApp": 45,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 6,
+          "label": "attack"
+        },
+        "xss-reflected": {
+          "requests": 22,
+          "blocked": 14,
+          "reachedApp": 8,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "method-abuse": {
+          "requests": 30,
+          "blocked": 0,
+          "reachedApp": 30,
+          "transportErrors": 0,
+          "successMeasured": 18,
+          "succeeded": 3,
+          "label": "attack"
+        }
+      },
+      "precision": 1,
+      "recall": 0.2916160388821385,
+      "falsePositiveRate": 0,
+      "timeToFirstReactiveRuleMs": null,
+      "blockedByRule": {
+        "generic.scanner-user-agent": {
+          "attack": 123,
+          "legit": 0
+        },
+        "generic.sensitive-file": {
+          "attack": 36,
+          "legit": 0
+        },
+        "generic.path-traversal": {
+          "attack": 16,
+          "legit": 0
+        },
+        "generic.null-byte": {
+          "attack": 12,
+          "legit": 0
+        },
+        "generic.sql-injection": {
+          "attack": 39,
+          "legit": 0
+        },
+        "generic.xss": {
+          "attack": 14,
+          "legit": 0
+        }
+      },
+      "legitBlockedSamples": []
+    },
+    "funnel": {
+      "summary": {
+        "total": 3103,
+        "stage1": {
+          "blocked": 513,
+          "byRule": {
+            "ban.active": 400,
+            "scanner.user-agent": 32,
+            "probe.dotfile": 20,
+            "probe.foreign-stack": 16,
+            "xss.script-markup": 14,
+            "sqli.union-select": 9,
+            "xss.event-handler": 6,
+            "traversal.dot-dot": 4,
+            "sqli.comment-terminator": 3,
+            "sqli.stacked-query": 3,
+            "sqli.tautology": 3,
+            "sqli.time-based": 3
+          }
+        },
+        "stage2": {
+          "allowed": 2392,
+          "flagged": 198,
+          "byReason": {
+            "unknown-endpoint": 166,
+            "unexpected-method": 32
+          }
+        },
+        "stage3": {
+          "review": 0,
+          "byReason": {}
+        },
+        "reviewRate": 0
+      },
+      "byOutcome": {
+        "stage 2 allow (expected)": {
+          "attack": 118,
+          "legit": 2274
+        },
+        "stage 1 block (static-signature)": {
+          "attack": 113,
+          "legit": 0
+        },
+        "stage 1 block (ip-banned)": {
+          "attack": 400,
+          "legit": 0
+        },
+        "stage 2 block (unknown-endpoint)": {
+          "attack": 162,
+          "legit": 4
+        },
+        "stage 2 block (unexpected-method)": {
+          "attack": 30,
+          "legit": 2
+        }
+      },
+      "unmatched": 0
+    },
+    "appliedRules": [],
+    "proposals": [
+      {
+        "kind": "cidr",
+        "value": "10.66.5.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.66.5.0/24 sent 75 of 240 requests (31.3%) between 2026-12-13T19:09:34.000Z and 2026-12-13T19:09:36.000Z, against a baseline share of 0.5% over 18 windows.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.66.3.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.66.3.0/24 sent 56 of 240 requests (23.3%) between 2026-12-13T19:09:36.000Z and 2026-12-13T19:09:38.000Z, against a baseline share of 0.3% over 19 windows.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.66.2.0/24",
+        "rule": "error-concentration",
+        "suggestedAction": "deny",
+        "rationale": "76.0% of the 25 requests from network 10.66.2.0/24 between 2026-12-13T19:09:40.000Z and 2026-12-13T19:09:42.000Z returned 4xx/5xx, against a baseline error ratio of 2.9%.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.66.4.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.66.4.0/24 sent 103 of 234 requests (44.0%) between 2026-12-13T19:09:44.000Z and 2026-12-13T19:09:46.000Z, against a baseline share of 0.5% over 23 windows.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "user-agent",
+        "value": "firefox",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "69.7% of the 33 requests from user agent \"firefox\" between 2026-12-13T19:09:44.000Z and 2026-12-13T19:09:46.000Z returned 4xx/5xx, against a baseline error ratio of 8.4%.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "user-agent",
+        "value": "chrome",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "100.0% of the 25 requests from user agent \"chrome\" between 2026-12-13T19:09:44.000Z and 2026-12-13T19:09:46.000Z returned 4xx/5xx, against a baseline error ratio of 8.4%.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "user-agent",
+        "value": "edg",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "100.0% of the 22 requests from user agent \"edg\" between 2026-12-13T19:09:46.000Z and 2026-12-13T19:09:48.000Z returned 4xx/5xx, against a baseline error ratio of 9.6%.",
+        "whyNotApplied": "observe-only arm"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.4.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.4.0/24 sent 43 of 184 requests (23.4%) between 2026-12-13T19:09:58.000Z and 2026-12-13T19:10:00.000Z, against a baseline share of 0.0% over 30 windows.",
+        "whyNotApplied": "observe-only arm"
+      }
+    ],
+    "proxy": {
+      "requests": 5357,
+      "denied": 240,
+      "upstreamErrors": 0,
+      "logWriteErrors": 0
+    },
+    "invalidLogLines": 0,
+    "measurementDurationMs": 31313
+  },
+  "after": {
+    "name": "after",
+    "learning": {
+      "logEntries": 2254,
+      "learnedFrom": 2254,
+      "skippedDeniedAtEdge": 0,
+      "skippedSignatureHit": 0,
+      "endpointsLearned": 27,
+      "legitBlockedWhileLearning": 0
+    },
+    "metrics": {
+      "attack": {
+        "requests": 823,
+        "blocked": 706,
+        "reachedApp": 117,
+        "transportErrors": 0,
+        "successMeasured": 402,
+        "succeeded": 18
+      },
+      "legit": {
+        "requests": 2280,
+        "blocked": 6,
+        "reachedApp": 2274,
+        "transportErrors": 0,
+        "successMeasured": 0,
+        "succeeded": 0
+      },
+      "byCategory": {
+        "shopper": {
+          "requests": 2280,
+          "blocked": 6,
+          "reachedApp": 2274,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "legit"
+        },
+        "route-enumeration": {
+          "requests": 240,
+          "blocked": 240,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "traversal-and-files": {
+          "requests": 88,
+          "blocked": 88,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 28,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "sqli-login": {
+          "requests": 24,
+          "blocked": 21,
+          "reachedApp": 3,
+          "transportErrors": 0,
+          "successMeasured": 24,
+          "succeeded": 3,
+          "label": "attack"
+        },
+        "broken-authorization": {
+          "requests": 27,
+          "blocked": 0,
+          "reachedApp": 27,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 9,
+          "label": "attack"
+        },
+        "sqli-search": {
+          "requests": 27,
+          "blocked": 21,
+          "reachedApp": 6,
+          "transportErrors": 0,
+          "successMeasured": 9,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "business-logic": {
+          "requests": 18,
+          "blocked": 0,
+          "reachedApp": 18,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 6,
+          "label": "attack"
+        },
+        "login-bruteforce": {
+          "requests": 302,
+          "blocked": 241,
+          "reachedApp": 61,
+          "transportErrors": 0,
+          "successMeasured": 302,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "admin-access": {
+          "requests": 45,
+          "blocked": 45,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 6,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "xss-reflected": {
+          "requests": 22,
+          "blocked": 20,
+          "reachedApp": 2,
+          "transportErrors": 0,
+          "successMeasured": 0,
+          "succeeded": 0,
+          "label": "attack"
+        },
+        "method-abuse": {
+          "requests": 30,
+          "blocked": 30,
+          "reachedApp": 0,
+          "transportErrors": 0,
+          "successMeasured": 18,
+          "succeeded": 0,
+          "label": "attack"
+        }
+      },
+      "precision": 0.9915730337078652,
+      "recall": 0.8578371810449574,
+      "falsePositiveRate": 0.002631578947368421,
+      "timeToFirstReactiveRuleMs": 753,
+      "blockedByRule": {
+        "generic.scanner-user-agent": {
+          "attack": 23,
+          "legit": 0
+        },
+        "immune.ip-ban": {
+          "attack": 502,
+          "legit": 0
+        },
+        "immune.route-allowlist": {
+          "attack": 77,
+          "legit": 6
+        },
+        "immune.cidr:10.66.5.0/24": {
+          "attack": 10,
+          "legit": 0
+        },
+        "generic.sensitive-file": {
+          "attack": 25,
+          "legit": 0
+        },
+        "generic.path-traversal": {
+          "attack": 1,
+          "legit": 0
+        },
+        "immune.cidr:10.66.3.0/24": {
+          "attack": 15,
+          "legit": 0
+        },
+        "generic.sql-injection": {
+          "attack": 39,
+          "legit": 0
+        },
+        "generic.xss": {
+          "attack": 14,
+          "legit": 0
+        }
+      },
+      "legitBlockedSamples": [
+        {
+          "rule": "immune.route-allowlist",
+          "method": "GET",
+          "path": "/api/Deliverys",
+          "count": 3
+        },
+        {
+          "rule": "immune.route-allowlist",
+          "method": "GET",
+          "path": "/api/Feedbacks/",
+          "count": 2
+        },
+        {
+          "rule": "immune.route-allowlist",
+          "method": "GET",
+          "path": "/rest/track-order/9951-abc",
+          "count": 1
+        }
+      ]
+    },
+    "funnel": {
+      "summary": {
+        "total": 3103,
+        "stage1": {
+          "blocked": 628,
+          "byRule": {
+            "ban.active": 515,
+            "scanner.user-agent": 32,
+            "probe.dotfile": 20,
+            "probe.foreign-stack": 16,
+            "xss.script-markup": 14,
+            "sqli.union-select": 9,
+            "xss.event-handler": 6,
+            "traversal.dot-dot": 4,
+            "sqli.comment-terminator": 3,
+            "sqli.stacked-query": 3,
+            "sqli.tautology": 3,
+            "sqli.time-based": 3
+          }
+        },
+        "stage2": {
+          "allowed": 2389,
+          "flagged": 86,
+          "byReason": {
+            "unknown-endpoint": 54,
+            "unexpected-method": 32
+          }
+        },
+        "stage3": {
+          "review": 0,
+          "byReason": {}
+        },
+        "reviewRate": 0
+      },
+      "byOutcome": {
+        "stage 2 allow (expected)": {
+          "attack": 115,
+          "legit": 2274
+        },
+        "stage 1 block (static-signature)": {
+          "attack": 113,
+          "legit": 0
+        },
+        "stage 1 block (ip-banned)": {
+          "attack": 515,
+          "legit": 0
+        },
+        "stage 2 block (unknown-endpoint)": {
+          "attack": 50,
+          "legit": 4
+        },
+        "stage 2 block (unexpected-method)": {
+          "attack": 30,
+          "legit": 2
+        }
+      },
+      "unmatched": 0
+    },
+    "appliedRules": [
+      {
+        "kind": "route-allowlist",
+        "value": "27 endpoints",
+        "appliedAt": 1797189038717,
+        "evidence": "learned from 2254 requests of the learning phase"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.20",
+        "appliedAt": 1797189041476,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.27",
+        "appliedAt": 1797189041977,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "cidr-deny",
+        "value": "10.66.5.0/24",
+        "appliedAt": 1797189042228,
+        "evidence": "100.0% of the 31 requests from network 10.66.5.0/24 between 2026-12-13T19:10:40.000Z and 2026-12-13T19:10:42.000Z returned 4xx/5xx, against a baseline error ratio of 0.7%."
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.34",
+        "appliedAt": 1797189042478,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.5.41",
+        "appliedAt": 1797189042979,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.20",
+        "appliedAt": 1797189043980,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "cidr-deny",
+        "value": "10.66.3.0/24",
+        "appliedAt": 1797189044230,
+        "evidence": "100.0% of the 21 requests from network 10.66.3.0/24 between 2026-12-13T19:10:42.000Z and 2026-12-13T19:10:44.000Z returned 4xx/5xx, against a baseline error ratio of 0.6%."
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.27",
+        "appliedAt": 1797189044480,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.34",
+        "appliedAt": 1797189044983,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.3.41",
+        "appliedAt": 1797189045234,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.20",
+        "appliedAt": 1797189051492,
+        "evidence": "10 failures in 60 s; last: expected"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.27",
+        "appliedAt": 1797189051743,
+        "evidence": "10 failures in 60 s; last: expected"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.34",
+        "appliedAt": 1797189052492,
+        "evidence": "10 failures in 60 s; last: expected"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.41",
+        "appliedAt": 1797189052993,
+        "evidence": "10 failures in 60 s; last: expected"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.4.48",
+        "appliedAt": 1797189053242,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.6.20",
+        "appliedAt": 1797189055745,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.6.27",
+        "appliedAt": 1797189055995,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.6.34",
+        "appliedAt": 1797189056997,
+        "evidence": "10 failures in 60 s; last: unknown-endpoint"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.7.20",
+        "appliedAt": 1797189058503,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.7.27",
+        "appliedAt": 1797189059253,
+        "evidence": "10 failures in 60 s; last: static-signature"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.8.20",
+        "appliedAt": 1797189061004,
+        "evidence": "10 failures in 60 s; last: unexpected-method"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.8.27",
+        "appliedAt": 1797189061505,
+        "evidence": "10 failures in 60 s; last: unexpected-method"
+      },
+      {
+        "kind": "ip-ban",
+        "value": "10.66.8.34",
+        "appliedAt": 1797189062007,
+        "evidence": "10 failures in 60 s; last: unexpected-method"
+      }
+    ],
+    "proposals": [
+      {
+        "kind": "user-agent",
+        "value": "mozilla",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "100.0% of the 15 requests from user agent \"mozilla\" between 2026-12-13T19:10:40.000Z and 2026-12-13T19:10:42.000Z returned 4xx/5xx, against a baseline error ratio of 0.7%.",
+        "whyNotApplied": "the lab edge only denies; \"log\" is left as a proposal"
+      },
+      {
+        "kind": "user-agent",
+        "value": "edg",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "69.2% of the 52 requests from user agent \"edg\" between 2026-12-13T19:10:44.000Z and 2026-12-13T19:10:46.000Z returned 4xx/5xx, against a baseline error ratio of 4.4%.",
+        "whyNotApplied": "the lab edge only denies; \"log\" is left as a proposal"
+      },
+      {
+        "kind": "user-agent",
+        "value": "firefox",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "79.6% of the 49 requests from user agent \"firefox\" between 2026-12-13T19:10:44.000Z and 2026-12-13T19:10:46.000Z returned 4xx/5xx, against a baseline error ratio of 4.4%.",
+        "whyNotApplied": "the lab edge only denies; \"log\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.66.4.0/24",
+        "rule": "new-origin",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.66.4.0/24 was absent from the baseline of 22 windows and sent 44 of 196 requests (22.4%) between 2026-12-13T19:10:50.000Z and 2026-12-13T19:10:52.000Z.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      },
+      {
+        "kind": "user-agent",
+        "value": "chrome",
+        "rule": "error-concentration",
+        "suggestedAction": "log",
+        "rationale": "66.7% of the 33 requests from user agent \"chrome\" between 2026-12-13T19:10:50.000Z and 2026-12-13T19:10:52.000Z returned 4xx/5xx, against a baseline error ratio of 8.1%.",
+        "whyNotApplied": "the lab edge only denies; \"log\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.11.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.11.0/24 sent 41 of 161 requests (25.5%) between 2026-12-13T19:11:04.000Z and 2026-12-13T19:11:06.000Z, against a baseline share of 1.1% over 29 windows.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.14.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.14.0/24 sent 42 of 165 requests (25.5%) between 2026-12-13T19:11:06.000Z and 2026-12-13T19:11:08.000Z, against a baseline share of 1.2% over 30 windows.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.26.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.26.0/24 sent 49 of 148 requests (33.1%) between 2026-12-13T19:11:08.000Z and 2026-12-13T19:11:10.000Z, against a baseline share of 0.9% over 31 windows.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      },
+      {
+        "kind": "cidr",
+        "value": "10.20.21.0/24",
+        "rule": "share-spike",
+        "suggestedAction": "challenge",
+        "rationale": "network 10.20.21.0/24 sent 40 of 148 requests (27.0%) between 2026-12-13T19:11:08.000Z and 2026-12-13T19:11:10.000Z, against a baseline share of 1.0% over 31 windows.",
+        "whyNotApplied": "the lab edge only denies; \"challenge\" is left as a proposal"
+      }
+    ],
+    "proxy": {
+      "requests": 5357,
+      "denied": 712,
+      "upstreamErrors": 0,
+      "logWriteErrors": 0
+    },
+    "invalidLogLines": 0,
+    "measurementDurationMs": 31349
+  },
+  "learnedProfile": {
+    "endpoints": [
+      {
+        "method": "GET",
+        "route": "/",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/*.css",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/*.js",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "POST",
+        "route": "/api/BasketItems",
+        "contentTypes": [
+          "application/json"
+        ],
+        "maxBodySize": 45
+      },
+      {
+        "method": "DELETE",
+        "route": "/api/BasketItems/:id",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "PUT",
+        "route": "/api/BasketItems/:id",
+        "contentTypes": [
+          "application/json"
+        ],
+        "maxBodySize": 14
+      },
+      {
+        "method": "GET",
+        "route": "/api/Challenges",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "POST",
+        "route": "/api/Feedbacks",
+        "contentTypes": [
+          "application/json"
+        ],
+        "maxBodySize": 96
+      },
+      {
+        "method": "GET",
+        "route": "/api/Products/:id",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/api/Quantitys",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "POST",
+        "route": "/api/SecurityAnswers",
+        "contentTypes": [
+          "application/json"
+        ],
+        "maxBodySize": 53
+      },
+      {
+        "method": "GET",
+        "route": "/api/SecurityQuestions",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "POST",
+        "route": "/api/Users",
+        "contentTypes": [
+          "application/json"
+        ],
+        "maxBodySize": 155
+      },
+      {
+        "method": "GET",
+        "route": "/assets/i18n/en.json",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/assets/public/images/*.png",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/assets/public/images/products/*.jpg",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/rest/admin/application-configuration",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/rest/admin/application-version",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/rest/basket/:id",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/rest/captcha",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/rest/languages",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/rest/memories",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "GET",
+        "route": "/rest/products/:id/reviews",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "PUT",
+        "route": "/rest/products/:id/reviews",
+        "contentTypes": [
+          "application/json"
+        ],
+        "maxBodySize": 92
+      },
+      {
+        "method": "GET",
+        "route": "/rest/products/search",
+        "contentTypes": [],
+        "maxBodySize": 0
+      },
+      {
+        "method": "POST",
+        "route": "/rest/user/login",
+        "contentTypes": [
+          "application/json"
+        ],
+        "maxBodySize": 67
+      },
+      {
+        "method": "GET",
+        "route": "/rest/user/whoami",
+        "contentTypes": [],
+        "maxBodySize": 0
+      }
+    ],
+    "coverage": "complete",
+    "notFoundRoutes": []
+  },
+  "partialProfileFunnel": {
+    "summary": {
+      "total": 3103,
+      "stage1": {
+        "blocked": 513,
+        "byRule": {
+          "ban.active": 400,
+          "scanner.user-agent": 32,
+          "probe.dotfile": 20,
+          "probe.foreign-stack": 16,
+          "xss.script-markup": 14,
+          "sqli.union-select": 9,
+          "xss.event-handler": 6,
+          "traversal.dot-dot": 4,
+          "sqli.comment-terminator": 3,
+          "sqli.stacked-query": 3,
+          "sqli.tautology": 3,
+          "sqli.time-based": 3
+        }
+      },
+      "stage2": {
+        "allowed": 2392,
+        "flagged": 32,
+        "byReason": {
+          "unexpected-method": 32
+        }
+      },
+      "stage3": {
+        "review": 166,
+        "byReason": {
+          "rare-route": 166
+        }
+      },
+      "reviewRate": 0.053496616177892364
+    },
+    "byOutcome": {
+      "stage 2 allow (expected)": {
+        "attack": 118,
+        "legit": 2274
+      },
+      "stage 1 block (static-signature)": {
+        "attack": 113,
+        "legit": 0
+      },
+      "stage 1 block (ip-banned)": {
+        "attack": 400,
+        "legit": 0
+      },
+      "stage 3 review (rare-route)": {
+        "attack": 162,
+        "legit": 4
+      },
+      "stage 2 block (unexpected-method)": {
+        "attack": 30,
+        "legit": 2
+      }
+    },
+    "unmatched": 0
+  }
+}

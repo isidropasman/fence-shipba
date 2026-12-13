@@ -1,0 +1,7 @@
+name: immune-benchmark-real
+services:
+  juice-shop:
+    # Deliberately vulnerable training application. Loopback only: never publish this port on another interface.
+    image: bkimminich/juice-shop:v17.1.1
+    ports:
+      - "127.0.0.1:4701:3000"

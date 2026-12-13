@@ -1,0 +1,23 @@
+{
+  "name": "@immune/traffic-funnel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./canonical": "./src/canonical.ts",
+    "./signatures": "./src/signatures.ts",
+    "./ban": "./src/ban.ts",
+    "./profile": "./src/profile.ts",
+    "./request": "./src/request.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  }
+}
