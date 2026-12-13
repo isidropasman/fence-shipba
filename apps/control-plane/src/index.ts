@@ -7,3 +7,4 @@ export { buildCandidate } from "./routes/intel";
 export { escalateStaleIncidents, listApplications, runRetention, timeOutVerifications } from "./services/maintenance";
 export { closeIdleDrainWindows } from "./services/log-drains";
 export { pullLogSources } from "./services/datadog-sources";
+export { postShadowReports } from "./services/slack-rules";

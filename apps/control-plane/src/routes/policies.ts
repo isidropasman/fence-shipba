@@ -14,6 +14,7 @@ import { activatePolicy, createDraft, learnFrom, loadPolicy, policyOf, reviseDra
 import { decideApproval, loadQuarantine, viewOf } from "../services/quarantines";
 import { learnedConfidence } from "../services/rule-feedback";
 import { offerTemplates, promoteToTemplate, reviewTemplate, templateProposal } from "../services/rule-templates";
+import { postRuleProposal } from "../services/slack-rules";
 
 const Id = z.object({ id: z.string().max(128) });
 // Every other origin is stated by the service that derives the rule (advisory mitigation, baseline, incident, code scan); a request may only claim its own.
@@ -135,6 +136,7 @@ export function policyRoutes(route: RouteFn, ctx: Ctx): void {
   route({ method: "POST", path: "/v1/policies/:id/submit", auth: "user", scope: "policies:write", summary: "Submit a validated policy for approval", params: Id, body: z.object({ note: z.string().max(500).optional() }).default({}),
     handler: async ({ p, params, actor, requestId }) => {
       const r = await withPolicy(p, params.id, "submit", actor, (tx, policy) => submitPolicy(ctx, tx, policy, actor, requestId));
+      if (r.ok && r.value.approval) await postRuleProposal(ctx, r.value.approval);
       return r.ok ? ok({ body: r.value }) : r;
     } });
 
