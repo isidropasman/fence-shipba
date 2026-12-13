@@ -2,6 +2,7 @@ import {
   type ActionType,
   type BundledPolicy,
   BundledPolicySchema,
+  type Cidr,
   type ConditionLeaf,
   type ConditionNode,
   type Decision,
@@ -16,6 +17,9 @@ import {
   type PolicyCategory,
   type PolicyMatch,
   type ValidationIssue,
+  cidrContains,
+  parseCidr,
+  parseIp,
   resolveField,
 } from "@immune/policy-schema";
 
@@ -64,6 +68,12 @@ function readField(ctx: EvaluationContext, field: string): FieldValue {
       return ctx.request.queryKeys;
     case "request.ip":
       return ctx.request.ip;
+    case "request.country":
+      return ctx.request.country?.toUpperCase();
+    case "request.asn":
+      return ctx.request.asn;
+    case "request.userAgent":
+      return ctx.request.userAgent ?? ctx.request.headers?.["user-agent"];
     case "identity.authenticated":
       return ctx.identity?.authenticated;
     case "identity.userId":
@@ -103,6 +113,12 @@ function readField(ctx: EvaluationContext, field: string): FieldValue {
 function compileLeaf(leaf: ConditionLeaf): Predicate {
   const { field, operator, value } = leaf;
   const set = Array.isArray(value) ? new Set(value) : undefined;
+  const cidrs: Cidr[] = [];
+  if (operator === "in-cidr" && Array.isArray(value))
+    for (const v of value) {
+      const parsed = parseCidr(v);
+      if (parsed.ok) cidrs.push(parsed.value);
+    }
   return (ctx) => {
     const actual = readField(ctx, field);
     if (operator === "exists") return actual !== undefined;
@@ -133,6 +149,11 @@ function compileLeaf(leaf: ConditionLeaf): Predicate {
         return typeof actual === "string" && typeof value === "string" && actual.endsWith(value);
       case "intersects":
         return Array.isArray(actual) && set !== undefined && actual.some((v) => set.has(v));
+      case "in-cidr": {
+        // An address we cannot parse tells us nothing about its network, which is unknown rather than "outside".
+        const ip = typeof actual === "string" ? parseIp(actual) : undefined;
+        return ip && cidrs.some((c) => cidrContains(c, ip));
+      }
     }
   };
 }
@@ -278,14 +299,27 @@ export function validatePolicyStatic(input: unknown): StaticValidation {
         return err("operator-type", `Operator "${leaf.operator}" is not valid for ${spec.type} field "${leaf.field}"`, leaf.field);
       if (leaf.operator === "exists") return;
       const v = leaf.value;
-      const needsList = leaf.operator === "in" || leaf.operator === "not-in" || leaf.operator === "intersects";
+      const needsList = leaf.operator === "in" || leaf.operator === "not-in" || leaf.operator === "intersects" || leaf.operator === "in-cidr";
       if (v === undefined) return err("missing-value", `Operator "${leaf.operator}" requires a value`, leaf.field);
       if (needsList !== Array.isArray(v)) return err("value-shape", `Operator "${leaf.operator}" expects ${needsList ? "a list" : "a scalar"}`, leaf.field);
       if (!needsList) {
-        const expected = spec.type === "string-set" ? "string" : spec.type;
+        const expected = spec.type === "string-set" || spec.type === "ip" ? "string" : spec.type;
         const actual: string = typeof v;
-        if (actual !== expected) err("value-type", `Field "${leaf.field}" expects a ${expected} value`, leaf.field);
+        if (actual !== expected) return err("value-type", `Field "${leaf.field}" expects a ${expected} value`, leaf.field);
       }
+      const literals = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
+      if (leaf.operator === "in-cidr") {
+        if (!literals.length) return err("value-format", `Operator "in-cidr" needs at least one CIDR range`, leaf.field);
+        for (const literal of literals) {
+          const cidr = parseCidr(literal);
+          if (!cidr.ok) err("value-format", `"${literal}" is not a valid CIDR range: ${cidr.error}`, leaf.field);
+        }
+        return;
+      }
+      const grammar = spec.value;
+      if (grammar)
+        for (const literal of literals)
+          if (!grammar.test(literal)) err("value-format", `Field "${leaf.field}" expects ${grammar.hint}`, leaf.field);
     });
     if (depth > MAX_CONDITION_DEPTH) err("complexity", `Condition depth ${depth} exceeds ${MAX_CONDITION_DEPTH}`);
     if (leaves > MAX_CONDITION_LEAVES) err("complexity", `Condition has ${leaves} leaves, max ${MAX_CONDITION_LEAVES}`);

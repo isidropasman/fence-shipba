@@ -8,6 +8,7 @@ import type {
   SecurityPolicy,
 } from "@immune/enforcer-sdk";
 import { validatePolicyStatic } from "@immune/policy-engine";
+import { type ConditionLeaf, parseIp } from "@immune/policy-schema";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -33,17 +34,19 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIO
 const EDGE_SCOPE = new Set(["methods", "routes"]);
 const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~/:%]*\*?$/;
 
+const CONDITION_TYPES = ["path", "method", "ip_address", "geo_country", "geo_as_number", "user_agent"] as const;
+const CONDITION_OPS = ["re", "eq", "neq", "inc", "ninc", "sub"] as const;
 interface Condition {
-  type: "path" | "method";
-  op: "re" | "eq" | "inc";
+  type: (typeof CONDITION_TYPES)[number];
+  op: (typeof CONDITION_OPS)[number];
   value: string | string[];
 }
 type Group = { conditions: Condition[] };
 
 const storedCondition = z
   .object({
-    type: z.enum(["path", "method"]),
-    op: z.enum(["re", "eq", "inc"]),
+    type: z.enum(CONDITION_TYPES),
+    op: z.enum(CONDITION_OPS),
     value: z.union([z.string(), z.array(z.string())]),
     neg: z.literal(false).optional(),
   })
@@ -103,6 +106,39 @@ function routeRegex(route: string): string | undefined {
   return `^${body}${prefix ? ".*" : "/?"}$`;
 }
 
+const ORIGIN_TYPES = {
+  "request.ip": "ip_address",
+  "request.country": "geo_country",
+  "request.asn": "geo_as_number",
+  "request.userAgent": "user_agent",
+} as const;
+const isOriginField = (field: string): field is keyof typeof ORIGIN_TYPES => field in ORIGIN_TYPES;
+
+/**
+ * Vercel compares case-insensitively and by address, the local engine by exact string, so the positive
+ * operators can only block a superset of what the engine would. A negated user-agent match would block a
+ * subset instead, which is why it is refused.
+ */
+function originCondition(leaf: ConditionLeaf): Condition | undefined {
+  const { field, operator, value } = leaf;
+  if (!isOriginField(field)) return undefined;
+  const type = ORIGIN_TYPES[field];
+  if (field === "request.userAgent") {
+    if (typeof value !== "string" || (operator !== "contains" && operator !== "equals")) return undefined;
+    return { type, op: operator === "contains" ? "sub" : "eq", value };
+  }
+  if (operator === "in-cidr") return Array.isArray(value) ? { type, op: "inc", value: value.map((v) => v.toLowerCase()) } : undefined;
+  const literals = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  if (!literals.length || (field === "request.ip" && !literals.every((v) => parseIp(v)))) return undefined;
+  const normalized = field === "request.ip" ? literals.map((v) => v.toLowerCase()) : literals;
+  const single = normalized[0];
+  if (operator === "equals" && single !== undefined) return { type, op: "eq", value: single };
+  if (operator === "not-equals" && single !== undefined) return { type, op: "neq", value: single };
+  if (operator === "in") return { type, op: "inc", value: normalized };
+  if (operator === "not-in") return { type, op: "ninc", value: normalized };
+  return undefined;
+}
+
 export function translateVercel(
   p: SecurityPolicy,
 ): Exclude<ValidationResult, { status: "supported" }> | { status: "translated"; groups: Group[] } {
@@ -118,30 +154,41 @@ export function translateVercel(
       return { status: "unsupported", reasons: [`Scope "${dimension}" needs application context the edge does not have`] };
 
   const methods = new Set(p.scope.methods ?? []);
-  const leaf = p.conditions;
-  if (leaf) {
-    if (!("field" in leaf) || leaf.field !== "request.method" || leaf.operator !== "equals" || typeof leaf.value !== "string")
-      return { status: "unsupported", reasons: ["Only a literal request.method equality condition can be expressed exactly"] };
-    if (methods.size && !methods.has(leaf.value))
-      return { status: "unsupported", reasons: ["Method condition contradicts the method scope"] };
-    methods.clear();
-    methods.add(leaf.value);
+  const root = p.conditions;
+  const leaves = !root ? [] : "field" in root ? [root] : "all" in root ? root.all : undefined;
+  if (!leaves) return { status: "unsupported", reasons: ["Only a single condition or one all-of list can be expressed exactly"] };
+  const origin: Condition[] = [];
+  for (const leaf of leaves) {
+    if (!("field" in leaf)) return { status: "unsupported", reasons: ["Nested condition groups cannot be expressed exactly"] };
+    if (leaf.field === "request.method" && leaf.operator === "equals" && typeof leaf.value === "string") {
+      if (methods.size && !methods.has(leaf.value))
+        return { status: "unsupported", reasons: ["Method condition contradicts the method scope"] };
+      methods.clear();
+      methods.add(leaf.value);
+      continue;
+    }
+    const condition = originCondition(leaf);
+    if (!condition)
+      return { status: "unsupported", reasons: [`Condition "${leaf.field} ${leaf.operator}" cannot be expressed exactly`] };
+    origin.push(condition);
   }
   for (const m of methods) if (!METHODS.has(m)) return { status: "unsupported", reasons: [`Method "${m}" is not supported`] };
   // Origin routers answer HEAD from GET handlers.
   if (methods.has("GET")) methods.add("HEAD");
-  const method: Condition | undefined = methods.size ? { type: "method", op: "inc", value: [...methods].sort() } : undefined;
+  const method: Condition[] = methods.size ? [{ type: "method", op: "inc", value: [...methods].sort() }] : [];
+  const shared = [...method, ...origin];
 
   const routes = p.scope.routes ?? [];
   if (!routes.length) {
-    if (!method) return { status: "unsupported", reasons: ["Refusing a rule that would block the whole project"] };
-    return { status: "translated", groups: [{ conditions: [method] }] };
+    // Without a route the rule is project-wide on purpose, but only when something narrows who it applies to.
+    if (!shared.length) return { status: "unsupported", reasons: ["Refusing a rule that would block the whole project"] };
+    return { status: "translated", groups: [{ conditions: shared }] };
   }
   const groups: Group[] = [];
   for (const route of routes) {
     const regex = routeRegex(route);
     if (!regex) return { status: "unsupported", reasons: [`Route "${route}" cannot be expressed safely`] };
-    groups.push({ conditions: [{ type: "path", op: "re", value: regex }, ...(method ? [method] : [])] });
+    groups.push({ conditions: [{ type: "path", op: "re", value: regex }, ...shared] });
   }
   return { status: "translated", groups };
 }
@@ -195,13 +242,15 @@ export class VercelEnforcer implements SecurityEnforcer {
     return {
       provider: "vercel",
       plan,
-      fields: ["request.method", "request.path"],
+      fields: ["request.method", "request.path", "request.ip", "request.country", "request.asn", "request.userAgent"],
       actions: ["deny", "quarantine"],
       ruleLimit: plan === "enterprise" ? 1000 : plan === "pro" ? 40 : plan === "hobby" ? 3 : null,
       limitations: [
         "Existing active firewall required",
-        "Only method and route scope; no expiry, identity, session, body or operation context",
+        "Only method and route scope plus client IP, country, AS number and user-agent conditions; no expiry, identity, session, body or operation context",
         "Path matching happens on the path Vercel routes; the in-process agent remains the exact enforcement point",
+        "Origin conditions are resolved by Vercel and compared case-insensitively; a negated user-agent match is not supported",
+        "Deny only: the policy language has no challenge action",
         "Rollback required before replacement",
         ...(this.write ? [] : ["Write access unverified"]),
       ],

@@ -67,14 +67,18 @@ export const POLICY_TRANSITIONS: Record<PolicyStatus, readonly PolicyStatus[]> =
 export const HOOKS = ["request", "identity", "operation"] as const;
 export type Hook = (typeof HOOKS)[number];
 
-export type FieldType = "string" | "number" | "boolean" | "string-set";
+export type FieldType = "string" | "number" | "boolean" | "string-set" | "ip";
 
 export interface FieldSpec {
   type: FieldType;
   hook: Hook;
   /** Whether an external edge provider could plausibly evaluate this field. */
   edge: boolean;
+  /** Grammar every literal compared against this field must satisfy; checked by static validation. */
+  value?: { test: (literal: string) => boolean; hint: string };
 }
+
+const MAX_ASN = 4_294_967_295;
 
 export const FIELD_CATALOG: Record<string, FieldSpec> = {
   "request.method": { type: "string", hook: "request", edge: true },
@@ -84,7 +88,30 @@ export const FIELD_CATALOG: Record<string, FieldSpec> = {
   "request.bodySize": { type: "number", hook: "request", edge: true },
   "request.bodyKeys": { type: "string-set", hook: "request", edge: false },
   "request.queryKeys": { type: "string-set", hook: "request", edge: false },
-  "request.ip": { type: "string", hook: "request", edge: true },
+  "request.ip": { type: "ip", hook: "request", edge: true },
+  "request.country": {
+    type: "string",
+    hook: "request",
+    edge: true,
+    value: { test: (v) => /^[A-Z]{2}$/.test(v), hint: "an upper-case ISO 3166-1 alpha-2 code such as CN" },
+  },
+  /**
+   * A string, not a number: an AS number is an identifier, so the useful operators are equality and `in`
+   * (whose lists are string lists), while ordering comparisons on it would be meaningless.
+   */
+  "request.asn": {
+    type: "string",
+    hook: "request",
+    edge: true,
+    value: { test: (v) => /^[1-9][0-9]{0,9}$/.test(v) && Number(v) <= MAX_ASN, hint: "a decimal AS number without the AS prefix" },
+  },
+  /** Printable ASCII only, so the literal can be embedded in a provider expression without a control character. */
+  "request.userAgent": {
+    type: "string",
+    hook: "request",
+    edge: true,
+    value: { test: (v) => /^[\x20-\x7e]{1,256}$/.test(v), hint: "1 to 256 printable ASCII characters" },
+  },
   "identity.authenticated": { type: "boolean", hook: "identity", edge: false },
   "identity.userId": { type: "string", hook: "identity", edge: false },
   "identity.sessionId": { type: "string", hook: "identity", edge: false },
@@ -137,6 +164,7 @@ export const OPERATORS = [
   "ends-with",
   "intersects",
   "exists",
+  "in-cidr",
 ] as const;
 export const OperatorSchema = z.enum(OPERATORS);
 export type Operator = z.infer<typeof OperatorSchema>;
@@ -146,7 +174,101 @@ export const OPERATORS_BY_TYPE: Record<FieldType, readonly Operator[]> = {
   number: ["equals", "not-equals", "gt", "gte", "lt", "lte", "exists"],
   boolean: ["equals", "not-equals", "exists"],
   "string-set": ["contains", "intersects", "exists"],
+  ip: ["equals", "not-equals", "in", "not-in", "contains", "starts-with", "ends-with", "exists", "in-cidr"],
 };
+
+export interface IpAddress {
+  version: 4 | 6;
+  bytes: readonly number[];
+}
+
+export interface Cidr extends IpAddress {
+  prefix: number;
+}
+
+function parseIpv4(value: string): number[] | undefined {
+  const parts = value.split(".");
+  if (parts.length !== 4) return undefined;
+  const bytes: number[] = [];
+  for (const part of parts) {
+    if (!/^(0|[1-9][0-9]{0,2})$/.test(part)) return undefined;
+    const n = Number(part);
+    if (n > 255) return undefined;
+    bytes.push(n);
+  }
+  return bytes;
+}
+
+function parseIpv6(value: string): number[] | undefined {
+  if (!/^[0-9a-fA-F:.]{2,45}$/.test(value)) return undefined;
+  let text = value;
+  if (text.includes(".")) {
+    const cut = text.lastIndexOf(":");
+    const tail = parseIpv4(text.slice(cut + 1));
+    if (cut < 0 || !tail) return undefined;
+    const [a = 0, b = 0, c = 0, d = 0] = tail;
+    text = `${text.slice(0, cut + 1)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return undefined;
+  const groups = (half: string | undefined) => (half ? half.split(":") : []);
+  const left = groups(halves[0]);
+  const right = groups(halves[1]);
+  const gap = 8 - left.length - right.length;
+  if (halves.length === 1 ? gap !== 0 : gap < 1) return undefined;
+  const bytes: number[] = [];
+  for (const group of [...left, ...Array.from({ length: gap }, () => "0"), ...right]) {
+    if (!/^[0-9a-fA-F]{1,4}$/.test(group)) return undefined;
+    const n = Number.parseInt(group, 16);
+    bytes.push(n >> 8, n & 0xff);
+  }
+  return bytes;
+}
+
+const isMappedIpv4 = (bytes: readonly number[]) =>
+  bytes.slice(0, 10).every((b) => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff;
+
+/**
+ * IPv4-mapped IPv6 (`::ffff:203.0.113.7`) is returned as IPv4: a dual-stack listener reports IPv4 peers in
+ * that form, and an IPv4 range has to match them.
+ */
+export function parseIp(value: string): IpAddress | undefined {
+  const v4 = parseIpv4(value);
+  if (v4) return { version: 4, bytes: v4 };
+  const v6 = parseIpv6(value);
+  if (!v6) return undefined;
+  return isMappedIpv4(v6) ? { version: 4, bytes: v6.slice(12) } : { version: 6, bytes: v6 };
+}
+
+export function parseCidr(value: string): { ok: true; value: Cidr } | { ok: false; error: string } {
+  const slash = value.indexOf("/");
+  if (slash < 0) return { ok: false, error: "missing /prefix" };
+  const address = value.slice(0, slash);
+  const v4 = parseIpv4(address);
+  const bytes = v4 ?? parseIpv6(address);
+  if (!bytes) return { ok: false, error: "not an IPv4 or IPv6 address" };
+  if (!v4 && isMappedIpv4(bytes)) return { ok: false, error: "IPv4-mapped range; write it in IPv4 notation" };
+  const bits = bytes.length * 8;
+  const suffix = value.slice(slash + 1);
+  if (!/^(0|[1-9][0-9]{0,2})$/.test(suffix) || Number(suffix) > bits) return { ok: false, error: `prefix must be 0 to ${bits}` };
+  const prefix = Number(suffix);
+  const hostBitsSet = bytes.some((b, i) => {
+    const kept = Math.min(8, Math.max(0, prefix - i * 8));
+    return (b & (0xff >> kept)) !== 0;
+  });
+  if (hostBitsSet) return { ok: false, error: "address has bits set beyond the prefix" };
+  return { ok: true, value: { version: v4 ? 4 : 6, bytes, prefix } };
+}
+
+export function cidrContains(cidr: Cidr, ip: IpAddress): boolean {
+  if (cidr.version !== ip.version) return false;
+  for (let i = 0; i * 8 < cidr.prefix; i++) {
+    const kept = Math.min(8, cidr.prefix - i * 8);
+    const mask = (0xff << (8 - kept)) & 0xff;
+    if (((cidr.bytes[i] ?? 0) & mask) !== ((ip.bytes[i] ?? 0) & mask)) return false;
+  }
+  return true;
+}
 
 const ScalarSchema = z.union([z.string().max(512), z.number().finite(), z.boolean()]);
 export const ConditionValueSchema = z.union([ScalarSchema, z.array(z.string().max(512)).max(256)]);
@@ -430,6 +552,11 @@ export interface EvaluationContext {
     bodyKeys?: string[];
     queryKeys?: string[];
     ip?: string;
+    /** ISO 3166-1 alpha-2, as resolved by whatever sits in front of the app; absent when nothing resolves it. */
+    country?: string;
+    /** Decimal AS number of the client network. */
+    asn?: string;
+    userAgent?: string;
   };
   identity?: {
     authenticated?: boolean;

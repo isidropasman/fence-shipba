@@ -9,6 +9,7 @@ import type {
   SecurityPolicy,
 } from "@immune/enforcer-sdk";
 import { validatePolicyStatic } from "@immune/policy-engine";
+import { type ConditionLeaf, parseIp } from "@immune/policy-schema";
 import { z } from "zod";
 
 const rule = z.object({
@@ -40,7 +41,43 @@ function inspect(r: Rule, id: string) {
 }
 const EDGE_SCOPE = new Set(["methods", "routes"]);
 const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~!$&'()+,;=:@/%]*\*?$/;
-const quote = (v: string) => `"${v}"`;
+/** Backslash and double quote are the only characters with meaning inside a quoted Rules-language string. */
+const quote = (v: string) => `"${v.replace(/[\\"]/g, "\\$&")}"`;
+
+const ORIGIN_FIELDS = {
+  "request.ip": "ip.src",
+  "request.country": "ip.src.country",
+  "request.asn": "ip.src.asnum",
+  "request.userAgent": "http.user_agent",
+} as const;
+const isOriginField = (field: string): field is keyof typeof ORIGIN_FIELDS => field in ORIGIN_FIELDS;
+
+/**
+ * IP and AS-number literals are bare tokens in the expression, so they are only emitted after matching their
+ * own grammar. Negated user-agent matches are refused: a missing header is "unknown" to the local engine but
+ * an empty string to Cloudflare.
+ */
+function originClause(leaf: ConditionLeaf): string | undefined {
+  const { field, operator, value } = leaf;
+  if (!isOriginField(field)) return undefined;
+  const name = ORIGIN_FIELDS[field];
+  if (field === "request.userAgent") {
+    if (typeof value !== "string" || (operator !== "contains" && operator !== "equals")) return undefined;
+    return `${name} ${operator === "contains" ? "contains" : "eq"} ${quote(value)}`;
+  }
+  const literals = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  if (!literals.length) return undefined;
+  const bare = operator === "in-cidr" || (field === "request.ip" && literals.every((v) => parseIp(v)));
+  if (field === "request.ip" && !bare) return undefined;
+  const tokens = field === "request.country" ? literals.map(quote) : literals.map((v) => v.toLowerCase());
+  const single = tokens[0];
+  const list = `{${tokens.join(" ")}}`;
+  if (operator === "equals" && single !== undefined) return `${name} eq ${single}`;
+  if (operator === "not-equals" && single !== undefined) return `${name} ne ${single}`;
+  if (operator === "in" || operator === "in-cidr") return `${name} in ${list}`;
+  if (operator === "not-in") return `not ${name} in ${list}`;
+  return undefined;
+}
 
 /**
  * A route becomes an exact, case-insensitive path match with and without trailing slash. `:param` segments
@@ -75,20 +112,23 @@ export function translateCloudflare(
       return { status: "unsupported", reasons: [`Scope "${dimension}" needs application context the edge does not have`] };
 
   const methods = new Set(p.scope.methods ?? []);
-  const leaf = p.conditions;
-  if (leaf) {
-    if (
-      !("field" in leaf) ||
-      leaf.field !== "request.method" ||
-      leaf.operator !== "equals" ||
-      typeof leaf.value !== "string" ||
-      !/^[A-Z]+$/.test(leaf.value)
-    )
-      return { status: "unsupported", reasons: ["Only a literal request.method equality condition can be expressed exactly"] };
-    if (methods.size && !methods.has(leaf.value))
-      return { status: "unsupported", reasons: ["Method condition contradicts the method scope"] };
-    methods.clear();
-    methods.add(leaf.value);
+  const root = p.conditions;
+  const leaves = !root ? [] : "field" in root ? [root] : "all" in root ? root.all : undefined;
+  if (!leaves) return { status: "unsupported", reasons: ["Only a single condition or one all-of list can be expressed exactly"] };
+  const origin: string[] = [];
+  for (const leaf of leaves) {
+    if (!("field" in leaf)) return { status: "unsupported", reasons: ["Nested condition groups cannot be expressed exactly"] };
+    if (leaf.field === "request.method" && leaf.operator === "equals" && typeof leaf.value === "string" && /^[A-Z]+$/.test(leaf.value)) {
+      if (methods.size && !methods.has(leaf.value))
+        return { status: "unsupported", reasons: ["Method condition contradicts the method scope"] };
+      methods.clear();
+      methods.add(leaf.value);
+      continue;
+    }
+    const clause = originClause(leaf);
+    if (!clause)
+      return { status: "unsupported", reasons: [`Condition "${leaf.field} ${leaf.operator}" cannot be expressed exactly`] };
+    origin.push(clause);
   }
   // Origin routers answer HEAD from GET handlers.
   if (methods.has("GET")) methods.add("HEAD");
@@ -104,6 +144,8 @@ export function translateCloudflare(
     }
     clauses.push(routes.length === 1 ? routes[0]! : `(${routes.join(" or ")})`);
   }
+  clauses.push(...origin);
+  // Without a route the rule is zone-wide on purpose, but only when something narrows who it applies to.
   if (!clauses.length) return { status: "unsupported", reasons: ["Refusing a rule that would block the whole zone"] };
   return { status: "translated", expression: clauses.join(" and ") };
 }
@@ -160,12 +202,14 @@ export class CloudflareEnforcer implements SecurityEnforcer {
     return {
       provider: "cloudflare",
       plan: zone,
-      fields: ["request.method", "request.path"],
+      fields: ["request.method", "request.path", "request.ip", "request.country", "request.asn", "request.userAgent"],
       actions: ["deny", "quarantine"],
       ruleLimit,
       limitations: [
         "Existing zone custom ruleset required",
-        "Only method and route scope; no expiry, identity, session, body or operation context",
+        "Only method and route scope plus client IP, country, AS number and user-agent conditions; no expiry, identity, session, body or operation context",
+        "Origin conditions are resolved by Cloudflare; a negated user-agent match is not supported",
+        "Deny only: the policy language has no challenge action",
         "Route parameters and trailing wildcards may block more paths than the in-process agent",
         "Path matching relies on Cloudflare URL normalization; the in-process agent remains the exact enforcement point",
         ...(this.write ? [] : ["Write access unverified"]),

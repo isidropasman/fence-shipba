@@ -146,3 +146,117 @@ describe("policy engine", () => {
     expect(v.hook).toBe("request");
   });
 });
+
+describe("traffic origin conditions", () => {
+  const origin = (id: string, conditions: BundledPolicy["conditions"], over: Partial<BundledPolicy> = {}): BundledPolicy => ({
+    ...base,
+    id,
+    category: "application",
+    scope: {},
+    conditions,
+    action: { type: "deny" },
+    ...over,
+  });
+  const from = (request: Partial<EvaluationContext["request"]>) => ctx({ request: { method: "GET", path: "/", ...request } });
+  const decide = (policy: BundledPolicy, request: Partial<EvaluationContext["request"]>) =>
+    evaluate(compilePolicies([policy]), from(request), "request").action;
+
+  it("matches country, AS number and user agent, and treats absent origin data as unknown", () => {
+    const china = origin("cn", { field: "request.country", operator: "in", value: ["CN", "HK"] });
+    expect(decide(china, { country: "CN" })).toBe("deny");
+    expect(decide(china, { country: "cn" })).toBe("deny");
+    expect(decide(china, { country: "AR" })).toBe("allow");
+    expect(decide(china, {})).toBe("allow");
+    expect(decide({ ...china, onMissingContext: "match" }, {})).toBe("deny");
+
+    const onlyArgentina = origin("ar", { field: "request.country", operator: "not-equals", value: "AR" });
+    expect(decide(onlyArgentina, { country: "CN" })).toBe("deny");
+    expect(decide(onlyArgentina, { country: "AR" })).toBe("allow");
+    expect(decide(onlyArgentina, {})).toBe("allow");
+
+    const network = origin("asn", { field: "request.asn", operator: "in", value: ["4134", "4837"] });
+    expect(decide(network, { asn: "4134" })).toBe("deny");
+    expect(decide(network, { asn: "7303" })).toBe("allow");
+
+    const scraper = origin("ua", { field: "request.userAgent", operator: "contains", value: "python-requests" });
+    expect(decide(scraper, { userAgent: "python-requests/2.31" })).toBe("deny");
+    expect(decide(scraper, { headers: { "user-agent": "python-requests/2.31" } })).toBe("deny");
+    expect(decide(scraper, { userAgent: "Mozilla/5.0" })).toBe("allow");
+    expect(decide(scraper, {})).toBe("allow");
+
+    const combined = origin("combo", {
+      all: [
+        { field: "request.country", operator: "equals", value: "CN" },
+        { field: "request.userAgent", operator: "contains", value: "curl" },
+      ],
+    });
+    expect(decide(combined, { country: "CN", userAgent: "curl/8" })).toBe("deny");
+    expect(decide(combined, { country: "CN", userAgent: "Mozilla/5.0" })).toBe("allow");
+    expect(decide(combined, { userAgent: "curl/8" })).toBe("allow");
+    expect(decide({ ...combined, onMissingContext: "match" }, { userAgent: "curl/8" })).toBe("deny");
+  });
+
+  it("matches client addresses against IPv4 and IPv6 ranges", () => {
+    const ranges = origin("cidr", { field: "request.ip", operator: "in-cidr", value: ["203.0.113.0/24", "10.0.0.0/8", "2001:db8::/32", "198.51.100.7/32"] });
+    const at = (ip: string | undefined) => decide(ranges, { ip });
+    expect(at("203.0.113.0")).toBe("deny");
+    expect(at("203.0.113.255")).toBe("deny");
+    expect(at("203.0.114.1")).toBe("allow");
+    expect(at("10.255.1.2")).toBe("deny");
+    expect(at("11.0.0.1")).toBe("allow");
+    expect(at("198.51.100.7")).toBe("deny");
+    expect(at("198.51.100.8")).toBe("allow");
+    expect(at("::ffff:203.0.113.9")).toBe("deny");
+    expect(at("2001:db8:ffff::1")).toBe("deny");
+    expect(at("2001:DB8::1")).toBe("deny");
+    expect(at("2001:db9::1")).toBe("allow");
+    expect(at("::1")).toBe("allow");
+    expect(at(undefined)).toBe("allow");
+    expect(at("not-an-address")).toBe("allow");
+    expect(decide({ ...ranges, onMissingContext: "match" }, { ip: "not-an-address" })).toBe("deny");
+    expect(decide({ ...ranges, onMissingContext: "match" }, { ip: "11.0.0.1" })).toBe("allow");
+
+    const everything = origin("any", { field: "request.ip", operator: "in-cidr", value: ["0.0.0.0/0"] });
+    expect(decide(everything, { ip: "8.8.8.8" })).toBe("deny");
+    expect(decide(everything, { ip: "2001:db8::1" })).toBe("allow");
+    expect(decide(origin("odd", { field: "request.ip", operator: "in-cidr", value: ["192.0.2.128/25"] }), { ip: "192.0.2.127" })).toBe("allow");
+    expect(decide(origin("odd", { field: "request.ip", operator: "in-cidr", value: ["192.0.2.128/25"] }), { ip: "192.0.2.200" })).toBe("deny");
+  });
+
+  it("validates origin literals statically and keeps them edge-representable", () => {
+    const check = (conditions: BundledPolicy["conditions"]) => validatePolicyStatic(origin("v", conditions));
+    const ok = check({
+      all: [
+        { field: "request.country", operator: "in", value: ["CN"] },
+        { field: "request.asn", operator: "equals", value: "4134" },
+        { field: "request.ip", operator: "in-cidr", value: ["203.0.113.0/24", "2001:db8::/32"] },
+        { field: "request.userAgent", operator: "contains", value: "curl" },
+      ],
+    });
+    expect(ok).toMatchObject({ ok: true, hook: "request", edgeRepresentable: true });
+    expect(ok.requiredFields).toEqual(["request.country", "request.asn", "request.ip", "request.userAgent"]);
+    expect(
+      check({ all: [{ field: "request.country", operator: "equals", value: "CN" }, { field: "identity.role", operator: "equals", value: "admin" }] }),
+    ).toMatchObject({ ok: true, hook: "identity", edgeRepresentable: false });
+    expect(check({ field: "request.ip", operator: "equals", value: "203.0.113.7" }).ok).toBe(true);
+
+    const rejected: BundledPolicy["conditions"][] = [
+      { field: "request.country", operator: "equals", value: "cn" },
+      { field: "request.country", operator: "in", value: ["CN", "China"] },
+      { field: "request.asn", operator: "equals", value: "AS4134" },
+      { field: "request.asn", operator: "equals", value: "4294967296" },
+      { field: "request.asn", operator: "equals", value: 4134 },
+      { field: "request.userAgent", operator: "contains", value: "" },
+      { field: "request.userAgent", operator: "contains", value: "a\nb" },
+      { field: "request.userAgent", operator: "contains", value: "x".repeat(257) },
+      { field: "request.userAgent", operator: "in-cidr", value: ["10.0.0.0/8"] },
+      { field: "request.path", operator: "in-cidr", value: ["10.0.0.0/8"] },
+      { field: "request.ip", operator: "in-cidr", value: "10.0.0.0/8" },
+      { field: "request.ip", operator: "in-cidr", value: [] },
+      ...["10.0.0.0", "10.0.0.1/8", "10.0.0.0/33", "010.0.0.0/8", "256.0.0.0/8", "10.0.0/8", "10.0.0.0/08", "2001:db8::/129", "2001:db8::1/32", "2001:db8:::/32", "::ffff:10.0.0.0/104", "10.0.0.0/8 or true", ".*"].map(
+        (value): BundledPolicy["conditions"] => ({ field: "request.ip", operator: "in-cidr", value: [value] }),
+      ),
+    ];
+    for (const conditions of rejected) expect(check(conditions).ok, JSON.stringify(conditions)).toBe(false);
+  });
+});
