@@ -15,6 +15,39 @@ const deny = (over: Partial<SecurityPolicy>): SecurityPolicy => ({
   ...over,
 });
 
+it("translates named query-parameter conditions into Vercel query conditions", () => {
+  expect(translateVercel(deny({ conditions: { field: "request.query.annotation", operator: "exists" } }))).toEqual({
+    status: "translated",
+    groups: [{ conditions: [{ type: "query", key: "annotation", op: "ex" }] }],
+  });
+  expect(
+    translateVercel(
+      deny({
+        scope: { routes: ["/artifact"], methods: ["GET"] },
+        conditions: { field: "request.query.annotation", operator: "exists" },
+      }),
+    ),
+  ).toEqual({
+    status: "translated",
+    groups: [
+      {
+        conditions: [
+          { type: "path", op: "re", value: "^/[aA][rR][tT][iI][fF][aA][cC][tT]/?$" },
+          { type: "method", op: "inc", value: ["GET", "HEAD"] },
+          { type: "query", key: "annotation", op: "ex" },
+        ],
+      },
+    ],
+  });
+  const unsupported: Partial<SecurityPolicy>[] = [
+    { conditions: { field: "request.query.annotation", operator: "starts-with", value: "a" } },
+    { conditions: { field: "request.query.annotation", operator: "in", value: ["a"] } },
+    { conditions: { field: "request.query.annotation", operator: "exists" }, action: { type: "alert" } },
+    { conditions: { any: [{ field: "request.query.annotation", operator: "exists" }] } },
+  ];
+  for (const over of unsupported) expect(translateVercel(deny(over)).status, JSON.stringify(over)).toBe("unsupported");
+});
+
 it("translates country, IP, AS number and user-agent conditions into project-wide Vercel conditions", () => {
   expect(translateVercel(deny({ conditions: { field: "request.country", operator: "in", value: ["CN", "HK"] } }))).toEqual({
     status: "translated",

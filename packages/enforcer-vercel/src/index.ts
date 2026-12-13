@@ -34,12 +34,12 @@ const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIO
 const EDGE_SCOPE = new Set(["methods", "routes"]);
 const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~/:%]*\*?$/;
 
-const CONDITION_TYPES = ["path", "method", "ip_address", "geo_country", "geo_as_number", "user_agent", "header"] as const;
+const CONDITION_TYPES = ["path", "method", "ip_address", "geo_country", "geo_as_number", "user_agent", "header", "query"] as const;
 const CONDITION_OPS = ["re", "eq", "neq", "inc", "ninc", "sub", "ex"] as const;
 interface Condition {
   type: (typeof CONDITION_TYPES)[number];
   op: (typeof CONDITION_OPS)[number];
-  /** Header name, lower-case; only present on `header` conditions. */
+  /** Header name (lower-case) or query-parameter name; only present on `header` and `query` conditions. */
   key?: string;
   /** Absent on `ex`, which tests presence only. */
   value?: string | string[];
@@ -47,13 +47,13 @@ interface Condition {
 type Group = { conditions: Condition[] };
 
 /**
- * Two strict shapes rather than one with an optional key: on every other condition type a `key` is something
+ * Two strict shapes rather than one with an optional key: on the other condition types a `key` is something
  * Immune never wrote, so it has to read as drift.
  */
 const storedCondition = z.union([
   z
     .object({
-      type: z.enum(CONDITION_TYPES).exclude(["header"]),
+      type: z.enum(CONDITION_TYPES).exclude(["header", "query"]),
       op: z.enum(CONDITION_OPS).exclude(["ex"]),
       value: z.union([z.string(), z.array(z.string())]),
       neg: z.literal(false).optional(),
@@ -61,7 +61,7 @@ const storedCondition = z.union([
     .strict(),
   z
     .object({
-      type: z.literal("header"),
+      type: z.enum(["header", "query"]),
       op: z.enum(["eq", "sub", "ex"]),
       key: z.string().min(1),
       value: z.string().nullish(),
@@ -169,9 +169,27 @@ function headerCondition(leaf: ConditionLeaf): Condition | undefined {
   return undefined;
 }
 
+const QUERY_PREFIX = "request.query.";
+
+/**
+ * Vercel query conditions match by parameter name; `exists` needs no value. The engine reads query names as
+ * sent, so the key is not normalized, and only the positive operators: a missing parameter is "unknown"
+ * locally, so a negated match would block requests the engine lets through.
+ */
+function queryCondition(leaf: ConditionLeaf): Condition | undefined {
+  const { field, operator, value } = leaf;
+  const key = field.slice(QUERY_PREFIX.length);
+  if (operator === "exists") return { type: "query", key, op: "ex" };
+  if (typeof value !== "string") return undefined;
+  if (operator === "equals") return { type: "query", key, op: "eq", value };
+  if (operator === "contains") return { type: "query", key, op: "sub", value };
+  return undefined;
+}
+
 function originCondition(leaf: ConditionLeaf): Condition | undefined {
   const { field, operator, value } = leaf;
   if (field.startsWith(HEADER_PREFIX)) return headerCondition(leaf);
+  if (field.startsWith(QUERY_PREFIX)) return queryCondition(leaf);
   if (!isOriginField(field)) return undefined;
   const type = ORIGIN_TYPES[field];
   if (field === "request.userAgent") {
@@ -293,13 +311,14 @@ export class VercelEnforcer implements SecurityEnforcer {
     return {
       provider: "vercel",
       plan,
-      fields: ["request.method", "request.path", "request.ip", "request.country", "request.asn", "request.userAgent", "request.headers.*"],
+      fields: ["request.method", "request.path", "request.ip", "request.country", "request.asn", "request.userAgent", "request.headers.*", "request.query.<name>"],
       actions: ["deny", "quarantine"],
       ruleLimit: plan === "enterprise" ? 1000 : plan === "pro" ? 40 : plan === "hobby" ? 3 : null,
       limitations: [
         "Existing active firewall required",
-        "Only method and route scope plus client IP, country, AS number and user-agent conditions; no expiry, identity, session, body or operation context",
+        "Only method and route scope plus client IP, country, AS number, user-agent, header and named query-parameter conditions; no expiry, identity, session, body or operation context",
         "Request headers match on equals, contains and exists only",
+        "Query parameters match by name on exists, equals and contains only",
         "Path matching happens on the path Vercel routes; the in-process agent remains the exact enforcement point",
         "Origin conditions are resolved by Vercel and compared case-insensitively; a negated user-agent match is not supported",
         "Deny only: the policy language has no challenge action",
