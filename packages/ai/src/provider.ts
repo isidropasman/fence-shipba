@@ -56,14 +56,19 @@ export const RECOMMEND_TOOL = {
 export class AnthropicProvider implements LlmProvider {
   readonly name: string;
   private client?: Anthropic;
+  private onError?: (message: string) => void;
   constructor(
     private model = "claude-opus-5-5",
     apiKey = process.env.ANTHROPIC_API_KEY,
     transport?: typeof fetch,
+    authToken = process.env.ANTHROPIC_AUTH_TOKEN,
+    onError?: (message: string) => void,
   ) {
     this.name = `anthropic/${model}`;
-    if (apiKey || process.env.ANTHROPIC_AUTH_TOKEN)
-      this.client = new Anthropic({ apiKey, authToken: process.env.ANTHROPIC_AUTH_TOKEN, fetch: transport, maxRetries: 0, timeout: 30000 });
+    this.onError = onError;
+    // A bearer-token proxy (ANTHROPIC_AUTH_TOKEN) is as valid as a first-party x-api-key.
+    if (apiKey || authToken)
+      this.client = new Anthropic({ apiKey, authToken, fetch: transport, maxRetries: 0, timeout: 30000 });
   }
   async complete(req: CompletionRequest): Promise<Result<Completion, string>> {
     if (!this.client) return { ok: false, error: "ANTHROPIC_API_KEY unavailable" };
@@ -92,7 +97,8 @@ export class AnthropicProvider implements LlmProvider {
           outputTokens: message.usage.output_tokens,
         },
       };
-    } catch {
+    } catch (e) {
+      this.onError?.(`Anthropic request failed: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`);
       return { ok: false, error: "Anthropic request failed" };
     }
   }

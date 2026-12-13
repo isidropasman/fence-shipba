@@ -92,17 +92,20 @@ export function intelRoutes(route: RouteFn, ctx: Ctx): void {
       const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: e.applicationId, proposal: m.value.proposal, source: { kind: "global-intelligence", generatedBy: "deterministic", ref: e.vulnerabilityId }, origin: "vulnerability-mitigation", actor, requestId });
       if (!created.ok) return created;
       policy = created.value;
-    } else {
-      // No reviewed template: the AI path may draft one for the same approval flow. Without a provider key this is a
-      // no-op and the response keeps the deterministic class and limitations.
-      const ai = await engines.proposeAiMitigation(vulnOf(vulnRow), { package: e.package, installedVersion: e.installedVersion, fixedVersion: e.fixedVersion }, context);
+    } else if (m.value.class !== "no-reliable-mitigation") {
+      // No reviewed template: the AI path may draft one for the same approval flow. A reviewed "no reliable mitigation"
+      // verdict is not second-guessed by the model. Without a provider key this is a no-op and the response keeps the
+      // deterministic class and limitations.
+      const ai = await engines.proposeAiMitigation(p.tenantId, vulnOf(vulnRow), { package: e.package, installedVersion: e.installedVersion, fixedVersion: e.fixedVersion }, context);
       if (!ai.ok) return engineDown(ai.error);
       if (ai.value.proposal) {
-        const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: e.applicationId, proposal: ai.value.proposal, source: { kind: "global-intelligence", generatedBy: "llm-proposal", ref: e.vulnerabilityId }, origin: "vulnerability-mitigation-ai", actor, requestId });
+        // The title is ours: advisory text is untrusted, and "Approved by security team" is not a title.
+        const proposal = { ...ai.value.proposal, title: `AI mitigation draft for ${e.vulnerabilityId}`.slice(0, 200) };
+        const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: e.applicationId, proposal, source: { kind: "global-intelligence", generatedBy: "llm-proposal", ref: e.vulnerabilityId }, origin: "vulnerability-mitigation-ai", actor, requestId });
         if (!created.ok) return created;
         policy = created.value;
         cls = "partial-mitigation-available";
-        limitations = [...limitations, `Draft proposed by ${ai.value.provider}; shadow mode forced, independent approval required.`];
+        limitations = [...limitations, `Draft proposed by ${ai.value.provider}; shadow mode forced, independent approval required.`, ...ai.value.requiredVerification];
       } else {
         limitations = [...limitations, ...ai.value.limitations];
       }

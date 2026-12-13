@@ -69,3 +69,29 @@ it("never calls the provider once the budget is exhausted", async () => {
   expect(first.proposal).toBeUndefined();
   expect(calls).toHaveLength(0);
 });
+
+it("refunds the reserved budget when the provider fails, so outages do not drain it", async () => {
+  let fail = true;
+  const provider: LlmProvider = {
+    name: "flaky",
+    complete: async () => (fail ? { ok: false, error: "down" } : { ok: true, value: { inputTokens: 100, outputTokens: 100, output: { ...baseOutput, proposal: validProposal } } }),
+  };
+  const w = new Workflow("global", provider, { tokens: 50_000, usd: 2, inputUsdPerMillion: 10, outputUsdPerMillion: 20 });
+  await proposeVulnerabilityMitigation({}, w);
+  expect(w.usage).toEqual({ tokens: 0, usd: 0 });
+  fail = false;
+  const recovered = await proposeVulnerabilityMitigation({}, w);
+  expect(recovered.proposal).toMatchObject({ suggestedMode: "shadow" });
+  expect(w.usage.tokens).toBeGreaterThan(0);
+});
+
+it("drops a deny draft without conditions: maximum blast radius with minimum content", async () => {
+  const noConditions = new Workflow("global", providerReturning({ ...baseOutput, proposal: { ...validProposal, conditions: undefined } }), budget);
+  expect((await proposeVulnerabilityMitigation({}, noConditions)).proposal).toBeUndefined();
+});
+
+it("carries the model's requiredVerification into the draft", async () => {
+  const w = new Workflow("global", providerReturning({ ...baseOutput, requiredVerification: ["Backtest legitimate traffic"], proposal: validProposal }), budget);
+  const r = await proposeVulnerabilityMitigation({}, w);
+  expect(r.proposal?.requiredVerification).toEqual(["Backtest legitimate traffic"]);
+});
