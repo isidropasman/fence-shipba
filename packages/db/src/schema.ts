@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, real, text, uniqueIndex } from "drizzle-orm/pg-core";
 
 const ms = (name: string) => bigint(name, { mode: "number" });
 const id = () => text("id").primaryKey();
@@ -876,4 +876,43 @@ export const idempotencyKeys = pgTable(
     expiresAt: ms("expires_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.principalId, t.key] }), index("idempotency_expires").on(t.expiresAt)],
+);
+
+/* ───────────── Learning: rule feedback + cross-tenant templates ───────────── */
+
+export const ruleFeedback = pgTable(
+  "rule_feedback",
+  {
+    id: id(),
+    tenantId: tenant(),
+    applicationId: app(),
+    ruleClass: text("rule_class").notNull(),
+    outcome: text("outcome").$type<"false_positive" | "rollback" | "true_positive">().notNull(),
+    policyId: text("policy_id"),
+    source: text("source").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: ms("created_at").notNull(),
+  },
+  (t) => [index("rule_feedback_tenant_class").on(t.tenantId, t.ruleClass, t.outcome), index("rule_feedback_tenant_policy").on(t.tenantId, t.policyId)],
+);
+
+/** Global by design: no tenant_id column, and nothing in a row may identify the tenants that validated it. */
+export const ruleTemplates = pgTable(
+  "rule_templates",
+  {
+    id: id(),
+    ruleClass: text("rule_class").notNull(),
+    vulnerabilityId: text("vulnerability_id").notNull(),
+    conditionHash: text("condition_hash").notNull(),
+    condition: json<Json>("condition").notNull(),
+    tenantsValidated: integer("tenants_validated").notNull().default(0),
+    blockedCount: integer("blocked_count").notNull().default(0),
+    fpCount: integer("fp_count").notNull().default(0),
+    confidence: doublePrecision("confidence").notNull(),
+    /** Salted one-way digests, only to count a tenant once; never returned by the API. */
+    validatorHashes: json<string[]>("validator_hashes").notNull().default(sql`'[]'::jsonb`),
+    createdAt: ms("created_at").notNull(),
+    updatedAt: ms("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("rule_templates_condition").on(t.vulnerabilityId, t.conditionHash), index("rule_templates_class").on(t.ruleClass)],
 );

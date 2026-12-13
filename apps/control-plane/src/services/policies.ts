@@ -11,6 +11,8 @@ import * as engines from "../adapters/engines";
 import { type Actor, audit, type Ctx, fail, illegalTransition, notFound, type R } from "../core";
 import { authorize } from "./authority";
 import { activePolicies, cutBundle, toBundled } from "./bundles";
+import { type FeedbackInput, type FeedbackOutcome, type LearnedConfidence, learnedConfidence, recordFeedback } from "./rule-feedback";
+import { templateFeedback } from "./rule-templates";
 
 export type ApprovalRow = typeof approvals.$inferSelect;
 export const policyOf = (row: { data: unknown }): Policy => row.data as Policy;
@@ -53,6 +55,7 @@ export interface DraftInput {
 export async function createDraft(ctx: Ctx, tx: Queryable, input: DraftInput): Promise<R<Policy>> {
   const now = ctx.now();
   const p = input.proposal;
+  const learning = await learnedConfidence(tx, input.tenantId, p);
   const parsed = PolicySchema.safeParse({
     id: newId("pol"),
     revision: 1,
@@ -62,7 +65,7 @@ export async function createDraft(ctx: Ctx, tx: Queryable, input: DraftInput): P
     conditions: p.conditions,
     onMissingContext: p.onMissingContext,
     action: p.action,
-    mode: p.suggestedMode,
+    mode: learning.disposition === "recommend-only" ? "shadow" : p.suggestedMode,
     priority: p.priority,
     expiresAt: p.expiresAt,
     incidentId: input.incidentId,
@@ -81,7 +84,7 @@ export async function createDraft(ctx: Ctx, tx: Queryable, input: DraftInput): P
   const policy = parsed.data;
   await tx.insert(policyProposals).values({ id: newId("prp"), tenantId: input.tenantId, applicationId: input.applicationId, origin: input.origin, proposal: p, policyId: policy.id, createdBy: `${input.actor.type}:${input.actor.id}`, createdAt: now });
   await persist(ctx, tx, policy, input.actor, input.supersedes);
-  await audit(ctx, tx, { tenantId: input.tenantId, actor: input.actor, action: "policy.create", resourceType: "policy", resourceId: policy.id, applicationId: input.applicationId, requestId: input.requestId, detail: { category: policy.category, action: policy.action.type, origin: input.origin, generatedBy: input.source.generatedBy } });
+  await audit(ctx, tx, { tenantId: input.tenantId, actor: input.actor, action: "policy.create", resourceType: "policy", resourceId: policy.id, applicationId: input.applicationId, requestId: input.requestId, detail: { category: policy.category, action: policy.action.type, origin: input.origin, generatedBy: input.source.generatedBy, learnedConfidence: learning.learnedConfidence, disposition: learning.disposition } });
   return ok(policy);
 }
 
@@ -252,9 +255,10 @@ export async function createApproval(ctx: Ctx, tx: Queryable, input: ApprovalInp
   return row;
 }
 
-export async function submitPolicy(ctx: Ctx, tx: Queryable, policy: Policy, actor: Actor, requestId?: string | null): Promise<R<{ policy: Policy; approval: ApprovalRow | null }>> {
+export async function submitPolicy(ctx: Ctx, tx: Queryable, policy: Policy, actor: Actor, requestId?: string | null): Promise<R<{ policy: Policy; approval: ApprovalRow | null; learning: LearnedConfidence }>> {
   if (policy.status !== "VALIDATED") return illegalTransition(policy.status, "PENDING_APPROVAL", POLICY_TRANSITIONS[policy.status]);
   const action = authorityActionFor(policy);
+  const learning = await learnedConfidence(tx, policy.tenantId, policy);
   const scopeEndpoints = (policy.scope.routes?.length ?? 0) + (policy.scope.operations?.length ?? 0);
   const auth = await authorize(ctx, tx, {
     tenantId: policy.tenantId,
@@ -262,39 +266,45 @@ export async function submitPolicy(ctx: Ctx, tx: Queryable, policy: Policy, acto
     action,
     actor,
     requestId,
-    context: { confidence: policy.confidence, endpoints: scopeEndpoints, sessions: policy.scope.sessionIds?.length ?? 0, durationSeconds: policy.expiresAt ? Math.max(0, Math.round((policy.expiresAt - ctx.now()) / 1000)) : undefined },
+    context: { confidence: learning.learnedConfidence, endpoints: scopeEndpoints, sessions: policy.scope.sessionIds?.length ?? 0, durationSeconds: policy.expiresAt ? Math.max(0, Math.round((policy.expiresAt - ctx.now()) / 1000)) : undefined },
   });
   if (auth.decision === "forbidden") return fail(403, "authority_forbidden", `authority for ${action} is "never"`, { action, reason: auth.reason });
   const hash = actionHash(policy);
   const summary = `${policy.mode === "enforce" ? "Enforce" : "Shadow"} "${policy.title}" (${policy.action.type})`;
   // Customer exceptions loosen protection, so a standing automatic grant never covers them.
-  const automatic = auth.decision === "allowed" && policy.action.type !== "allow";
+  // A rule class this tenant keeps reverting stays a recommendation: a standing grant never activates it on its own.
+  const automatic = auth.decision === "allowed" && policy.action.type !== "allow" && learning.disposition === "eligible";
   if (automatic) {
     const approval = await createApproval(ctx, tx, { tenantId: policy.tenantId, applicationId: policy.applicationId, kind: "policy-activation", action, resourceType: "policy", resourceId: policy.id, policy, hash, summary, requestedBy: actor, status: "approved" });
     const approved = await transition(ctx, tx, policy, "APPROVED", actor, { authorizationRef: `approval:${approval.id}` }, requestId);
-    return approved.ok ? ok({ policy: approved.value, approval: null }) : approved;
+    return approved.ok ? ok({ policy: approved.value, approval: null, learning }) : approved;
   }
   const pending = await transition(ctx, tx, policy, "PENDING_APPROVAL", actor, {}, requestId);
   if (!pending.ok) return pending;
   const approval = await createApproval(ctx, tx, { tenantId: policy.tenantId, applicationId: policy.applicationId, kind: "policy-activation", action, resourceType: "policy", resourceId: policy.id, policy: pending.value, hash, summary, requestedBy: actor });
-  return ok({ policy: pending.value, approval });
+  return ok({ policy: pending.value, approval, learning });
 }
 
-/** True when a decided approval exists for exactly this policy id + revision + content. */
-async function hasBoundApproval(tx: Queryable, policy: Policy): Promise<boolean> {
+/** The decided approval for exactly this policy id + revision + content, if one exists. */
+async function boundApproval(tx: Queryable, policy: Policy): Promise<{ decidedBy: string | null } | null> {
   const rows = await tx
-    .select({ id: approvals.id })
+    .select({ decidedBy: approvals.decidedBy })
     .from(approvals)
     .where(and(eq(approvals.tenantId, policy.tenantId), eq(approvals.policyId, policy.id), eq(approvals.policyRevision, policy.revision), eq(approvals.actionHash, actionHash(policy)), eq(approvals.status, "approved")))
     .limit(1);
-  return rows.length > 0;
+  return rows[0] ?? null;
 }
 
 export async function activatePolicy(ctx: Ctx, tx: Queryable, policy: Policy, to: "SHADOW" | "ENFORCING", actor: Actor, requestId?: string | null): Promise<R<{ policy: Policy; bundleRevision: number }>> {
   if (!POLICY_TRANSITIONS[policy.status].includes(to)) return illegalTransition(policy.status, to, POLICY_TRANSITIONS[policy.status]);
-  if (!(await hasBoundApproval(tx, policy))) {
+  const approval = await boundApproval(tx, policy);
+  if (!approval) {
     await audit(ctx, tx, { tenantId: policy.tenantId, actor, action: `policy.${to.toLowerCase()}`, resourceType: "policy", resourceId: policy.id, applicationId: policy.applicationId, requestId, outcome: "denied", detail: { reason: "no approval bound to this revision and content" } });
     return fail(403, "authority_forbidden", "no approval is bound to this policy revision and content", { action: authorityActionFor(policy), reason: "approval-missing" });
+  }
+  if (to === "ENFORCING" && approval.decidedBy === "authority:automatic" && (await learnedConfidence(tx, policy.tenantId, policy)).disposition === "recommend-only") {
+    await audit(ctx, tx, { tenantId: policy.tenantId, actor, action: "policy.enforcing", resourceType: "policy", resourceId: policy.id, applicationId: policy.applicationId, requestId, outcome: "denied", detail: { reason: "learned confidence fell below the enforcement line after the automatic approval" } });
+    return fail(409, "learned_confidence_too_low", "this kind of rule has been reverted too often to enforce on an automatic approval; a human approval is required", { action: authorityActionFor(policy), reason: "recommend-only" });
   }
   const next = await transition(ctx, tx, policy, to, actor, { mode: to === "ENFORCING" ? "enforce" : "shadow", effectiveAt: ctx.now() }, requestId);
   if (!next.ok) return next;
@@ -308,10 +318,19 @@ export async function activatePolicy(ctx: Ctx, tx: Queryable, policy: Policy, to
   return ok({ policy: next.value, bundleRevision });
 }
 
-export async function revokePolicy(ctx: Ctx, tx: Queryable, policy: Policy, actor: Actor, reason: string | undefined, requestId?: string | null): Promise<R<{ policy: Policy; bundleRevision: number | null }>> {
+export async function learnFrom(ctx: Ctx, tx: Queryable, policy: Policy, outcome: FeedbackOutcome, source: FeedbackInput["source"], actor: Actor): Promise<{ id: string; ruleClass: string }> {
+  const recorded = await recordFeedback(ctx, tx, { policy, outcome, source, actor });
+  await templateFeedback(ctx, tx, policy, outcome);
+  await audit(ctx, tx, { tenantId: policy.tenantId, actor, action: "policy.feedback", resourceType: "policy", resourceId: policy.id, applicationId: policy.applicationId, detail: { outcome, source, ruleClass: recorded.ruleClass } });
+  return recorded;
+}
+
+/** `operatorRevert` marks a person undoing an active rule; lifecycle revokes (quarantine restored, route gone from the code) teach nothing. */
+export async function revokePolicy(ctx: Ctx, tx: Queryable, policy: Policy, actor: Actor, reason: string | undefined, requestId?: string | null, operatorRevert = false): Promise<R<{ policy: Policy; bundleRevision: number | null }>> {
   const wasActive = policy.status === "SHADOW" || policy.status === "ENFORCING";
   const next = await transition(ctx, tx, policy, "REVOKED", actor, {}, requestId);
   if (!next.ok) return next;
+  if (operatorRevert && policy.status === "ENFORCING") await learnFrom(ctx, tx, policy, "rollback", "policy-revoke", actor);
   await tx.update(approvals).set({ status: "expired" }).where(and(eq(approvals.tenantId, policy.tenantId), eq(approvals.policyId, policy.id), eq(approvals.status, "pending")));
   const bundleRevision = wasActive ? await cutBundle(ctx, tx, policy.tenantId, policy.applicationId, `policy ${policy.id} revoked${reason ? `: ${reason.slice(0, 120)}` : ""}`) : null;
   return ok({ policy: next.value, bundleRevision });
@@ -321,6 +340,7 @@ export async function rollbackPolicy(ctx: Ctx, tx: Queryable, policy: Policy, ac
   if (policy.status === "ENFORCING") {
     const next = await transition(ctx, tx, policy, "SHADOW", actor, { mode: "shadow" }, requestId);
     if (!next.ok) return next;
+    await learnFrom(ctx, tx, policy, "rollback", "policy-rollback", actor);
     return ok({ policy: next.value, bundleRevision: await cutBundle(ctx, tx, policy.tenantId, policy.applicationId, `policy ${policy.id} rolled back to shadow`) });
   }
   if (policy.status === "SHADOW") return revokePolicy(ctx, tx, policy, actor, reason, requestId);
