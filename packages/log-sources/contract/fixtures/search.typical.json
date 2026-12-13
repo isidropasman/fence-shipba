@@ -1,0 +1,43 @@
+{
+  "data": [
+    {
+      "id": "AAAAAWgN8Xwgr1vKDQAAAABBV2dOOFh3ZzZobm1mWXJFYTR0OA",
+      "type": "log",
+      "attributes": {
+        "timestamp": "2026-11-01T12:00:00.320Z",
+        "host": "i-0123",
+        "service": "web",
+        "status": "info",
+        "message": "GET /productos/3 200",
+        "tags": ["env:prod", "team:shop"],
+        "attributes": {
+          "http": {
+            "method": "GET",
+            "status_code": 200,
+            "url_details": { "path": "/productos/3" },
+            "useragent": "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+          },
+          "network": { "client": { "ip": "192.0.2.17", "geoip": { "country": { "iso_code": "AR" } } } },
+          "customAttribute": 123,
+          "duration": 2345
+        }
+      }
+    }
+  ],
+  "links": {
+    "next": "https://app.datadoghq.com/api/v2/logs/events?filter[query]=foo&page[cursor]=eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ=="
+  },
+  "meta": {
+    "elapsed": 132,
+    "page": { "after": "eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==" },
+    "request_id": "MWlFUjVaWGZTTTZPYzM0VXp1OXU2d3xLSVpEMjZKQ0VKUTI0dEYtM3RSOFVR",
+    "status": "done",
+    "warnings": [
+      {
+        "code": "unknown_index",
+        "detail": "indexes: foo, bar",
+        "title": "One or several indexes are missing or invalid, results hold data from the other indexes"
+      }
+    ]
+  }
+}

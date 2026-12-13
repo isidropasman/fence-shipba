@@ -1,0 +1,9 @@
+{
+  "errors": [
+    {
+      "detail": "Malformed payload",
+      "status": "400",
+      "title": "Bad Request"
+    }
+  ]
+}

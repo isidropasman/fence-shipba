@@ -1,0 +1,57 @@
+{
+  "success": true,
+  "errors": [],
+  "messages": [],
+  "result": {
+    "id": "2f2feab2026849078ba485f918791bdc",
+    "name": "default",
+    "description": "",
+    "kind": "zone",
+    "version": "12",
+    "phase": "http_request_firewall_custom",
+    "last_updated": "2026-11-20T14:03:11.123456Z",
+    "rules": [
+      {
+        "id": "3a03d665bac047339bb530ecb439a90d",
+        "version": "4",
+        "action": "skip",
+        "action_parameters": {
+          "phases": [
+            "http_ratelimit"
+          ],
+          "ruleset": "current"
+        },
+        "expression": "(http.request.uri.path eq \"/healthz\")",
+        "description": "Customer rule, not managed by Immune",
+        "last_updated": "2026-10-02T09:11:00.000000Z",
+        "ref": "3a03d665bac047339bb530ecb439a90d",
+        "enabled": true,
+        "logging": {
+          "enabled": true
+        }
+      },
+      {
+        "id": "7c1d9e5b4a8f4c0e9b2d6a3f1e0c8b57",
+        "version": "1",
+        "action": "block",
+        "expression": "http.host in {\"shop.example.com\"} and (http.request.method in {\"GET\" \"HEAD\"} and lower(http.request.uri.path) in {\"/api/invoices/export\" \"/api/invoices/export/\"} and ip.src.country in {\"KP\" \"IR\"})",
+        "description": "immune:3:728945517f00ead0d144e5f2",
+        "last_updated": "2026-11-20T14:03:11.123456Z",
+        "ref": "immune:contract-fixture",
+        "enabled": true,
+        "position": {
+          "index": 2
+        },
+        "action_parameters": {
+          "response": {
+            "status_code": 403
+          }
+        }
+      }
+    ],
+    "x_immune_canary_probe": "synthetic"
+  },
+  "result_info": {
+    "count": 2
+  }
+}

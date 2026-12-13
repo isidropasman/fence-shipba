@@ -1,0 +1,155 @@
+{
+  "ownerId": "team_contractFixture0000000000",
+  "projectKey": "prj_contractFixture000000000000",
+  "id": "waf_contractFixture0000",
+  "version": 7,
+  "updatedAt": "2026-11-20T14:03:11.000Z",
+  "crs": {
+    "sd": {
+      "active": false,
+      "action": "log"
+    },
+    "ma": {
+      "active": false,
+      "action": "log"
+    },
+    "lfi": {
+      "active": false,
+      "action": "log"
+    },
+    "rfi": {
+      "active": false,
+      "action": "log"
+    },
+    "rce": {
+      "active": false,
+      "action": "log"
+    },
+    "php": {
+      "active": false,
+      "action": "log"
+    },
+    "gen": {
+      "active": false,
+      "action": "log"
+    },
+    "xss": {
+      "active": false,
+      "action": "log"
+    },
+    "sqli": {
+      "active": false,
+      "action": "log"
+    },
+    "sf": {
+      "active": false,
+      "action": "log"
+    },
+    "java": {
+      "active": false,
+      "action": "log"
+    }
+  },
+  "rules": [
+    {
+      "id": "rule_customer_block_admin_a1b2c3",
+      "name": "Block admin from outside",
+      "description": "Customer rule, not managed by Immune",
+      "valid": true,
+      "validationErrors": null,
+      "conditionGroup": [
+        {
+          "conditions": [
+            {
+              "type": "path",
+              "op": "pre",
+              "value": "/admin"
+            },
+            {
+              "type": "header",
+              "op": "eq",
+              "key": "x-internal",
+              "neg": true,
+              "value": "1"
+            }
+          ]
+        }
+      ],
+      "action": {
+        "mitigate": {
+          "action": "challenge",
+          "rateLimit": null,
+          "redirect": null,
+          "actionDuration": "1h",
+          "bypassSystem": null
+        }
+      }
+    },
+    {
+      "id": "rule_immune_contract_fixture_d4e5f6",
+      "name": "immune-contract-fixture-04d7d9f07ebd",
+      "description": "immune-3-a3b736b6aefb89c2f8996d05",
+      "valid": true,
+      "validationErrors": null,
+      "conditionGroup": [
+        {
+          "conditions": [
+            {
+              "type": "path",
+              "op": "re",
+              "neg": false,
+              "value": "^/[aA][pP][iI]/[iI][nN][vV][oO][iI][cC][eE][sS]/[eE][xX][pP][oO][rR][tT]/?$"
+            },
+            {
+              "type": "method",
+              "op": "inc",
+              "neg": false,
+              "value": [
+                "GET",
+                "HEAD"
+              ]
+            },
+            {
+              "type": "geo_country",
+              "op": "inc",
+              "neg": false,
+              "value": [
+                "KP",
+                "IR"
+              ]
+            }
+          ]
+        }
+      ],
+      "action": {
+        "mitigate": {
+          "action": "deny",
+          "rateLimit": null,
+          "redirect": null,
+          "actionDuration": null,
+          "bypassSystem": null
+        }
+      }
+    }
+  ],
+  "ips": [
+    {
+      "id": "ip_contractFixture01",
+      "hostname": "shop.example.com",
+      "ip": "198.51.100.7",
+      "notes": "fixture",
+      "action": "deny"
+    }
+  ],
+  "changes": [],
+  "managedRules": {
+    "bot_protection": {
+      "active": true,
+      "action": "challenge"
+    },
+    "ai_bots": {
+      "active": false
+    }
+  },
+  "botIdEnabled": false
+}
