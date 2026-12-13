@@ -97,12 +97,30 @@ function semverGte(a: string, b: string): boolean {
 }
 
 /**
+ * JSON.parse into null-prototype objects. The agent runs inside the protected process: if that process's
+ * Object.prototype is polluted, inherited keys would otherwise fail every strict schema and lock the agent
+ * out of the very bundle that blocks the attack.
+ */
+export function parseOwnJson(text: string): unknown {
+  return JSON.parse(text, (_key, value: unknown) =>
+    value !== null && typeof value === "object" && !Array.isArray(value) ? Object.assign(Object.create(null), value) : value,
+  );
+}
+
+/**
  * The signature is checked over the exact received bytes before anything is parsed, so no attacker-controlled
  * structure reaches the schema validator unauthenticated. An expired bundle still verifies: staleness is a
  * reporting concern (`bundle.expiresAt`), not a reason to drop protection.
  */
 export function verifyBundle(input: unknown, expect: VerifyExpectations): Result<PolicyBundle, BundleRejection> {
-  const env = SignedBundleSchema.safeParse(input);
+  // Re-read through parseOwnJson so a caller holding a plain object is just as immune to inherited keys.
+  let own: unknown;
+  try {
+    own = parseOwnJson(JSON.stringify(input) ?? "null");
+  } catch {
+    return { ok: false, error: "malformed-envelope" };
+  }
+  const env = SignedBundleSchema.safeParse(own);
   if (!env.success) return { ok: false, error: "malformed-envelope" };
   const trusted = Object.hasOwn(expect.trustedKeys, env.data.keyId) ? expect.trustedKeys[env.data.keyId] : undefined;
   // The algorithm comes from the trusted key, never from the envelope: prevents algorithm-substitution.
@@ -118,7 +136,7 @@ export function verifyBundle(input: unknown, expect: VerifyExpectations): Result
 
   let json: unknown;
   try {
-    json = JSON.parse(bytes.toString("utf8"));
+    json = parseOwnJson(bytes.toString("utf8"));
   } catch {
     return { ok: false, error: "malformed-payload" };
   }

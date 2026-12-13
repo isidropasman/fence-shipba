@@ -45,9 +45,29 @@ Variables opcionales (`.env`, ver `.env.example`): `SLACK_BOT_TOKEN`, `SLACK_SIG
 
 ```bash
 pnpm typecheck                         # pasa
-pnpm lint                              # hoy falla con 5 errores
+pnpm lint                              # pasa
 pnpm --filter @fence/<paquete> test   # por paquete; control-plane y worker usan Postgres/Redis reales
 ```
+
+## Qué probamos y por qué conviene
+
+Verificación de producto (`./demo.sh`): el mismo ataque contra dos instancias idénticas de Ledgerly, una sin Fence (:4201) y otra con el agente (:4202). La regla pasa por el ciclo completo del control plane (validar, aprobar, enforce) y llega al agente como bundle firmado.
+
+| Request | Sin Fence | Con Fence |
+|---|---|---|
+| `PUT /settings` con `constructor.prototype` (prototype pollution, GHSA-jf85-cpcp-j695 sobre lodash 4.17.11) | 200, proceso contaminado | 403, proceso intacto |
+| `PUT /settings` legítimo | 200 | 200 |
+
+Costo en el request: evaluar las reglas en el agente tomó p50 4 µs y p99 175 µs en esa corrida (`GET :4212/__demo/status`).
+
+Otros casos cubiertos con tests de regresión:
+
+- Evasión de reglas de ruta con segmentos `..` codificados: con un deny en `/admin/*`, `/admin/users/%2e%2e/%2e%2e/public` responde 403 (`packages/node-agent/test/runtime.test.ts`).
+- Agente dentro de un proceso con `Object.prototype` contaminado: sigue verificando y aplicando bundles nuevos (`packages/security/test/bundle.test.ts`). Antes los rechazaba todos y la app quedaba sin protección justo después del ataque.
+- Detección de CVEs del runtime (Node EOL, rangos de OSV/NVD) y mitigaciones revisadas por plataforma (`packages/vulnerability-intelligence/test`).
+- Flujo de Slack: aprobar, simular 48 h en shadow con reporte de matches, rechazar con motivo, firmas inválidas y usuarios no autorizados (`apps/control-plane/test/slack-rules.test.ts`).
+
+`pnpm test` corre 1.195 tests contra Postgres y Redis reales, todos en verde.
 
 ## Demos (SPEC §31)
 

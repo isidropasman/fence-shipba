@@ -42,6 +42,11 @@ else
   echo "   policy $PID: validate=$V approve=ok enforce=$E"
 fi
 
+# Attacking before the agent holds the rule would pollute the protected instance too: wait for the policy to be active there.
+for _ in $(seq 1 30); do
+  POLICIES=$(curl -s localhost:4212/__demo/status | python3 -c 'import sys,json;print(json.load(sys.stdin)["fence"]["agent"]["policyCount"])' 2>/dev/null)
+  [ "${POLICIES:-0}" -gt 0 ] && break; sleep 2
+done
 PAYLOAD='{"constructor":{"prototype":{"ledgerlyDemoMarker":true}}}'
 TOKEN1=$(curl -s -X POST localhost:4201/login -H 'content-type: application/json' -d '{"email":"admin@acme.test","password":"ledgerly-demo"}' | python3 -c 'import sys,json;print(json.load(sys.stdin).get("token",""))')
 TOKEN2=$(curl -s -X POST localhost:4202/login -H 'content-type: application/json' -d '{"email":"admin@acme.test","password":"ledgerly-demo"}' | python3 -c 'import sys,json;print(json.load(sys.stdin).get("token",""))')

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { LocalNodeEnforcer } from "@fence/enforcer-sdk/local";
 import { inventory } from "@fence/instrumentation/inventory";
 import type { PolicyBundle } from "@fence/policy-schema";
-import { type BundleRejection, type Result, hashToken, safeEqual, verifyBundle } from "@fence/security";
+import { type BundleRejection, type Result, hashToken, parseOwnJson, safeEqual, verifyBundle } from "@fence/security";
 import {
   type AgentHeartbeat,
   type AgentRegisterRequest,
@@ -137,7 +137,7 @@ export class Control {
   }
   private restore() {
     try {
-      const envelope: unknown = JSON.parse(readFileSync(this.file, "utf8"));
+      const envelope: unknown = parseOwnJson(readFileSync(this.file, "utf8"));
       if (
         !envelope ||
         typeof envelope !== "object" ||
@@ -150,7 +150,7 @@ export class Control {
         this.cacheError = true;
         return;
       }
-      const cached = JSON.parse(envelope.data) as { registration: unknown; signed: unknown };
+      const cached = parseOwnJson(envelope.data) as { registration: unknown; signed: unknown };
       const info = AgentRegisterResponseSchema.parse(cached.registration);
       const restored = this.install(cached.signed, info);
       if (!restored.ok) {
@@ -247,7 +247,7 @@ export class Control {
         parts.push(value);
       }
       try {
-        return { status: response.status, data: JSON.parse(Buffer.concat(parts).toString()) as unknown };
+        return { status: response.status, data: parseOwnJson(Buffer.concat(parts).toString()) };
       } catch {
         return { status: response.status, data: null };
       }

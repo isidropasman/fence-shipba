@@ -23,6 +23,16 @@ describe("signed bundles", () => {
     const r = verifyBundle(signBundle(bundle(1), key), { ...expect0, now: 9999 });
     expect(r.ok && r.value.revision).toBe(1);
   });
+  it("still verifies inside a process whose Object.prototype was polluted", () => {
+    const signed = JSON.parse(JSON.stringify(signBundle(bundle(1), key)));
+    const proto = Object.prototype as Record<string, unknown>;
+    proto.polluted = true;
+    try {
+      expect(verifyBundle(signed, expect0).ok).toBe(true);
+    } finally {
+      Reflect.deleteProperty(proto, "polluted");
+    }
+  });
   it("rejects tampering, unknown keys, algorithm substitution, replay and cross-tenant bundles", () => {
     const signed = signBundle(bundle(5), key);
     const tampered = { ...signed, payload: Buffer.from(JSON.stringify({ ...bundle(5), revision: 6 })).toString("base64url") };
