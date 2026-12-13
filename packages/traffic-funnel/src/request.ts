@@ -17,6 +17,12 @@ export interface FunnelRequest {
   contentType?: string;
   bodySize?: number;
   country?: string;
+  /**
+   * Request headers with lowercased keys, from a source that captures them (an inline proxy; most edge
+   * log drains do not). Absent: headers are unknown and never judged. Behavioral header-anomaly
+   * discovery reads this; the funnel's static classification does not.
+   */
+  headers?: Record<string, string>;
 }
 
 export interface SplitTarget {
