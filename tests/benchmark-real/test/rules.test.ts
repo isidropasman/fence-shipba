@@ -157,6 +157,7 @@ describe("Juice Shop traffic plan", () => {
       "admin-access",
       "broken-authorization",
       "business-logic",
+      "cve-2026-27979-next-resume",
       "login-bruteforce",
       "method-abuse",
       "route-enumeration",
@@ -165,5 +166,25 @@ describe("Juice Shop traffic plan", () => {
       "traversal-and-files",
       "xss-reflected",
     ]);
+  });
+});
+
+describe("header rules of the lab edge", () => {
+  const rules = emptyRuleSet(GENERIC_RULES);
+  rules.headers.push({ id: "lab.header:next-resume", name: "next-resume", value: "1" });
+  const post = { method: "POST", path: "/rest/user/login", body: "A".repeat(4096) };
+
+  it("lets the generic rule set pass a large POST carrying next-resume", () => {
+    expect(ruleFor({ ...post, headers: { "next-resume": "1" } })).toBeUndefined();
+  });
+
+  it("denies the header with the value of the rule and nothing else", () => {
+    expect(evaluateEdge(rules, request({ ...post, headers: { "next-resume": "1" } }))).toEqual({
+      action: "deny",
+      ruleId: "lab.header:next-resume",
+    });
+    expect(evaluateEdge(rules, request({ ...post, headers: { "next-resume": "0" } })).action).toBe("pass");
+    expect(evaluateEdge(rules, request({ ...post, headers: {} })).action).toBe("pass");
+    expect(evaluateEdge(rules, request(post)).action).toBe("pass");
   });
 });

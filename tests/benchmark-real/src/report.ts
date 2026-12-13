@@ -3,7 +3,7 @@ import type { AppliedRule, LearningOutcome, UnappliedProposal } from "./immune-l
 import type { ArmMetrics, FunnelByLabel, GroupMetrics } from "./metrics";
 
 export interface ArmResult {
-  name: "before" | "after";
+  name: "before" | "after" | "waf-generic" | "fence-day0" | "fence-dayN";
   learning: Omit<LearningOutcome, "profile"> & {
     endpointsLearned: number;
     legitBlockedWhileLearning: number;

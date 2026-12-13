@@ -93,6 +93,15 @@ function header(request: IncomingMessage, name: string): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+function singleValuedHeaders(request: IncomingMessage): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(request.headers)) {
+    const first = Array.isArray(value) ? value[0] : value;
+    if (first !== undefined) out[name] = first;
+  }
+  return out;
+}
+
 function readBody(request: IncomingMessage): Promise<Buffer | "too_large"> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
@@ -200,6 +209,7 @@ export function startEdgeProxy(options: EdgeProxyOptions): Promise<Result<EdgePr
       query: queryStart === -1 ? "" : target.slice(queryStart + 1),
       userAgent: record.userAgent,
       body: body.toString("utf8"),
+      headers: singleValuedHeaders(request),
     });
     if (record.decision.action === "deny") {
       stats.denied += 1;

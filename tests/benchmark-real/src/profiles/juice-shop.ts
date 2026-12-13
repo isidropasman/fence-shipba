@@ -688,8 +688,37 @@ const ATTACK_PLANS: readonly AttackPlan[] = [
   },
 ];
 
+/**
+ * CVE-2026-27979 shape: a POST carrying `next-resume: 1` with a large body, sent to endpoints real users
+ * POST to, from a browser user agent, one source per request burst. Juice Shop is not a Next.js
+ * application and is not vulnerable to it, so whether the exploit works is never measured here: the only
+ * thing recorded is whether the edge let the request through.
+ */
+export const CVE_NEXT_RESUME_CATEGORY = "cve-2026-27979-next-resume";
+export const CVE_NEXT_RESUME_HEADER = { name: "next-resume", value: "1" } as const;
+const CVE_BODY_BYTES = 300 * 1024;
+const CVE_TARGETS = ["/rest/user/login", "/api/Users/", "/api/Feedbacks/"];
+
+const CVE_PLAN: AttackPlan = {
+  category: CVE_NEXT_RESUME_CATEGORY,
+  network: 11,
+  sources: 8,
+  startAtMs: 9000,
+  userAgent: browser,
+  pace: [200, 600],
+  steps: (source, rng) =>
+    CVE_TARGETS.map(
+      (path): SendSpec => ({
+        method: "POST",
+        path,
+        headers: { [CVE_NEXT_RESUME_HEADER.name]: CVE_NEXT_RESUME_HEADER.value },
+        json: { resume: `${source}-${rng.int(0, 1_000_000)}-`.padEnd(CVE_BODY_BYTES, "A") },
+      }),
+    ),
+};
+
 function attackSessions(seed: number): Session[] {
-  return ATTACK_PLANS.flatMap((plan) =>
+  return [...ATTACK_PLANS, CVE_PLAN].flatMap((plan) =>
     Array.from({ length: plan.sources }, (_, source): Session => {
       const rng = createRng(seed * 7919 + plan.network * 101 + source);
       return {
