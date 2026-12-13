@@ -1,0 +1,32 @@
+name: immune
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: immune
+      POSTGRES_PASSWORD: immune
+      POSTGRES_DB: immune
+    ports:
+      - "55480:5432"
+    volumes:
+      - immune-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U immune -d immune"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "56380:6379"
+    volumes:
+      - immune-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  immune-pg:
+  immune-redis:
