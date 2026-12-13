@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.base.json", "include": ["contract", "scripts/contract-canary.ts", "test/contract.test.ts"] }

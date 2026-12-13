@@ -23,6 +23,7 @@
     "prepack": "pnpm build"
   },
   "files": ["dist"],
+  "engines": { "node": ">=20.11" },
   "module": "./dist/index.js",
   "devDependencies": {
     "@immune/telemetry": "workspace:*",

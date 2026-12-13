@@ -48,6 +48,7 @@ describe("parseVercelLogDrain", () => {
         userAgent: "Mozilla/5.0 Chrome/131.0",
         method: "GET",
         path: "/api/items",
+        query: "foo=bar",
         status: 200,
       },
       {
@@ -56,8 +57,23 @@ describe("parseVercelLogDrain", () => {
         userAgent: "Mozilla/5.0 Chrome/131.0",
         method: "POST",
         path: "/api/items",
+        query: "foo=bar",
         status: 403,
       },
+    ]);
+  });
+
+  it("keeps the query string apart from the path, bounded, and omits it when there is none", () => {
+    const report = parsed(
+      [record({}, { path: "/search?q=1%27%20or%201=1--&page=2" }), record({ requestId: "b" }, { path: "/plain" }), record({ requestId: "c" }, { path: "/empty?" }), record({ requestId: "d" }, { path: `/long?${"a".repeat(5000)}` })]
+        .map((r) => JSON.stringify(r))
+        .join("\n"),
+    );
+    expect(report.entries.map((e) => [e.path, e.query])).toEqual([
+      ["/search", "q=1%27%20or%201=1--&page=2"],
+      ["/plain", undefined],
+      ["/empty", undefined],
+      ["/long", "a".repeat(2048)],
     ]);
   });
 

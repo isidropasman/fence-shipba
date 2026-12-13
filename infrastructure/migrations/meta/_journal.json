@@ -36,6 +36,27 @@
       "when": 1797190000000,
       "tag": "0004_log_drains",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0005_code_inventory_funnel_log_sources",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797210000000,
+      "tag": "0006_rule_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797220000000,
+      "tag": "0007_rule_templates",
+      "breakpoints": true
     }
   ]
 }

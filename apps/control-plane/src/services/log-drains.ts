@@ -6,12 +6,15 @@ import { enrichWithGeo } from "@immune/log-drain/geo";
 import { networkCidr, parseIp } from "@immune/log-drain/ip";
 import { verifyDrainSignature } from "@immune/log-drain/signature";
 import { DEFAULT_DRAIN_PARSE_LIMITS, type NormalizedLogEntry, parseVercelLogDrain } from "@immune/log-drain/vercel";
+import { parseOriginAccessLog } from "@immune/log-sources/origin";
 import { validatePolicyStatic } from "@immune/policy-engine";
 import { type ConditionLeaf, type PolicyProposal, PolicyProposalSchema, type PolicyStatus } from "@immune/policy-schema";
 import { ok } from "@immune/shared-types";
 import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { type Actor, audit, type Ctx, fail, lockApp, notFound, type R } from "../core";
+import { currentManifest, emptyFunnel, type FunnelBatch, type FunnelRuntime, restoreFunnel, runFunnel, snapshotFunnel } from "./log-funnel";
 import { createDraft, loadPolicy } from "./policies";
+import { requestDrainProposalReviews } from "./slack-reviews";
 
 export type DrainRow = typeof logDrains.$inferSelect;
 export type DrainProposalRow = typeof logDrainProposals.$inferSelect;
@@ -32,7 +35,10 @@ const ACTION_RANK: Record<SuggestedAction, number> = { deny: 2, challenge: 1, lo
  */
 const CONFIDENCE: Record<SuggestedAction, number> = { deny: 0.8, challenge: 0.6, log: 0.3 };
 
-export const ingestUrlOf = (ctx: Ctx, drainId: string): string => `${ctx.config.publicUrl.replace(/\/+$/, "")}/v1/integrations/vercel/log-drain/${drainId}`;
+/** The providers whose logs are pushed to an ingest URL. Each has its own URL and body format; a drain answers only on its own. */
+export type PushProvider = "vercel" | "origin";
+
+export const ingestUrlOf = (ctx: Ctx, drainId: string, provider: PushProvider = "vercel"): string => `${ctx.config.publicUrl.replace(/\/+$/, "")}/v1/integrations/${provider}/log-drain/${drainId}`;
 
 export function drainView(ctx: Ctx, row: DrainRow) {
   const restored = row.detectorState === null ? null : restoreDetectorState(row.detectorState);
@@ -41,7 +47,7 @@ export function drainView(ctx: Ctx, row: DrainRow) {
     applicationId: row.applicationId,
     provider: row.provider,
     label: row.label,
-    ingestUrl: ingestUrlOf(ctx, row.id),
+    ingestUrl: ingestUrlOf(ctx, row.id, row.provider === "origin" ? "origin" : "vercel"),
     createdAt: row.createdAt,
     lastReceivedAt: row.lastReceivedAt,
     counters: { batches: row.batches, entriesReceived: row.entriesReceived, entriesAccepted: row.entriesAccepted, entriesSkipped: row.entriesSkipped, findings: row.findings },
@@ -53,6 +59,7 @@ export function drainView(ctx: Ctx, row: DrainRow) {
 export interface CreateDrainInput {
   tenantId: string;
   applicationId: string;
+  provider?: PushProvider;
   label: string;
   /** The secret the provider already holds, when the drain was created there first. */
   secret?: string;
@@ -63,12 +70,13 @@ export interface CreateDrainInput {
 
 export async function createDrain(ctx: Ctx, input: CreateDrainInput): Promise<{ row: DrainRow; secret: string }> {
   const secret = input.secret ?? randomBytes(32).toString("base64url");
+  const provider = input.provider ?? "vercel";
   const [row] = await ctx.db
     .insert(logDrains)
-    .values({ id: newId("drn"), tenantId: input.tenantId, applicationId: input.applicationId, provider: "vercel", label: input.label, secret, settings: input.settings, createdBy: `${input.actor.type}:${input.actor.id}`, createdAt: ctx.now() })
+    .values({ id: newId("drn"), tenantId: input.tenantId, applicationId: input.applicationId, provider, label: input.label, secret, settings: input.settings, createdBy: `${input.actor.type}:${input.actor.id}`, createdAt: ctx.now() })
     .returning();
   if (!row) throw new Error("log drain insert returned no row");
-  await audit(ctx, ctx.db, { tenantId: input.tenantId, actor: input.actor, action: "log-drain.create", resourceType: "log-drain", resourceId: row.id, applicationId: input.applicationId, requestId: input.requestId, detail: { provider: "vercel", label: input.label, secretProvided: input.secret !== undefined, settings: input.settings } });
+  await audit(ctx, ctx.db, { tenantId: input.tenantId, actor: input.actor, action: "log-drain.create", resourceType: "log-drain", resourceId: row.id, applicationId: input.applicationId, requestId: input.requestId, detail: { provider, label: input.label, secretProvided: input.secret !== undefined, settings: input.settings } });
   return { row, secret };
 }
 
@@ -82,8 +90,8 @@ export interface DrainRef {
  * The only lookup without a tenant filter: the caller is the log provider and the drain id is all it has.
  * Every query after this one is scoped by the tenant read here.
  */
-export async function authenticateDrain(ctx: Ctx, drainId: string, rawBody: Uint8Array, signature: string | undefined): Promise<R<DrainRef>> {
-  const [row] = await ctx.db.select({ id: logDrains.id, tenantId: logDrains.tenantId, applicationId: logDrains.applicationId, secret: logDrains.secret }).from(logDrains).where(and(eq(logDrains.id, drainId), isNull(logDrains.deletedAt))).limit(1);
+export async function authenticateDrain(ctx: Ctx, drainId: string, rawBody: Uint8Array, signature: string | undefined, provider: PushProvider = "vercel"): Promise<R<DrainRef>> {
+  const [row] = await ctx.db.select({ id: logDrains.id, tenantId: logDrains.tenantId, applicationId: logDrains.applicationId, secret: logDrains.secret }).from(logDrains).where(and(eq(logDrains.id, drainId), eq(logDrains.provider, provider), isNull(logDrains.deletedAt))).limit(1);
   if (!row) return notFound("log drain");
   // One answer for every signature failure, so a caller cannot tell a drain without a secret from a wrong one.
   if (!verifyDrainSignature(rawBody, signature, row.secret).ok) return fail(403, "forbidden", "invalid drain signature");
@@ -223,7 +231,14 @@ function restoreState(ctx: Ctx, row: DrainRow): DetectorState {
   return createDetectorState();
 }
 
-async function lockDrain(tx: Queryable, drain: DrainRef): Promise<DrainRow | null> {
+function restoreFunnelRuntime(ctx: Ctx, row: DrainRow): FunnelRuntime {
+  const restored = restoreFunnel(row.funnelState);
+  if (restored) return restored;
+  ctx.log.error({ drainId: row.id }, "log drain funnel snapshot is unreadable; starting from empty counters");
+  return emptyFunnel();
+}
+
+export async function lockDrain(tx: Queryable, drain: DrainRef): Promise<DrainRow | null> {
   const [row] = await tx.select().from(logDrains).where(and(eq(logDrains.id, drain.id), eq(logDrains.tenantId, drain.tenantId), isNull(logDrains.deletedAt))).for("update");
   return row ?? null;
 }
@@ -251,7 +266,7 @@ function sampleLine(entry: NormalizedLogEntry) {
 
 export interface IngestSummary {
   drainId: string;
-  format: "ndjson" | "json-array";
+  format: string;
   received: number;
   accepted: number;
   skipped: number;
@@ -260,6 +275,8 @@ export interface IngestSummary {
   /** Findings for an origin kind this drain is configured not to propose. */
   suppressed: number;
   proposals: ProposalOutcome[];
+  /** How the traffic funnel classified this batch. A classification only: nothing is blocked from here. */
+  funnel: FunnelBatch;
 }
 
 function reportable(row: DrainRow, findings: readonly Finding[]): Finding[] {
@@ -267,47 +284,92 @@ function reportable(row: DrainRow, findings: readonly Finding[]): Finding[] {
   return kinds === undefined ? [...findings] : findings.filter((f) => kinds.includes(f.kind));
 }
 
-export async function ingestVercelBatch(ctx: Ctx, drain: DrainRef, rawBody: Buffer): Promise<R<IngestSummary>> {
-  const parsed = parseVercelLogDrain(rawBody.toString("utf8"), DEFAULT_DRAIN_PARSE_LIMITS);
-  if (!parsed.ok) return parsed.error.code === "batch_too_large" ? fail(413, "payload_too_large", "log drain batch too large") : fail(400, "validation_failed", "body is neither NDJSON nor a JSON array");
-  const report = parsed.value;
-  const entries = (ctx.geo ? enrichWithGeo(report.entries, ctx.geo) : report.entries).sort((a, b) => a.timestamp - b.timestamp);
-  const skipped = Object.values(report.skipped).reduce((sum, n) => sum + n, 0);
+export interface PreparedBatch {
+  entries: NormalizedLogEntry[];
+  format: string;
+  received: number;
+  skippedByReason: Record<string, number>;
+  /** Source-specific columns written in the same statement as the detector and funnel state. */
+  set?: Partial<typeof logDrains.$inferInsert>;
+  /** A poll that found nothing writes `set` and stops: no batch is counted and no event is published. */
+  quietWhenEmpty?: boolean;
+}
 
+/**
+ * Everything after a source has produced normalized entries: detector, proposals, funnel, counters and the batch
+ * event. `prepare` runs under the drain row lock, so a source can decide there what of its batch is still new;
+ * returning null leaves the row untouched.
+ */
+export async function processBatch(ctx: Ctx, drain: DrainRef, prepare: (row: DrainRow) => PreparedBatch | null): Promise<R<IngestSummary | null>> {
   const result = await ctx.db.transaction(async (tx) => {
     const row = await lockDrain(tx, drain);
-    if (!row) return null;
+    if (!row) return "gone" as const;
+    const batch = prepare(row);
+    if (!batch) return null;
+    if (batch.quietWhenEmpty && batch.received === 0) {
+      if (batch.set) await tx.update(logDrains).set(batch.set).where(and(eq(logDrains.id, drain.id), eq(logDrains.tenantId, drain.tenantId)));
+      return null;
+    }
+    const entries = (ctx.geo ? enrichWithGeo(batch.entries, ctx.geo) : batch.entries).sort((a, b) => a.timestamp - b.timestamp);
+    const skipped = Object.values(batch.skippedByReason).reduce((sum, n) => sum + n, 0);
     const state = restoreState(ctx, row);
     const lateBefore = state.droppedLate;
     const detected = ingestEntries(state, entries, detectorOf(row));
     const findings = reportable(row, detected);
     const applied = await applyFindings(ctx, tx, drain, findings);
+    const funnelRuntime = restoreFunnelRuntime(ctx, row);
+    const funnel = runFunnel(funnelRuntime, entries, await currentManifest(tx, drain.tenantId, drain.applicationId));
     await tx
       .update(logDrains)
       .set({
+        ...batch.set,
         detectorState: snapshotDetectorState(state),
+        funnelState: snapshotFunnel(funnelRuntime),
         windowStart: state.windowStart,
         batches: sql`${logDrains.batches} + 1`,
-        entriesReceived: sql`${logDrains.entriesReceived} + ${report.received}`,
+        entriesReceived: sql`${logDrains.entriesReceived} + ${batch.received}`,
         entriesAccepted: sql`${logDrains.entriesAccepted} + ${entries.length}`,
         entriesSkipped: sql`${logDrains.entriesSkipped} + ${skipped}`,
         findings: sql`${logDrains.findings} + ${findings.length}`,
         lastReceivedAt: ctx.now(),
       })
       .where(and(eq(logDrains.id, drain.id), eq(logDrains.tenantId, drain.tenantId)));
-    return { findings: findings.length, suppressed: detected.length - findings.length, late: state.droppedLate - lateBefore, applied, openWindowStart: state.windowStart };
+    return { provider: row.provider, batch, entries, skipped, findings: findings.length, suppressed: detected.length - findings.length, late: state.droppedLate - lateBefore, applied, openWindowStart: state.windowStart, funnel, autoSubmit: row.settings.autoSubmit === true };
   });
-  // Deleted between authentication and the lock.
-  if (!result) return notFound("log drain");
+  // Deleted between the caller's lookup and the lock.
+  if (result === "gone") return notFound("log drain");
+  if (!result) return ok(null);
 
-  const summary: IngestSummary = { drainId: drain.id, format: report.format, received: report.received, accepted: entries.length, skipped, late: result.late, findings: result.findings, suppressed: result.suppressed, proposals: result.applied.outcomes };
+  const { batch, entries } = result;
+  const summary: IngestSummary = { drainId: drain.id, format: batch.format, received: batch.received, accepted: entries.length, skipped: result.skipped, late: result.late, findings: result.findings, suppressed: result.suppressed, proposals: result.applied.outcomes, funnel: result.funnel };
   ctx.events.publish({
     type: "log-drain.batch",
     tenantId: drain.tenantId,
     applicationId: drain.applicationId,
-    data: { drainId: drain.id, format: report.format, received: report.received, accepted: entries.length, skipped, skippedByReason: report.skipped, late: result.late, findings: result.findings, suppressed: result.suppressed, unrepresentable: result.applied.unrepresentable, openWindowStart: result.openWindowStart, sample: entries.slice(-SAMPLE_LINES).map(sampleLine), sampleOmitted: Math.max(0, entries.length - SAMPLE_LINES) },
+    data: { drainId: drain.id, provider: result.provider, format: batch.format, received: batch.received, accepted: entries.length, skipped: result.skipped, skippedByReason: batch.skippedByReason, late: result.late, findings: result.findings, suppressed: result.suppressed, unrepresentable: result.applied.unrepresentable, openWindowStart: result.openWindowStart, funnel: result.funnel, sample: entries.slice(-SAMPLE_LINES).map(sampleLine), sampleOmitted: Math.max(0, entries.length - SAMPLE_LINES) },
   });
+  if (result.autoSubmit) await requestDrainProposalReviews(ctx, drain, result.applied.outcomes);
   return ok(summary);
+}
+
+export async function ingestVercelBatch(ctx: Ctx, drain: DrainRef, rawBody: Buffer): Promise<R<IngestSummary>> {
+  const parsed = parseVercelLogDrain(rawBody.toString("utf8"), DEFAULT_DRAIN_PARSE_LIMITS);
+  if (!parsed.ok) return parsed.error.code === "batch_too_large" ? fail(413, "payload_too_large", "log drain batch too large") : fail(400, "validation_failed", "body is neither NDJSON nor a JSON array");
+  const report = parsed.value;
+  const processed = await processBatch(ctx, drain, () => ({ entries: report.entries, format: report.format, received: report.received, skippedByReason: report.skipped }));
+  if (!processed.ok) return processed;
+  if (!processed.value) throw new Error("a pushed batch is always processed");
+  return ok(processed.value);
+}
+
+export async function ingestOriginBatch(ctx: Ctx, drain: DrainRef, rawBody: Buffer): Promise<R<IngestSummary>> {
+  const parsed = parseOriginAccessLog(rawBody.toString("utf8"));
+  if (!parsed.ok) return parsed.error.code === "batch_too_large" ? fail(413, "payload_too_large", "log drain batch too large") : fail(400, "validation_failed", "body is neither NDJSON nor a JSON array");
+  const report = parsed.value;
+  const processed = await processBatch(ctx, drain, () => ({ entries: report.entries, format: report.format, received: report.received, skippedByReason: report.skipped }));
+  if (!processed.ok) return processed;
+  if (!processed.value) throw new Error("a pushed batch is always processed");
+  return ok(processed.value);
 }
 
 /**

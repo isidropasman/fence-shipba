@@ -8,7 +8,7 @@ import {
   isFailureStatus,
   recordFailure,
 } from "./ban";
-import { type CompiledProfile, normalizeRoute } from "./profile";
+import { type CompiledProfile, resolveRoute } from "./profile";
 import { type FunnelRequest, mediaType } from "./request";
 import type { Result } from "./result";
 import { STATIC_SIGNATURES, type StaticSignature, matchSignatures } from "./signatures";
@@ -102,7 +102,7 @@ function classifyAgainstProfile(
   config: FunnelConfig,
 ): FunnelDecision {
   const method = request.method.toUpperCase();
-  const route = normalizeRoute(request.path);
+  const route = resolveRoute(profile, request.path);
   const methods = profile.routes.get(route);
   if (methods === undefined) {
     if (profile.coverage === "complete") {
@@ -167,6 +167,12 @@ function classifyAgainstProfile(
   };
 }
 
+// A timestamp outside what Date can represent (nanoseconds, say) must not turn a banned request into a throw.
+function formatInstant(epochMs: number): string {
+  const date = new Date(epochMs);
+  return Number.isNaN(date.getTime()) ? `epoch ms ${epochMs}` : date.toISOString();
+}
+
 function decide(
   state: FunnelState,
   request: FunnelRequest,
@@ -179,7 +185,7 @@ function decide(
       stage: 1,
       verdict: "block",
       reason: "ip-banned",
-      detail: `${request.ip} is banned until ${new Date(until).toISOString()}`,
+      detail: `${request.ip} is banned until ${formatInstant(until)}`,
       ruleId: BAN_RULE_ID,
     };
   }

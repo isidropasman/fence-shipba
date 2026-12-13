@@ -8,7 +8,7 @@ import * as engines from "../adapters/engines";
 import { appScope, audit, canSeeApp, type Ctx, cursorWhere, fail, getApp, isPlatformOperator, lockApp, notFound, toPage, type UserPrincipal } from "../core";
 import { PageQuerySchema, type RouteFn } from "../http";
 import { cutBundle } from "../services/bundles";
-import { createDraft, recentEvents } from "../services/policies";
+import { createDraft, learnFrom, loadPolicy, recentEvents } from "../services/policies";
 import { affectedBy, auditIngest, exposureOf, ingestAdvisories, matchTenantExposures, mitigationContext, vulnOf } from "../services/vulnerabilities";
 
 const Id = z.object({ id: z.string().max(128) });
@@ -71,6 +71,9 @@ export function intelRoutes(route: RouteFn, ctx: Ctx): void {
     if (!e) return notFound("exposure");
     const next = { ...e, status: body.status, updatedAt: ctx.now() };
     await saveExposure(next);
+    // Reopening a mitigated exposure says its mitigation did not hold up: that counts against the rule class.
+    const mitigation = e.status === "mitigated" && body.status === "open" && e.proposedPolicyId ? await loadPolicy(ctx.db, p.tenantId, e.proposedPolicyId) : null;
+    if (mitigation) await learnFrom(ctx, ctx.db, mitigation, "rollback", "exposure-reopened", actor);
     await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "exposure.status", resourceType: "exposure", resourceId: e.id, applicationId: e.applicationId, requestId, detail: { from: e.status, to: body.status } });
     return ok({ body: next });
   } });

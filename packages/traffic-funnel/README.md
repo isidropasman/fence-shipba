@@ -106,9 +106,9 @@ summarizeFunnel(state);
 ## Limits
 
 - Signatures only see path, query and user agent. A payload in a body or a header is not inspected here.
-- A Vercel log drain entry has no query string, content type or body size after
-  `parseVercelLogDrain`, so with that source the query signatures and the two shape rules of floor 3 have
-  nothing to look at.
+- A Vercel log drain entry has no content type or body size, so with that source the two shape rules of
+  floor 3 have nothing to look at. `parseVercelLogDrain` keeps the query string when `proxy.path` carries
+  one, so the query signatures do apply; sources that deliver the path alone leave them without input.
 - The ban is per IP: clients behind one NAT share it, and a distributed attacker stays under the threshold.
 - Requests that use valid endpoints with valid shapes (broken authorization, business logic abuse) are
   `expected`. Nothing at this layer tells them apart.

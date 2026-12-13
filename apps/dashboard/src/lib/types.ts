@@ -308,7 +308,7 @@ export interface SecurityEvent {
 }
 
 /** Event names the control plane emits on `/v1/events/stream`; an EventSource only delivers the ones it listens for. */
-export const SECURITY_EVENT_TYPES = ["enforcement", "incident.created", "incident.updated", "quarantine.updated", "policy.updated", "policy.external", "bundle.published", "bundle.ack", "approval.created", "approval.decided", "agent.registered", "log-drain.batch", "log-drain.finding"] as const;
+export const SECURITY_EVENT_TYPES = ["enforcement", "incident.created", "incident.updated", "quarantine.updated", "policy.updated", "policy.external", "bundle.published", "bundle.ack", "approval.created", "approval.decided", "agent.registered", "log-drain.batch", "log-drain.finding", "code-inventory.received"] as const;
 
 export interface ExternalState {
   provider: "vercel" | "cloudflare";
@@ -364,5 +364,95 @@ export interface LogDrainProposal {
   firstSeenAt: number;
   lastSeenAt: number;
   policy: { id: string; title: string; status: Policy["status"]; mode: "shadow" | "enforce"; revision: number; action: { type: string }; scope: { routes?: string[]; methods?: string[] }; explanation: string };
+  external: ExternalState[];
+}
+
+export interface DatadogSourceView extends Omit<LogDrainView, "ingestUrl"> {
+  mode: "pull";
+  datadog: { site: string; query: string; indexes: string[] } | null;
+  pull: {
+    status: "never-run" | "ok" | "error" | "rate-limited";
+    intervalSeconds: number;
+    cursor: number | null;
+    nextPullAt: number | null;
+    lastPullAt: number | null;
+    consecutiveFailures: number;
+    lastError: { code: string; status?: number; detail: string; at: number } | null;
+    lastRun: { from: number; to: number; events: number; accepted: number; duplicates: number; truncated: string | null } | null;
+  };
+}
+
+export interface FunnelSummary {
+  total: number;
+  stage1: { blocked: number; byRule: Record<string, number> };
+  stage2: { allowed: number; flagged: number; byReason: Record<string, number> };
+  stage3: { review: number; byReason: Record<string, number> };
+  reviewRate: number;
+}
+
+export type FunnelProfile = { source: "code"; coverage: "complete" | "partial"; endpoints: number; commit: string; repository: string } | { source: "learned"; coverage: "partial"; endpoints: number; observed: number };
+
+export interface FunnelView {
+  drainId: string;
+  provider: string;
+  readable: boolean;
+  cumulative: FunnelSummary;
+  recent: FunnelSummary & { windowSeconds: number; windows: number; from: number | null; to: number | null };
+  windows: (FunnelSummary & { start: number; end: number })[];
+  profile: FunnelProfile | null;
+  inactive: { stage: 1 | 2 | 3; rule: string; why: string }[];
+  review: { at: number; method: string; path: string; status: number; network: string | null; reason: string; detail: string }[];
+}
+
+export interface CodeEndpointRef {
+  method: string;
+  route: string;
+  file: string;
+  line: number;
+  changes?: string[];
+}
+
+export interface CodeInventoryPublish {
+  id: string;
+  commit: string;
+  ref: string;
+  repository: string;
+  generatedAt: number;
+  receivedAt: number;
+  applied: boolean;
+  endpoints: number;
+  unresolved: number;
+  diff: { counts: { added: number; removed: number; changed: number }; added: CodeEndpointRef[]; removed: CodeEndpointRef[]; changed: CodeEndpointRef[] };
+}
+
+export interface CodeInventoryView {
+  applicationId: string;
+  current: { publishId: string; commit: string; ref: string; repository: string; generatedAt: number; receivedAt: number; manifest: { endpoints: unknown[]; stats: { truncated: boolean } } } | null;
+  lastPublish: CodeInventoryPublish | null;
+  history: CodeInventoryPublish[];
+}
+
+type CodePolicyBrief = LogDrainProposal["policy"];
+
+export interface CodeProposal {
+  id: string;
+  applicationId: string;
+  kind: "method-allowlist" | "content-type-allowlist" | "require-credentials" | "unlisted-route";
+  route: string;
+  variant: string;
+  policyId: string | null;
+  revisionPolicyId: string | null;
+  reason: string | null;
+  edge: { vercel: boolean; cloudflare: boolean; reasons: string[] } | null;
+  rule: { methods?: string[]; contentTypes?: string[]; confidence: "high" | "medium" | "low"; suggestedAction: "deny" | "log"; requiresReview: boolean; rationale: string; source: { file: string; line: number } };
+  deniedMethods: string[];
+  deployable: boolean;
+  stale: boolean;
+  staleSince: number | null;
+  staleReason: string | null;
+  commit: string;
+  lastSeenAt: number;
+  policy: CodePolicyBrief | null;
+  revisionPolicy: CodePolicyBrief | null;
   external: ExternalState[];
 }

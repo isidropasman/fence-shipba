@@ -20,7 +20,7 @@ export IMMUNE_DEPLOYMENT_ID='<deployment ID>'
 export IMMUNE_APP_VERSION='<version>'
 ```
 
-Give each process a private writable `IMMUNE_CACHE_DIR` (default `.immune`). Exclude it from version control and public static assets. It contains registration material including a pseudonym key. Never provide owner or MCP tokens to the app.
+Behind a proxy or load balancer set `IMMUNE_TRUST_PROXY=true` (or `trustProxy: true`) so the client address comes from `X-Forwarded-For`; origin sessions and `request.ip` rules then see the real client. Give each process a private writable `IMMUNE_CACHE_DIR` (default `.immune`). Exclude it from version control and public static assets. It contains registration material including a pseudonym key. Never provide owner or MCP tokens to the app.
 
 ## Choose one startup path
 

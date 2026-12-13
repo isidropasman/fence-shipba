@@ -34,6 +34,8 @@ export interface Options {
   bodyLimitBytes?: number;
   autoInstrument?: boolean;
   failClosedOnContainmentError?: boolean;
+  /** Set when the app runs behind a proxy or load balancer: the client address is read from X-Forwarded-For. */
+  trustProxy?: boolean;
 }
 type Item = { event: TelemetryBatch["events"][number]; contentType?: string } | { record: EnforcementRecord };
 function revisionOf(input: unknown): number {

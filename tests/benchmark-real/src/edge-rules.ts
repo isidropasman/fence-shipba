@@ -20,6 +20,8 @@ export interface EdgeRuleSet {
   ipBans: Map<string, number>;
   cidrs: { id: string; cidr: ParsedCidr }[];
   userAgents: { id: string; contains: string }[];
+  /** Deny when the request carries the header (lowercase name), with that exact value when one is given. */
+  headers: { id: string; name: string; value?: string }[];
 }
 
 export interface EdgeRequest {
@@ -30,6 +32,8 @@ export interface EdgeRequest {
   query: string;
   userAgent: string;
   body: string;
+  /** Lowercase names. Absent: header rules never match. */
+  headers?: Readonly<Record<string, string>>;
 }
 
 export type EdgeDecision = { action: "pass" } | { action: "deny"; ruleId: string };
@@ -37,7 +41,7 @@ export type EdgeDecision = { action: "pass" } | { action: "deny"; ruleId: string
 export const IP_BAN_RULE_ID = "immune.ip-ban";
 
 export function emptyRuleSet(contains: readonly ContainsRule[] = []): EdgeRuleSet {
-  return { contains, ipBans: new Map(), cidrs: [], userAgents: [] };
+  return { contains, ipBans: new Map(), cidrs: [], userAgents: [], headers: [] };
 }
 
 export function endpointKey(method: string, route: string): string {
@@ -58,6 +62,15 @@ export function evaluateEdge(rules: EdgeRuleSet, request: EdgeRequest): EdgeDeci
   const userAgent = rawForm(request.userAgent);
   const agent = rules.userAgents.find((rule) => userAgent.includes(rule.contains));
   if (agent !== undefined) return { action: "deny", ruleId: agent.id };
+
+  const { headers } = request;
+  if (headers !== undefined) {
+    const matched = rules.headers.find((rule) => {
+      const value = headers[rule.name];
+      return value !== undefined && (rule.value === undefined || value.trim() === rule.value);
+    });
+    if (matched !== undefined) return { action: "deny", ruleId: matched.id };
+  }
 
   const forms: Record<ContainsTarget, string> = {
     path: canonicalPath(request.path),

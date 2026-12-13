@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { inspectJson, patchServers, trackResponseSize, wireSize } from "@immune/instrumentation";
 import { isBlocking } from "@immune/policy-engine";
 import type { Decision, EvaluationContext, Hook } from "@immune/policy-schema";
 import type { Result, TelemetryBatch } from "@immune/shared-types";
-import { normalizeRoute, privateIds } from "@immune/telemetry";
+import { literalRoute, normalizeRoute, privateIds } from "@immune/telemetry";
 import { Control, type Options } from "./control";
 import { authFailureTracker, originSessionId, suspiciousQuerySignatures } from "./heuristics";
 
@@ -32,6 +33,7 @@ interface Context {
   blocked?: ImmuneBlockedError;
   signals?: string[];
   preSignals?: string[];
+  literalRoute?: string;
 }
 const blockTag = Symbol.for("@immune/node/blocked");
 export class ImmuneBlockedError extends Error {
@@ -73,16 +75,69 @@ function blocked(c: Context, decision: Decision) {
   } else if (!res.writableEnded) res.destroy();
   return error;
 }
+const routeTag = Symbol.for("@immune/node/route");
 function frameworkRoute(req: IncomingMessage) {
   const routed = req as IncomingMessage & {
+    [routeTag]?: unknown;
     route?: { path?: unknown };
     baseUrl?: string;
-    routeOptions?: { url?: string };
   };
-  const route = routed.route?.path ?? routed.routeOptions?.url;
-  return typeof route === "string" ? normalizeRoute((routed.baseUrl ?? "") + route) : undefined;
+  const express = routed.route?.path;
+  if (typeof express === "string") return normalizeRoute((routed.baseUrl ?? "") + express);
+  const tagged = routed[routeTag];
+  return typeof tagged === "string" ? normalizeRoute(tagged) : undefined;
 }
 
+export interface FastifyRequestLike {
+  raw: IncomingMessage;
+  routeOptions?: { url?: unknown };
+  routerPath?: unknown;
+}
+export interface FastifyInstanceLike {
+  addHook(
+    name: "onRequest",
+    hook: (request: FastifyRequestLike, reply: unknown, done: () => void) => void,
+  ): unknown;
+}
+export interface FastifyPlugin {
+  (instance: FastifyInstanceLike, options: unknown, done: () => void): void;
+  [key: symbol]: unknown;
+}
+// Express decorates the raw IncomingMessage with the matched route, so the http.Server hook can read it.
+// Fastify keeps it on its own request wrapper, which never reaches that hook: the template has to be
+// copied onto the raw request from inside Fastify, once its router has matched.
+function tagFastifyRoute(request: FastifyRequestLike, _reply: unknown, done: () => void) {
+  try {
+    // routerPath is the pre-4.10 name; reading it on newer v4 emits a deprecation warning, so it is a fallback only.
+    const options = request.routeOptions;
+    const url = options ? options.url : request.routerPath;
+    if (typeof url === "string") Object.assign(request.raw, { [routeTag]: url });
+  } catch {}
+  done();
+}
+const fastifyInstances = new WeakSet<object>();
+function hookFastify(instance: FastifyInstanceLike) {
+  if (fastifyInstances.has(instance)) return;
+  fastifyInstances.add(instance);
+  instance.addHook("onRequest", tagFastifyRoute);
+}
+function onFastifyInitialization(message: unknown) {
+  if (!message || typeof message !== "object" || !("fastify" in message)) return;
+  const instance = message.fastify;
+  if (!instance || typeof instance !== "object" || !("addHook" in instance)) return;
+  if (typeof instance.addHook !== "function") return;
+  try {
+    hookFastify(instance as FastifyInstanceLike);
+  } catch {}
+}
+const FASTIFY_INITIALIZATION = "fastify.initialization";
+
+/** Behind a proxy the socket peer is the proxy: with trustProxy the client is the first forwarded hop. */
+function clientAddress(req: IncomingMessage, trustProxy: boolean): string | undefined {
+  const forwarded = trustProxy ? req.headers["x-forwarded-for"] : undefined;
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
+  return first || req.socket.remoteAddress;
+}
 class Agent {
   private readonly storage = new AsyncLocalStorage<Context>();
   private readonly contexts = new WeakMap<IncomingMessage, Context>();
@@ -94,7 +149,14 @@ class Agent {
     if (this.ready) return this.ready;
     const control = new Control(opts);
     this.control = control;
-    if (opts.autoInstrument !== false) this.undo = patchServers((req, res, next) => this.run(req, res, next));
+    if (opts.autoInstrument !== false) {
+      const restore = patchServers((req, res, next) => this.run(req, res, next));
+      subscribe(FASTIFY_INITIALIZATION, onFastifyInitialization);
+      this.undo = () => {
+        unsubscribe(FASTIFY_INITIALIZATION, onFastifyInitialization);
+        restore();
+      };
+    }
     this.ready = control.start().catch(() => {});
     return this.ready;
   }
@@ -156,7 +218,7 @@ class Agent {
         query,
         queryKeys: Object.keys(query),
         contentType: req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase(),
-        ip: req.socket.remoteAddress,
+        ip: clientAddress(req, control.opts.trustProxy ?? process.env.IMMUNE_TRUST_PROXY === "true"),
       },
       deployment: { id: control.deploymentId, version: control.appVersion },
     };
@@ -171,6 +233,8 @@ class Agent {
       requestSize: bodySize,
     };
     const c: Context = { ctx, req, res, base, start: performance.now() };
+    const literal = literalRoute(path);
+    if (literal !== route) c.literalRoute = literal;
     // Apps that never call setIdentity still get behavioral sessions: one stable pseudonym
     // per (address, user agent), derived and pseudonymized inside the customer process.
     if (control.pseudonymKey && !base.sessionId) {
@@ -250,6 +314,17 @@ class Agent {
       this.run(req, res, next);
     };
   }
+  fastifyPlugin(): FastifyPlugin {
+    const plugin = (instance: FastifyInstanceLike, _options: unknown, done: () => void) => {
+      hookFastify(instance);
+      done();
+    };
+    // Without skip-override Fastify encapsulates the plugin and the hook only covers routes declared inside it.
+    return Object.assign(plugin, {
+      [Symbol.for("skip-override")]: true,
+      [Symbol.for("fastify.display-name")]: "@immune/node",
+    });
+  }
   private score(control: Control, c: Context, event: Event) {
     try {
       const risk = control.scorer?.observe({
@@ -292,11 +367,17 @@ class Agent {
     if (c.blocked) return c.blocked;
     c.ctx.now = Date.now();
     const start = performance.now();
-    const decision = control.enforcer.evaluate(
-      c.ctx,
-      hook,
-      control.opts.failClosedOnContainmentError !== false,
-    );
+    const failClosed = control.opts.failClosedOnContainmentError !== false;
+    let decision = control.enforcer.evaluate(c.ctx, hook, failClosed);
+    // Dot segments resolve differently per handler: a static file server follows them, a router does not. A rule
+    // that blocks either reading of the path blocks the request, so neither form can be used to step around it.
+    if (c.literalRoute && !isBlocking(decision)) {
+      const canonical = c.ctx.request.route;
+      c.ctx.request.route = c.literalRoute;
+      const literal = control.enforcer.evaluate(c.ctx, hook, failClosed);
+      c.ctx.request.route = canonical;
+      if (isBlocking(literal)) decision = literal;
+    }
     control.recordTime((performance.now() - start) * 1000);
     const block = !control.paused && isBlocking(decision);
     try {

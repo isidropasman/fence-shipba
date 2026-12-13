@@ -1,0 +1,36 @@
+{
+  "data": [
+    {
+      "id": "AAAAAWgN8Xwgr1vKDQAAAABBV2dOOFh3ZzZobm1mWXJFYTR0OA",
+      "type": "log",
+      "attributes": {
+        "host": "i-0123",
+        "service": "web",
+        "status": "info",
+        "message": "GET /productos/3 200",
+        "tags": [
+          "env:prod",
+          "team:shop"
+        ]
+      }
+    }
+  ],
+  "links": {
+    "next": "https://app.datadoghq.com/api/v2/logs/events?filter[query]=foo&page[cursor]=eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ=="
+  },
+  "meta": {
+    "elapsed": 132,
+    "page": {
+      "after": "eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ=="
+    },
+    "request_id": "MWlFUjVaWGZTTTZPYzM0VXp1OXU2d3xLSVpEMjZKQ0VKUTI0dEYtM3RSOFVR",
+    "status": "done",
+    "warnings": [
+      {
+        "code": "unknown_index",
+        "detail": "indexes: foo, bar",
+        "title": "One or several indexes are missing or invalid, results hold data from the other indexes"
+      }
+    ]
+  }
+}

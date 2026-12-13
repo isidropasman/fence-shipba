@@ -34,7 +34,8 @@ export function splitTarget(request: Pick<FunnelRequest, "path" | "query">): Spl
 }
 
 export function mediaType(contentType: string | undefined): string | undefined {
-  if (contentType === undefined) return undefined;
+  // Not `=== undefined`: a JSON log source hands over null for a missing header.
+  if (typeof contentType !== "string") return undefined;
   const separator = contentType.indexOf(";");
   const media = (separator === -1 ? contentType : contentType.slice(0, separator)).trim().toLowerCase();
   return media.length === 0 ? undefined : media.slice(0, 128);

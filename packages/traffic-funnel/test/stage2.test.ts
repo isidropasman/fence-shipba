@@ -133,4 +133,30 @@ describe("stage 2", () => {
       "unexpected-method",
     );
   });
+
+  it("matches a declared parameter against any single segment, most specific route first", () => {
+    const manifest = compileProfile(
+      profileFromManifest([
+        { method: "GET", route: "/api/invoices/:invoiceId" },
+        { method: "GET", route: "/api/invoices/export" },
+        { method: "POST", route: "/api/invoices/export" },
+        { method: "GET", route: "/files/*" },
+      ]),
+    );
+    const state = createFunnelState();
+    const classify = (method: string, path: string) => classifyRequest(state, request({ method, path }), manifest);
+    expect(classify("GET", "/api/invoices/inv_1001")).toMatchObject({ verdict: "allow", reason: "expected" });
+    expect(classify("GET", "/api/invoices/42").reason).toBe("expected");
+    expect(classify("POST", "/api/invoices/export").reason).toBe("expected");
+    const wrongMethod = classify("POST", "/api/invoices/inv_1001");
+    expect(wrongMethod).toMatchObject({ stage: 2, verdict: "block", reason: "unexpected-method" });
+    expect(wrongMethod.detail).toContain("/api/invoices/:invoiceId is known for GET");
+    expect(classify("GET", "/api/invoices/inv_1001/lines").reason).toBe("unknown-endpoint");
+    expect(classify("GET", "/api/invoices").reason).toBe("unknown-endpoint");
+    expect(classify("GET", "/files/a/b/c.txt").reason).toBe("expected");
+  });
+
+  it("keeps a learned :id to the id shapes it was learned from", () => {
+    expect(learned.patterns).toEqual([]);
+  });
 });

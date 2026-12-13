@@ -1,14 +1,15 @@
 import { fork } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { readdir, writeFile } from "node:fs/promises";
-import { type Server, createServer, request } from "node:http";
+import { type IncomingMessage, type Server, type ServerResponse, createServer, request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { BundledPolicy } from "@immune/policy-schema";
 import { generateSigningKey } from "@immune/security";
 import express from "express";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ImmuneBlockedError, immune } from "../src/index";
+import { type FastifyInstanceLike, ImmuneBlockedError, immune } from "../src/index";
 import { close, listen, plane, quarantine } from "./plane";
 let cp: Awaited<ReturnType<typeof plane>>;
 let app: Server | undefined;
@@ -415,4 +416,90 @@ it("derives a stable origin pseudosession, surfaces brute force and payload sign
 
   // The address only ever feeds the pseudonym hash.
   expect(JSON.stringify(cp.state.batches)).not.toContain("127.0.0.1");
+});
+
+it.each([
+  ["auto-registered through fastify.initialization", true],
+  ["registered explicitly as a plugin", false],
+] as const)("reports the Fastify route template when the hook is %s", async (_name, auto) => {
+  type OnRequest = Parameters<FastifyInstanceLike["addHook"]>[1];
+  const hooks: OnRequest[] = [];
+  const instance: FastifyInstanceLike = { addHook: (_event, hook) => hooks.push(hook) };
+  cp.state.publish(1, []);
+  await immune.initialize({ ...cp.options, autoInstrument: auto });
+  if (auto) channel("fastify.initialization").publish({ fastify: instance });
+  immune.fastifyPlugin()(instance, {}, () => {});
+  expect(hooks).toHaveLength(1);
+  const listener = (req: IncomingMessage, res: ServerResponse) => {
+    const matched = req.url?.startsWith("/v1/accounts/");
+    for (const hook of hooks)
+      hook({ raw: req, routeOptions: { url: matched ? "/v1/accounts/:slug" : undefined } }, {}, () => {});
+    res.statusCode = matched ? 200 : 404;
+    res.end("ok");
+  };
+  app = createServer(auto ? listener : immune.wrapListener(listener));
+  const url = await listen(app);
+  await fetch(`${url}/v1/accounts/acme`);
+  await fetch(`${url}/missing/42`);
+  // With auto-instrumentation the in-process control plane is observed too, so the list is not exact.
+  await wait(() => {
+    const seen = cp.state.batches.flatMap((b) => b.events).map((e) => [e.normalizedRoute, e.statusCode]);
+    expect(seen).toContainEqual(["/v1/accounts/:slug", 200]);
+    expect(seen).toContainEqual(["/missing/:id", 404]);
+    expect(seen).not.toContainEqual(["/v1/accounts/acme", 200]);
+  });
+});
+
+/** fetch() resolves dot segments before sending; these requests must reach the server exactly as written. */
+const rawGet = (url: string, path: string, headers: Record<string, string> = {}) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const target = new URL(url);
+    const req = request({ host: target.hostname, port: target.port, path, headers }, (res) => {
+      let body = "";
+      res.on("data", (chunk) => {
+        body += chunk;
+      });
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
+it("blocks a route rule under both readings of a path with dot segments", async () => {
+  cp.state.publish(1, [
+    { ...deny, id: "deny-admin", scope: { routes: ["/admin/*"] } },
+    { ...deny, id: "deny-secret", scope: { routes: ["/files/secret"] } },
+  ]);
+  await immune.initialize(cp.options);
+  const web = express();
+  web.use(immune.expressMiddleware());
+  const admin = express.Router();
+  admin.get("/users/:a/:b/:c", (_req, res) => res.send("admin handler"));
+  web.use("/admin", admin);
+  web.use((_req, res) => res.send("public"));
+  app = createServer(immune.wrapListener(web));
+  const url = await listen(app);
+
+  // Express routes these to the admin router without resolving the dot segments.
+  expect((await rawGet(url, "/admin/users/%2e%2e/%2e%2e/public")).status).toBe(403);
+  expect((await rawGet(url, "/admin/users/../../public")).status).toBe(403);
+  // A handler that resolves them (a static file server) would serve the protected file.
+  expect((await rawGet(url, "/files/x/%2e%2e/secret")).status).toBe(403);
+  expect((await rawGet(url, "/files/x/../secret")).status).toBe(403);
+  expect(await rawGet(url, "/public")).toEqual({ status: 200, body: "public" });
+});
+
+it("keeps one origin session per client behind a proxy when trustProxy is set", async () => {
+  cp.state.publish(1, []);
+  await immune.initialize({ ...cp.options, trustProxy: true });
+  app = createServer(immune.wrapListener((_req, res) => res.end("ok")));
+  const url = await listen(app);
+  await rawGet(url, "/a", { "x-forwarded-for": "203.0.113.7, 10.0.0.1", "user-agent": "same-agent" });
+  await rawGet(url, "/b", { "x-forwarded-for": "203.0.113.7", "user-agent": "same-agent" });
+  await rawGet(url, "/c", { "x-forwarded-for": "198.51.100.9", "user-agent": "same-agent" });
+  const sessionOf = (route: string) => cp.state.batches.flatMap((b) => b.events).find((e) => e.normalizedRoute === route)?.sessionId;
+  await wait(() => expect(sessionOf("/c")).toBeDefined());
+  expect(sessionOf("/a")).toBe(sessionOf("/b"));
+  expect(sessionOf("/c")).not.toBe(sessionOf("/a"));
+  expect(JSON.stringify(cp.state.batches)).not.toContain("203.0.113.7");
 });

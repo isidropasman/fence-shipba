@@ -1,6 +1,7 @@
 import type { FunnelConfig } from "@immune/traffic-funnel";
 import type { AppProfile } from "@immune/traffic-funnel/profile";
 import { emptyRuleSet } from "./edge-rules";
+import type { ContainsRule, EdgeRuleSet } from "./edge-rules";
 import { startEdgeProxy } from "./edge.local-adapter";
 import { GENERIC_RULES } from "./generic-rules";
 import { type ImmuneLoop, createImmuneLoop } from "./immune-loop";
@@ -23,6 +24,13 @@ export interface ArmOptions {
   /** Wait after each phase for the last access records to reach the log file. */
   settleMs: number;
   funnel?: FunnelConfig;
+  /** Default: `name === "after"`. */
+  enforce?: boolean;
+  coldStart?: boolean;
+  /** Static rule set of the edge. Default: `GENERIC_RULES`. */
+  staticRules?: readonly ContainsRule[];
+  /** Rules already in place when the arm starts (accumulated from earlier use). */
+  seedRules?: (rules: EdgeRuleSet) => void;
   say?: (line: string) => void;
 }
 
@@ -40,11 +48,18 @@ function sleep(ms: number): Promise<void> {
 export async function runArm(options: ArmOptions): Promise<Result<ArmRun, string>> {
   const { name, logPath } = options;
   const say = options.say ?? (() => {});
-  const rules = emptyRuleSet(GENERIC_RULES);
+  const rules = emptyRuleSet(options.staticRules ?? GENERIC_RULES);
+  options.seedRules?.(rules);
   const started = await startEdgeProxy({ upstream: options.upstream, port: options.port, logPath, rules });
   if (!started.ok) return { ok: false, error: `edge proxy: ${JSON.stringify(started.error)}` };
   const proxy = started.value;
-  const loop = createImmuneLoop({ logPath, rules, enforce: name === "after", funnel: options.funnel });
+  const loop = createImmuneLoop({
+    logPath,
+    rules,
+    enforce: options.enforce ?? name === "after",
+    coldStart: options.coldStart,
+    funnel: options.funnel,
+  });
   const traffic = { baseUrl: proxy.url, ratePerSecond: options.ratePerSecond, requestTimeoutMs: 15_000 };
   const fail = async (error: string): Promise<Result<ArmRun, string>> => {
     await proxy.close();

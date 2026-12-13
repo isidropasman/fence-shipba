@@ -1,6 +1,20 @@
 import { pseudonymize } from "@immune/security";
 import type { BehavioralEvent } from "@immune/shared-types";
 
+const ID_SEGMENT = /^(?:\d+|[a-f\d]{8,}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i;
+
+/**
+ * The path as a router that does not resolve dot segments sees it (Express, Fastify, Node's http). Enforcement checks
+ * this form next to the canonical one, because which of the two reaches a handler depends on the handler.
+ */
+export function literalRoute(path: string) {
+  return path
+    .split(/[?#]/, 1)[0]!
+    .split("/")
+    .map((s) => (ID_SEGMENT.test(s) ? ":id" : s))
+    .join("/");
+}
+
 export function normalizeRoute(path: string) {
   // %2e/%2f must be decoded before splitting: routers treat them as "." and "/", and an
   // encoded traversal that survives normalization would fragment endpoint identity and
@@ -29,7 +43,7 @@ export function normalizeRoute(path: string) {
     segments.push(segment);
   }
   const out = segments
-    .map((s) => (/^(?:\d+|[a-f\d]{8,}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i.test(s) ? ":id" : s))
+    .map((s) => (ID_SEGMENT.test(s) ? ":id" : s))
     .join("/");
   return out === "" ? "/" : out;
 }

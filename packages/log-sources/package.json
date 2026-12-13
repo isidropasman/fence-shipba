@@ -10,7 +10,8 @@
     "./datadog-http": "./src/datadog-http.ts",
     "./datadog": "./src/datadog.ts",
     "./datadog-intake": "./src/datadog-intake.ts",
-    "./generic": "./src/generic.ts"
+    "./generic": "./src/generic.ts",
+    "./origin": "./src/origin.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

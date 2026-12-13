@@ -50,18 +50,27 @@ importers:
       '@immune/log-drain':
         specifier: workspace:*
         version: link:../../packages/log-drain
+      '@immune/log-sources':
+        specifier: workspace:*
+        version: link:../../packages/log-sources
       '@immune/policy-engine':
         specifier: workspace:*
         version: link:../../packages/policy-engine
       '@immune/policy-schema':
         specifier: workspace:*
         version: link:../../packages/policy-schema
+      '@immune/repo-inventory':
+        specifier: workspace:*
+        version: link:../../packages/repo-inventory
       '@immune/security':
         specifier: workspace:*
         version: link:../../packages/security
       '@immune/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@immune/traffic-funnel':
+        specifier: workspace:*
+        version: link:../../packages/traffic-funnel
       '@immune/verification':
         specifier: workspace:*
         version: link:../../packages/verification
@@ -130,6 +139,9 @@ importers:
       '@immune/appclone':
         specifier: workspace:*
         version: link:../../packages/appclone
+      '@immune/log-drain':
+        specifier: workspace:*
+        version: link:../../packages/log-drain
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -562,6 +574,18 @@ importers:
       '@immune/enforcer-vercel':
         specifier: workspace:*
         version: link:../../packages/enforcer-vercel
+
+  tests/compat:
+    devDependencies:
+      '@immune/policy-schema':
+        specifier: workspace:*
+        version: link:../../packages/policy-schema
+      '@immune/security':
+        specifier: workspace:*
+        version: link:../../packages/security
+      '@immune/shared-types':
+        specifier: workspace:*
+        version: link:../../packages/shared-types
 
   tests/e2e:
     devDependencies:
