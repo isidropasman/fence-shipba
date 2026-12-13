@@ -380,3 +380,39 @@ it("reports stream sizes without collecting payloads or query values", async () 
   );
   expect(JSON.stringify(cp.state.batches)).not.toContain("secret-");
 });
+
+it("derives a stable origin pseudosession, surfaces brute force and payload signals, and never exports raw values", async () => {
+  await immune.initialize(cp.options);
+  app = createServer(
+    immune.wrapListener((_, res) => {
+      res.statusCode = 401;
+      res.end("no");
+    }),
+  );
+  const url = await listen(app);
+  const events = () => cp.state.batches.flatMap((b) => b.events);
+
+  // Same origin repeated failed logins: one stable pseudosession that reaches high risk.
+  for (let i = 0; i < 12; i++) await fetch(`${url}/api/login?x=1`, { headers: { "user-agent": "brute/1.0" } });
+  await wait(() => expect(events().filter((e) => e.riskLevel === "high")).not.toHaveLength(0));
+  const originEvents = events().filter((e) => e.sessionId && e.normalizedRoute === "/api/login");
+  expect(new Set(originEvents.map((e) => e.sessionId)).size).toBe(1);
+  expect(events().some((e) => e.riskSignals?.includes("auth-failure-streak"))).toBe(true);
+
+  // A different user agent is a different origin, and a non-auth route never trips the streak.
+  await fetch(`${url}/api/login`, { headers: { "user-agent": "other/2.0" } });
+  await fetch(`${url}/search?q=apple`, { headers: { "user-agent": "brute/1.0" } });
+  await wait(() => expect(new Set(events().filter((e) => e.normalizedRoute === "/api/login").map((e) => e.sessionId)).size).toBe(2));
+
+  // Payload signatures become codes on the event; the payload value itself never leaves.
+  await fetch(`${url}/search?q=${encodeURIComponent("' or 1=1--")}`, { headers: { "user-agent": "brute/1.0" } });
+  await wait(() => expect(events().some((e) => e.riskSignals?.some((s) => s.startsWith("sqli-")))).toBe(true));
+  expect(JSON.stringify(cp.state.batches)).not.toContain("or 1=1");
+
+  // Encoded traversal collapses to the canonical route before the event leaves the process.
+  await fetch(`${url}/ftp/%2e%2e%2fetc/passwd`, { headers: { "user-agent": "brute/1.0" } });
+  await wait(() => expect(events().some((e) => e.normalizedRoute === "/etc/passwd")).toBe(true));
+
+  // The address only ever feeds the pseudonym hash.
+  expect(JSON.stringify(cp.state.batches)).not.toContain("127.0.0.1");
+});

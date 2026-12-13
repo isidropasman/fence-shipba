@@ -300,7 +300,7 @@ export class Control {
       appVersion: this.appVersion,
       gitCommit: process.env.IMMUNE_GIT_COMMIT,
       containerImage: process.env.IMMUNE_CONTAINER_IMAGE,
-      capabilities: ["http", "https", "request", "identity", "operation", "request.bodyKeys", "session-risk"],
+      capabilities: ["http", "https", "request", "identity", "operation", "request.bodyKeys", "session-risk", "origin-pseudosession", "auth-heuristics", "payload-signatures"],
       unsupported: ["websocket", "upgrade", "http2"],
     };
     await this.connect(request);
