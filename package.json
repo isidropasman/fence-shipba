@@ -1,5 +1,5 @@
 {
-  "name": "immune",
+  "name": "fence",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.33.2",
@@ -9,13 +9,13 @@
   "scripts": {
     "typecheck": "pnpm -r --parallel --if-present typecheck",
     "test": "pnpm -r --workspace-concurrency=4 --if-present test",
-    "test:compat": "pnpm --filter @immune/tests-compat test:compat",
+    "test:compat": "pnpm --filter @fence/tests-compat test:compat",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
-    "migrate": "pnpm --filter @immune/db migrate",
-    "seed": "pnpm --filter @immune/db seed",
+    "migrate": "pnpm --filter @fence/db migrate",
+    "seed": "pnpm --filter @fence/db seed",
     "dev": "./scripts/dev.sh"
   },
   "devDependencies": {

@@ -1,12 +1,12 @@
 # Fence vs. WAF genérico, y mejora con el uso
 
 Corrida del 2026-12-13T20:27:51.403Z. Aplicación: OWASP Juice Shop v17 (bkimminich/juice-shop:v17.1.1). Semilla 20261213, tope de 120 req/s.
-Todos los números salen de esta corrida; nada está estimado. Generado por `pnpm --filter @immune/benchmark-real bench:compare`.
+Todos los números salen de esta corrida; nada está estimado. Generado por `pnpm --filter @fence/benchmark-real bench:compare`.
 
 Tres brazos, la misma batería de requests (misma semilla), la aplicación recreada antes de cada uno:
 
 - **WAF genérico (simulación local de un managed ruleset)**: firmas fijas de `src/managed-waf.local-adapter.ts`. Es una simulación local, no Cloudflare ni el OWASP CRS.
-- **Fence día 0** (arranque en frío): las mismas firmas más el loop de Immune recién conectado. Sin perfil aprendido, sin baseline del detector, sin reglas previas.
+- **Fence día 0** (arranque en frío): las mismas firmas más el loop de Fence recién conectado. Sin perfil aprendido, sin baseline del detector, sin reglas previas.
 - **Fence día N**: las mismas firmas, el perfil de la aplicación aprendido del tráfico legítimo previo (allowlist de endpoints), el loop reaccionando en vivo, y las reglas acumuladas listadas abajo.
 
 En los brazos Fence las reglas se aplican solas; en el producto cada una es una propuesta con aprobación humana.
@@ -86,7 +86,7 @@ Son dos puntos medidos, no una curva: el día N es un único estado (perfil apre
 
 | Regla | Ataque | Legítimo |
 |---|---:|---:|
-| `immune.ip-ban` | 386 | 0 |
+| `fence.ip-ban` | 386 | 0 |
 | `generic.sql-injection` | 39 | 0 |
 | `generic.sensitive-file` | 36 | 0 |
 | `generic.scanner-user-agent` | 27 | 0 |
@@ -97,25 +97,25 @@ Son dos puntos medidos, no una curva: el día N es un único estado (perfil apre
 
 | Regla | Ataque | Legítimo |
 |---|---:|---:|
-| `immune.ip-ban` | 501 | 0 |
-| `immune.route-allowlist` | 61 | 6 |
+| `fence.ip-ban` | 501 | 0 |
+| `fence.route-allowlist` | 61 | 6 |
 | `generic.sql-injection` | 39 | 0 |
-| `immune.cidr:10.66.4.0/24` | 31 | 0 |
-| `immune.cidr:10.66.3.0/24` | 28 | 0 |
-| `immune.cidr:10.66.5.0/24` | 25 | 0 |
+| `fence.cidr:10.66.4.0/24` | 31 | 0 |
+| `fence.cidr:10.66.3.0/24` | 28 | 0 |
+| `fence.cidr:10.66.5.0/24` | 25 | 0 |
 | `lab.header:next-resume` | 24 | 0 |
 | `generic.scanner-user-agent` | 20 | 0 |
 | `generic.sensitive-file` | 14 | 0 |
 | `generic.xss` | 14 | 0 |
-| `immune.cidr:10.66.6.0/24` | 8 | 0 |
+| `fence.cidr:10.66.6.0/24` | 8 | 0 |
 
 ## Falsos positivos
 
 - WAF genérico (sim.): ningún request legítimo bloqueado.
 - Fence día 0: ningún request legítimo bloqueado.
-- Fence día N: `immune.route-allowlist` bloqueó `GET /api/Deliverys` × 3
-- Fence día N: `immune.route-allowlist` bloqueó `GET /api/Feedbacks/` × 2
-- Fence día N: `immune.route-allowlist` bloqueó `GET /rest/track-order/9951-abc` × 1
+- Fence día N: `fence.route-allowlist` bloqueó `GET /api/Deliverys` × 3
+- Fence día N: `fence.route-allowlist` bloqueó `GET /api/Feedbacks/` × 2
+- Fence día N: `fence.route-allowlist` bloqueó `GET /rest/track-order/9951-abc` × 1
 
 ## Limitaciones
 

@@ -1,7 +1,7 @@
-import { buildCandidate, closeIdleDrainWindows, type Ctx, escalateStaleIncidents, ingestAdvisories, isAdvisorySource, listApplications, matchTenantExposures, postShadowReports, pullLogSources, runRetention, timeOutVerifications } from "@immune/control-plane";
+import { buildCandidate, closeIdleDrainWindows, type Ctx, escalateStaleIncidents, ingestAdvisories, isAdvisorySource, listApplications, matchTenantExposures, postShadowReports, pullLogSources, runRetention, timeOutVerifications } from "@fence/control-plane";
 import { type Job, Queue, Worker } from "bullmq";
 
-export const QUEUE = "immune-maintenance";
+export const QUEUE = "fence-maintenance";
 
 export const SCHEDULES = [
   { name: "advisory-ingest", everyMs: 60 * 60_000, data: { sources: ["osv", "kev", "epss"] } },

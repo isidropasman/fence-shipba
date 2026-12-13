@@ -1,17 +1,17 @@
-import type { FunnelConfig } from "@immune/traffic-funnel";
-import type { AppProfile } from "@immune/traffic-funnel/profile";
+import type { FunnelConfig } from "@fence/traffic-funnel";
+import type { AppProfile } from "@fence/traffic-funnel/profile";
 import { emptyRuleSet } from "./edge-rules";
 import type { ContainsRule, EdgeRuleSet } from "./edge-rules";
 import { startEdgeProxy } from "./edge.local-adapter";
 import { GENERIC_RULES } from "./generic-rules";
-import { type ImmuneLoop, createImmuneLoop } from "./immune-loop";
+import { type FenceLoop, createFenceLoop } from "./fence-loop";
 import { computeArmMetrics, funnelByLabel } from "./metrics";
 import type { ArmResult } from "./report";
 import type { Result } from "./result";
 import { type RequestRecord, type TrafficProfile, runTraffic } from "./traffic";
 
 export interface ArmOptions {
-  /** "before": generic rules only, Immune observes. "after": Immune's derived rules are applied to the edge. */
+  /** "before": generic rules only, Fence observes. "after": Fence's derived rules are applied to the edge. */
   name: ArmResult["name"];
   upstream: URL;
   port: number;
@@ -37,7 +37,7 @@ export interface ArmOptions {
 export interface ArmRun {
   result: ArmResult;
   records: RequestRecord[];
-  loop: ImmuneLoop;
+  loop: FenceLoop;
   profile: AppProfile;
 }
 
@@ -53,7 +53,7 @@ export async function runArm(options: ArmOptions): Promise<Result<ArmRun, string
   const started = await startEdgeProxy({ upstream: options.upstream, port: options.port, logPath, rules });
   if (!started.ok) return { ok: false, error: `edge proxy: ${JSON.stringify(started.error)}` };
   const proxy = started.value;
-  const loop = createImmuneLoop({
+  const loop = createFenceLoop({
     logPath,
     rules,
     enforce: options.enforce ?? name === "after",

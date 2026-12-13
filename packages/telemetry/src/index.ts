@@ -1,5 +1,5 @@
-import { pseudonymize } from "@immune/security";
-import type { BehavioralEvent } from "@immune/shared-types";
+import { pseudonymize } from "@fence/security";
+import type { BehavioralEvent } from "@fence/shared-types";
 
 const ID_SEGMENT = /^(?:\d+|[a-f\d]{8,}|[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12})$/i;
 

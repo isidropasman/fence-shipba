@@ -6,17 +6,17 @@ Use a disposable local application and synthetic identities. Run from the worksp
 
 | Key | Command | Evidence |
 |---|---|---|
-| R | `pnpm --filter @immune/node test` | runtime.test.ts, built CJS/ESM preloads, test HTTP control plane, invalid bundles, stale cache and Express isolation |
-| P | `pnpm --filter @immune/policy-engine test` | engine.test.ts, route/method scope, hooks, shadow and conflicts |
-| S | `pnpm --filter @immune/security test` | bundle.test.ts, signature, version, tenant and replay |
-| L | `pnpm --filter @immune/enforcer-sdk test` | local.test.ts, scoped fallback and rollback |
-| B | `pnpm --filter @immune/behavioral-engine test` | ingestion.test.ts and model.test.ts, normalization, exclusions, workflows, risk and proposals |
-| H | `pnpm --filter @immune/behavioral evaluate` | [chronological synthetic holdout](tests/behavioral/RESULTS.md), compare high-risk sessions against simple velocity |
-| V | `pnpm --filter @immune/verification test` | replay.test.ts, label accounting, missing context and shadow denominator |
-| A | `pnpm --filter @immune/vulnerability-intelligence test` | intelligence.test.ts, recorded feeds, replay, matching, mitigation and cursors. A skipped OSV test is no live evidence. |
-| E | `pnpm --filter @immune/enforcer-cloudflare --filter @immune/enforcer-vercel test` | http-adapter.test.ts in each package uses injected HTTP responses |
-| T | `pnpm --filter @immune/integration-slack test` | slack.test.ts, signatures, action binding, user mapping and in-memory outbox |
-| I | `pnpm --filter @immune/incident-engine test` | engine.test.ts, transitions, correlation, containment, restoration, remediation context |
+| R | `pnpm --filter @fence/node test` | runtime.test.ts, built CJS/ESM preloads, test HTTP control plane, invalid bundles, stale cache and Express isolation |
+| P | `pnpm --filter @fence/policy-engine test` | engine.test.ts, route/method scope, hooks, shadow and conflicts |
+| S | `pnpm --filter @fence/security test` | bundle.test.ts, signature, version, tenant and replay |
+| L | `pnpm --filter @fence/enforcer-sdk test` | local.test.ts, scoped fallback and rollback |
+| B | `pnpm --filter @fence/behavioral-engine test` | ingestion.test.ts and model.test.ts, normalization, exclusions, workflows, risk and proposals |
+| H | `pnpm --filter @fence/behavioral evaluate` | [chronological synthetic holdout](tests/behavioral/RESULTS.md), compare high-risk sessions against simple velocity |
+| V | `pnpm --filter @fence/verification test` | replay.test.ts, label accounting, missing context and shadow denominator |
+| A | `pnpm --filter @fence/vulnerability-intelligence test` | intelligence.test.ts, recorded feeds, replay, matching, mitigation and cursors. A skipped OSV test is no live evidence. |
+| E | `pnpm --filter @fence/enforcer-cloudflare --filter @fence/enforcer-vercel test` | http-adapter.test.ts in each package uses injected HTTP responses |
+| T | `pnpm --filter @fence/integration-slack test` | slack.test.ts, signatures, action binding, user mapping and in-memory outbox |
+| I | `pnpm --filter @fence/incident-engine test` | engine.test.ts, transitions, correlation, containment, restoration, remediation context |
 
 ## Phase gates from SPEC §33
 
@@ -28,17 +28,17 @@ Use a disposable local application and synthetic identities. Run from the worksp
 | 4 Response | Fold repeated signals into one open incident. Require permission for intervention. Retrieve the same incident through Slack context, timeline and MCP. | I. B9–B10 and C6 with M |
 | 5 Verification | Record version, synthetic fixture, controlled reproduction, security result and legitimate regression result. A failed, incomplete or inconclusive run cannot establish successful remediation. | I for checklist. D for container and verification checks |
 | 6 Edge | For each provider, reject unsupported semantics, preserve unrelated rules, reconcile duplicate deploys to one owned rule and remove only that rule. | E for HTTP doubles. Live provider verification pending |
-| 7 Product | Complete onboarding, review a proposal, inspect workflows, timeline and permissions, run all demos, review isolation checks and record benchmark workload and results. Target median evaluation <1 ms and added p99 <5 ms. | `pnpm typecheck`, `pnpm lint`, `pnpm test` are prerequisites. [Performance run](tests/performance/RESULTS.md) via `pnpm --filter @immune/performance bench`. UI and demos pending |
+| 7 Product | Complete onboarding, review a proposal, inspect workflows, timeline and permissions, run all demos, review isolation checks and record benchmark workload and results. Target median evaluation <1 ms and added p99 <5 ms. | `pnpm typecheck`, `pnpm lint`, `pnpm test` are prerequisites. [Performance run](tests/performance/RESULTS.md) via `pnpm --filter @fence/performance bench`. UI and demos pending |
 
 ## Connected checks
 
 In each table, every numbered row also maps to the matching numbered test in the named file. Run the files individually against the disposable local stack. Some tests combine two step numbers. Inspect skips, which do not satisfy a gate, and check the actual assertions. A test that only reads an existing record does not prove it was created by that scenario.
 
-* A runs `pnpm --filter @immune/tests-e2e exec vitest run demo-a.test.ts`.
-* B runs `pnpm --filter @immune/tests-e2e exec vitest run demo-b.test.ts`.
-* C runs `pnpm --filter @immune/tests-e2e exec vitest run demo-c.test.ts`.
-* M runs `pnpm --filter @immune/mcp-server test` with a test control-plane transport.
-* D runs `pnpm --filter @immune/appclone test`. Build the fixture with `pnpm --filter @immune/demo-app docker:build` first. Confirm Docker cases actually execute.
+* A runs `pnpm --filter @fence/tests-e2e exec vitest run demo-a.test.ts`.
+* B runs `pnpm --filter @fence/tests-e2e exec vitest run demo-b.test.ts`.
+* C runs `pnpm --filter @fence/tests-e2e exec vitest run demo-c.test.ts`.
+* M runs `pnpm --filter @fence/mcp-server test` with a test control-plane transport.
+* D runs `pnpm --filter @fence/appclone test`. Build the fixture with `pnpm --filter @fence/demo-app docker:build` first. Confirm Docker cases actually execute.
 
 ## Demo A · replayed advisory
 

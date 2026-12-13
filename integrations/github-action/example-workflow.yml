@@ -1,5 +1,5 @@
-# Copy to .github/workflows/immune-inventory.yml in the repository you want to inventory.
-name: Immune code inventory
+# Copy to .github/workflows/fence-inventory.yml in the repository you want to inventory.
+name: Fence code inventory
 
 on:
   pull_request:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: immune-inventory-${{ github.ref }}
+  group: fence-inventory-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,12 +26,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Replace OWNER/REPO and the SHA with the Immune repository and the release commit you reviewed.
+      # Replace OWNER/REPO and the SHA with the Fence repository and the release commit you reviewed.
       - uses: OWNER/REPO/integrations/github-action@0000000000000000000000000000000000000000
         with:
-          control-plane-url: ${{ vars.IMMUNE_CONTROL_PLANE_URL }}
-          application-id: ${{ vars.IMMUNE_APP_ID }}
+          control-plane-url: ${{ vars.FENCE_CONTROL_PLANE_URL }}
+          application-id: ${{ vars.FENCE_APP_ID }}
           # Empty on pull requests from forks: the action then scans and reports, and skips publishing.
-          api-key: ${{ secrets.IMMUNE_API_KEY }}
+          api-key: ${{ secrets.FENCE_API_KEY }}
           working-directory: .
           soft-fail: "false"

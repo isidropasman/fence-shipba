@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { integrations } from "@immune/db/schema";
+import { integrations } from "@fence/db/schema";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { postShadowReports, RULE_ACTIONS, SIMULATION_MS } from "../src/services/slack-rules";
@@ -14,7 +14,7 @@ let vercel: FakeVercel;
 beforeAll(async () => {
   vercel = await startFakeVercel(TOKEN, "prj_demo");
   h = await createHarness({ externalFetch: vercel.fetch });
-  const where = and(eq(integrations.tenantId, h.a.IMMUNE_TENANT_ID), eq(integrations.provider, "slack"));
+  const where = and(eq(integrations.tenantId, h.a.FENCE_TENANT_ID), eq(integrations.provider, "slack"));
   const [row] = await h.db.db.select().from(integrations).where(where);
   if (!row) throw new Error("seed has no slack integration");
   await h.db.db.update(integrations).set({ config: { ...row.config, approverSlackUserIds: APPROVER } }).where(where);
@@ -24,7 +24,7 @@ afterAll(async () => {
   await vercel.close();
 });
 
-const user = () => h.a.IMMUNE_USER_TOKEN;
+const user = () => h.a.FENCE_USER_TOKEN;
 
 interface Outbox {
   approvalId: string | null;
@@ -33,7 +33,7 @@ interface Outbox {
 }
 
 async function submitted(title: string): Promise<{ policyId: string; approvalId: string }> {
-  const created = await h.call(user(), "POST", "/v1/policies", { applicationId: h.a.IMMUNE_APP_ID, proposal: proposal({ title, scope: { routes: [`/${title.replace(/\W+/g, "-").toLowerCase()}`], methods: ["GET"] } }) });
+  const created = await h.call(user(), "POST", "/v1/policies", { applicationId: h.a.FENCE_APP_ID, proposal: proposal({ title, scope: { routes: [`/${title.replace(/\W+/g, "-").toLowerCase()}`], methods: ["GET"] } }) });
   await h.call(user(), "POST", `/v1/policies/${created.body.id}/validate`);
   const res = await h.call(user(), "POST", `/v1/policies/${created.body.id}/submit`, {});
   return { policyId: created.body.id, approvalId: res.body.approval.id };
@@ -47,7 +47,7 @@ async function buttonValue(approvalId: string, actionId: string): Promise<string
   throw new Error(`no ${actionId} button was posted for ${approvalId}`);
 }
 
-function click(actionId: string, value: string, slackUser = APPROVER, secret = h.a.IMMUNE_SLACK_SIGNING_SECRET) {
+function click(actionId: string, value: string, slackUser = APPROVER, secret = h.a.FENCE_SLACK_SIGNING_SECRET) {
   const raw = new URLSearchParams({ payload: JSON.stringify({ user: { id: slackUser }, actions: [{ action_id: actionId, value }] }) }).toString();
   const ts = String(Math.floor(h.clock.now / 1000));
   const signature = `v0=${createHmac("sha256", secret).update(`v0:${ts}:${raw}`).digest("hex")}`;
@@ -75,7 +75,7 @@ describe("rule proposals in Slack", () => {
     expect(await status(policyId)).toBe("SHADOW");
 
     const record = (i: number) => ({ timestamp: h.clock.now + 1000 + i, requestId: `sim-${i}`, hook: "request", policyId, policyRevision: 1, category: "application", action: "deny", mode: "shadow", enforced: false, method: "GET", normalizedRoute: "/simulate-me", sessionId: `s-${i % 2}` });
-    const sent = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: h.a.IMMUNE_APP_ID, sentAt: h.clock.now, events: [], enforcement: [record(0), record(1), record(2)], droppedEvents: 0, endpoints: [] });
+    const sent = await h.call(h.a.FENCE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: h.a.FENCE_APP_ID, sentAt: h.clock.now, events: [], enforcement: [record(0), record(1), record(2)], droppedEvents: 0, endpoints: [] });
     expect(sent.status).toBe(202);
 
     expect(await postShadowReports(h.cp.ctx)).toBe(0);
@@ -105,16 +105,16 @@ describe("rule proposals in Slack", () => {
   });
 
   it("Approve with a firewall connected asks in Slack before deploying to the edge", async () => {
-    const connected = await h.call(user(), "POST", "/v1/integrations/vercel/connect", { config: { token: TOKEN, projectId: "prj_demo", applicationId: h.a.IMMUNE_APP_ID } });
+    const connected = await h.call(user(), "POST", "/v1/integrations/vercel/connect", { config: { token: TOKEN, projectId: "prj_demo", applicationId: h.a.FENCE_APP_ID } });
     expect(connected.status).toBe(200);
-    const rules = () => vercel.rules.filter((r) => String(r.name).startsWith("immune-"));
+    const rules = () => vercel.rules.filter((r) => String(r.name).startsWith("fence-"));
     const { policyId, approvalId } = await submitted("Edge me");
     const res = await click(RULE_ACTIONS.approve, await buttonValue(approvalId, RULE_ACTIONS.approve));
     expect(res.json().text).toContain("vercel firewall: waiting for its own approval");
     expect(rules()).toHaveLength(0);
     const edge = (await h.call(user(), "GET", `/v1/policies/${policyId}`)).body.external[0];
     expect(edge).toMatchObject({ provider: "vercel", status: "pending-approval" });
-    await click("immune.approval.approve", await buttonValue(edge.approvalId, "immune.approval.approve"));
+    await click("fence.approval.approve", await buttonValue(edge.approvalId, "fence.approval.approve"));
     const deadline = Date.now() + 3000;
     while (rules().length === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
     expect(rules()).toHaveLength(1);
@@ -123,8 +123,8 @@ describe("rule proposals in Slack", () => {
   it("refuses unknown action ids, forged signatures and non-approvers", async () => {
     const { policyId, approvalId } = await submitted("Leave me alone");
     const value = await buttonValue(approvalId, RULE_ACTIONS.approve);
-    expect((await click("immune.rule.nonsense", value)).statusCode).toBe(400);
-    expect((await click("immune.rule.view", value)).statusCode).toBe(200);
+    expect((await click("fence.rule.nonsense", value)).statusCode).toBe(400);
+    expect((await click("fence.rule.view", value)).statusCode).toBe(200);
     expect((await click(RULE_ACTIONS.approve, value, APPROVER, "wrong-secret")).statusCode).toBe(401);
     expect((await click(RULE_ACTIONS.approve, value, "U_STRANGER")).json()).toMatchObject({ ok: false });
     expect(await status(policyId)).toBe("PENDING_APPROVAL");

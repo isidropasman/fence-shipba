@@ -8,12 +8,12 @@ Categorías: **LIVE** = corrió contra un servicio externo real · **E2E LOCAL**
 
 | Capacidad | Estado | Evidencia |
 |---|---|---|
-| Agente: preload CJS (`--require @immune/node/register`) | E2E LOCAL | `apps/demo-app/src/launch.ts:53`; :4202 vivo reporta `agent.registered: true`, bundle rev. 15; Demo A paso 7 pasa |
+| Agente: preload CJS (`--require @fence/node/register`) | E2E LOCAL | `apps/demo-app/src/launch.ts:53`; :4202 vivo reporta `agent.registered: true`, bundle rev. 15; Demo A paso 7 pasa |
 | Agente: import ESM (`--import`) | UNIT | usado por `tests/performance/src/index.ts:119` y `examples/*/package.json`; no corrido por mí en e2e |
 | Agente: `initialize()` / middleware explícito | UNIT | `packages/node-agent/test/runtime.test.ts` (13 pasan) |
 | Telemetría + descubrimiento de endpoints | E2E LOCAL | `control-plane.test.ts` "stores events and endpoints"; `tests/security` "no Authorization, Cookie or password value reaches the control plane" pasa contra el stack vivo |
 | Inventario desde el proceso | E2E LOCAL | Demo A paso 2 pasa |
-| Import de lockfile/SBOM | PARCIAL | ruta `POST /v1/inventory/import` (`routes/apps.ts:252`) sólo package-lock/cyclonedx/dependencies; `@immune/application-inventory` (pnpm, yarn) testeado pero no conectado |
+| Import de lockfile/SBOM | PARCIAL | ruta `POST /v1/inventory/import` (`routes/apps.ts:252`) sólo package-lock/cyclonedx/dependencies; `@fence/application-inventory` (pnpm, yarn) testeado pero no conectado |
 | Bundles firmados, distribución y acks | E2E LOCAL | `control-plane.test.ts` "serves a signed bundle…"; agente vivo en rev. 15. Demo A paso 6 (espera del ack) dio timeout a 5 s |
 | Last-known-good y rotación de claves | UNIT | `packages/security/test/bundle.test.ts`, `node-agent/test/runtime.test.ts`, `control-plane.test.ts` "rotates signing keys…" |
 | Motor de políticas local + hooks | E2E LOCAL (request) / UNIT (identity, operation) | `policy-engine/test/engine.test.ts` (9); hook request probado en Demo A 7; identity/operation no llegaron a probarse e2e (Demo B 7+8 falla) |
@@ -57,7 +57,7 @@ Categorías: **LIVE** = corrió contra un servicio externo real · **E2E LOCAL**
 
 ## Qué falta
 
-Ordenado por importancia para la dirección nueva: Immune como intermediario sobre el firewall que el cliente ya tiene. Las horas son estimaciones gruesas de un dev con agentes, no compromisos.
+Ordenado por importancia para la dirección nueva: Fence como intermediario sobre el firewall que el cliente ya tiene. Las horas son estimaciones gruesas de un dev con agentes, no compromisos.
 
 ### 1. Que aprobar una regla la cree en el firewall del cliente — **FALTA el cableado** (8–12 h)
 Es el corazón de la dirección y hoy no existe en producto. **Existe:** `VercelEnforcer` y `CloudflareEnforcer` con `validatePolicy / deployPolicy / reconcile / rollbackPolicy`, Vercel probado en vivo. **Falta:** que el control plane los use. Credenciales de firewall por tenant (tabla `integrations` ya existe), elegir target por política (agente vs. borde), llamar `deployPolicy` al pasar a ENFORCING y `rollbackPolicy` al revocar/restaurar, estado de sync y reconciliación periódica en el worker, mostrarlo en el dashboard.

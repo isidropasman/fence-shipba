@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseCidr } from "@immune/log-drain/ip";
+import { parseCidr } from "@fence/log-drain/ip";
 import { type ArmOptions, type ArmRun, runArm } from "./arm";
 import { type CompareResult, type SeededRule, renderCompareReport } from "./compare-report";
 import { composeDown, composeRecreate, waitForHttp } from "./docker";
@@ -111,9 +111,9 @@ function seedInto(rules: EdgeRuleSet, seeded: readonly SeededRule[]): void {
   for (const rule of seeded) {
     if (rule.kind === "cidr-deny") {
       const cidr = parseCidr(rule.value);
-      if (cidr !== undefined) rules.cidrs.push({ id: `immune.cidr:${rule.value}`, cidr });
+      if (cidr !== undefined) rules.cidrs.push({ id: `fence.cidr:${rule.value}`, cidr });
     } else if (rule.kind === "user-agent-deny") {
-      rules.userAgents.push({ id: `immune.user-agent:${rule.value}`, contains: rule.value });
+      rules.userAgents.push({ id: `fence.user-agent:${rule.value}`, contains: rule.value });
     } else {
       rules.headers.push({ id: LAB_HEADER_RULE_ID, ...CVE_NEXT_RESUME_HEADER });
     }

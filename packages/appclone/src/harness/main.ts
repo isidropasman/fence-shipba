@@ -192,9 +192,9 @@ async function main(): Promise<void> {
     if (plan.agent) {
       result.agent.requested = true;
       standIn = await startControlPlaneStandIn(plan.agent, result);
-      env.IMMUNE_CONTROL_PLANE_URL = `http://127.0.0.1:${plan.agent.stubPort}`;
-      env.IMMUNE_API_KEY = plan.agent.apiKey;
-      env.IMMUNE_APP_ID = plan.agent.applicationId;
+      env.FENCE_CONTROL_PLANE_URL = `http://127.0.0.1:${plan.agent.stubPort}`;
+      env.FENCE_API_KEY = plan.agent.apiKey;
+      env.FENCE_APP_ID = plan.agent.applicationId;
       env.NODE_OPTIONS = plan.agent.nodeOptions;
     }
     const [command, ...args] = plan.app.command;

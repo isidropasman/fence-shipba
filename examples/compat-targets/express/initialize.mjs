@@ -1,5 +1,5 @@
-const { immune } = await import("@immune/node");
-await immune.initialize({
+const { fence } = await import("@fence/node");
+await fence.initialize({
   apiKey: process.env.COMPAT_API_KEY,
   applicationId: process.env.COMPAT_APP_ID,
   controlPlaneUrl: process.env.COMPAT_CONTROL_PLANE_URL,

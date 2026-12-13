@@ -1,5 +1,5 @@
 {
-  "name": "@immune/log-drain",
+  "name": "@fence/log-drain",
   "version": "0.1.0",
   "private": true,
   "type": "module",

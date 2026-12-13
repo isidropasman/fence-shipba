@@ -1,7 +1,7 @@
-import type { Queryable } from "@immune/db";
-import { newId } from "@immune/db";
-import { ruleFeedback } from "@immune/db/schema";
-import type { ConditionNode, Policy } from "@immune/policy-schema";
+import type { Queryable } from "@fence/db";
+import { newId } from "@fence/db";
+import { ruleFeedback } from "@fence/db/schema";
+import type { ConditionNode, Policy } from "@fence/policy-schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { Actor, Ctx } from "../core";
 

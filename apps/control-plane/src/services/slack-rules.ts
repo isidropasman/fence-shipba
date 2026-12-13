@@ -1,5 +1,5 @@
-import { approvals, auditEvents, enforcementRecords } from "@immune/db/schema";
-import type { Policy } from "@immune/policy-schema";
+import { approvals, auditEvents, enforcementRecords } from "@fence/db/schema";
+import type { Policy } from "@fence/policy-schema";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { type Actor, audit, type Ctx, fail, lockApp, notFound, type R, SYSTEM, txResult } from "../core";
 import { afterPolicyChange, externalOf } from "./external-enforcement";
@@ -10,18 +10,18 @@ type Tx = Parameters<Parameters<Ctx["db"]["transaction"]>[0]>[0];
 
 /** Buttons of the rule proposal flow. The interactions route refuses any action id that is not listed here or generic. */
 export const RULE_ACTIONS = {
-  approve: "immune.rule.approve",
-  simulate: "immune.rule.simulate",
-  reject: "immune.rule.reject",
-  rejectExpected: "immune.rule.reject.expected",
-  rejectWrong: "immune.rule.reject.wrong",
-  rejectLater: "immune.rule.reject.later",
-  activate: "immune.rule.activate",
-  discard: "immune.rule.discard",
+  approve: "fence.rule.approve",
+  simulate: "fence.rule.simulate",
+  reject: "fence.rule.reject",
+  rejectExpected: "fence.rule.reject.expected",
+  rejectWrong: "fence.rule.reject.wrong",
+  rejectLater: "fence.rule.reject.later",
+  activate: "fence.rule.activate",
+  discard: "fence.rule.discard",
 } as const;
 /** Slack sends an interaction for URL buttons too; the route acknowledges these and does nothing. */
-export const RULE_LINK_ACTIONS: ReadonlySet<string> = new Set(["immune.rule.exception", "immune.rule.view"]);
-const GENERIC = { approve: "immune.approval.approve", reject: "immune.approval.reject" } as const;
+export const RULE_LINK_ACTIONS: ReadonlySet<string> = new Set(["fence.rule.exception", "fence.rule.view"]);
+const GENERIC = { approve: "fence.approval.approve", reject: "fence.approval.reject" } as const;
 const RULE_ACTION_IDS: ReadonlySet<string> = new Set(Object.values(RULE_ACTIONS));
 export const isRuleAction = (actionId: string): boolean => RULE_ACTION_IDS.has(actionId);
 
@@ -48,7 +48,7 @@ function buttons(approval: ApprovalRow, list: Button[]) {
   const value = JSON.stringify({ approvalId: approval.id, actionHash: approval.actionHash, tenantId: approval.tenantId });
   return {
     type: "actions",
-    block_id: `immune.rule:${approval.id}`,
+    block_id: `fence.rule:${approval.id}`,
     elements: list.map((b) => ({
       type: "button",
       text: { type: "plain_text", text: b.text },
@@ -96,8 +96,8 @@ export async function postRuleProposal(ctx: Ctx, approval: ApprovalRow): Promise
       { text: "Simulate 48 h", actionId: RULE_ACTIONS.simulate },
       { text: "Reject", actionId: RULE_ACTIONS.reject, style: "danger" },
       // ponytail: free-text exceptions need a Slack modal; until then the dashboard's exception translator handles them.
-      { text: "Add exception", actionId: "immune.rule.exception", url: viewUrl },
-      { text: "View evidence", actionId: "immune.rule.view", url: viewUrl },
+      { text: "Add exception", actionId: "fence.rule.exception", url: viewUrl },
+      { text: "View evidence", actionId: "fence.rule.view", url: viewUrl },
     ]),
     context(`Bound to policy \`${policy.id}\` revision ${approval.policyRevision}. Without a decision nothing is applied; the request expires ${slackDate(approval.expiresAt)}.`),
   ]);
@@ -252,7 +252,7 @@ export async function postShadowReports(ctx: Ctx, afterMs = SIMULATION_MS): Prom
       buttons(approval, [
         { text: "Activate", actionId: RULE_ACTIONS.activate, style: "primary" },
         { text: "Discard", actionId: RULE_ACTIONS.discard, style: "danger" },
-        { text: "View evidence", actionId: "immune.rule.view", url: `${ctx.config.dashboardUrl}/policies/${policy.id}` },
+        { text: "View evidence", actionId: "fence.rule.view", url: `${ctx.config.dashboardUrl}/policies/${policy.id}` },
       ]),
     ]);
     posted++;

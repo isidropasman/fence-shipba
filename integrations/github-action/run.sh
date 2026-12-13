@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cli="${IMMUNE_ACTION_PATH:?}/dist/cli.cjs"
+cli="${FENCE_ACTION_PATH:?}/dist/cli.cjs"
 workspace="${GITHUB_WORKSPACE:?}"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 event="${GITHUB_EVENT_NAME:-}"
-soft_fail="${IMMUNE_SOFT_FAIL:-false}"
-subdir="${IMMUNE_WORKING_DIRECTORY:-.}"
+soft_fail="${FENCE_SOFT_FAIL:-false}"
+subdir="${FENCE_WORKING_DIRECTORY:-.}"
 empty_manifest='{"schemaVersion":1,"endpoints":[],"unresolved":[],"stats":{"filesScanned":0,"filesSkipped":0,"truncated":false}}'
 # GitHub rejects a step summary over 1 MiB.
 summary_budget=900000
 
-work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/immune-inventory.XXXXXX")"
+work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/fence-inventory.XXXXXX")"
 repo_root=""
 
 cleanup() {
@@ -29,10 +29,10 @@ one_line() {
 
 give_up() {
   if [ "$soft_fail" = "true" ]; then
-    echo "::warning title=Immune code inventory::$(one_line "$1") (ignored: soft-fail)"
+    echo "::warning title=Fence code inventory::$(one_line "$1") (ignored: soft-fail)"
     exit 0
   fi
-  echo "::error title=Immune code inventory::$(one_line "$1")"
+  echo "::error title=Fence code inventory::$(one_line "$1")"
   exit 1
 }
 
@@ -64,7 +64,7 @@ append_summary() {
 }
 
 command -v node >/dev/null 2>&1 || give_up "node is not on PATH; the action needs Node.js 20 or newer"
-[ -f "$cli" ] || give_up "dist/cli.cjs is missing from the action; build it with: pnpm --filter @immune/repo-inventory build:action"
+[ -f "$cli" ] || give_up "dist/cli.cjs is missing from the action; build it with: pnpm --filter @fence/repo-inventory build:action"
 
 case "$subdir" in
   /* | .. | ../* | */.. | */../*) give_up "working-directory must be a relative path inside the workspace" ;;
@@ -80,7 +80,7 @@ scan_line="$(cat "$work/scan.log")"
 echo "$scan_line"
 
 {
-  echo "## Immune code inventory"
+  echo "## Fence code inventory"
   echo
   echo "$scan_line"
   echo
@@ -94,8 +94,8 @@ fi
 
 base_sha=""
 case "$event" in
-  pull_request | pull_request_target) base_sha="${IMMUNE_BASE_SHA:-}" ;;
-  push) base_sha="${IMMUNE_BEFORE_SHA:-}" ;;
+  pull_request | pull_request_target) base_sha="${FENCE_BASE_SHA:-}" ;;
+  push) base_sha="${FENCE_BEFORE_SHA:-}" ;;
 esac
 
 diff_file=""
@@ -126,12 +126,12 @@ if [ -z "$diff_file" ] && [ "$event" != "push" ]; then
   } >>"$summary"
 fi
 
-if [ "$event" != "push" ] || [ "${GITHUB_REF:-}" != "refs/heads/${IMMUNE_DEFAULT_BRANCH:-}" ]; then
+if [ "$event" != "push" ] || [ "${GITHUB_REF:-}" != "refs/heads/${FENCE_DEFAULT_BRANCH:-}" ]; then
   exit 0
 fi
 
-if [ -z "${IMMUNE_API_KEY:-}" ]; then
-  echo "::warning title=Immune code inventory::api-key is empty; the inventory was not published"
+if [ -z "${FENCE_API_KEY:-}" ]; then
+  echo "::warning title=Fence code inventory::api-key is empty; the inventory was not published"
   echo "Not published: \`api-key\` is empty." >>"$summary"
   exit 0
 fi

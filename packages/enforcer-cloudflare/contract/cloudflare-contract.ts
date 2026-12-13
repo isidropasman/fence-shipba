@@ -13,12 +13,12 @@ export const CLOUDFLARE_ENTRYPOINT_FIELDS: readonly FieldSpec[] = [
   { path: "result.id", kinds: ["string"], use: "required", purpose: "builds /rulesets/{id}/rules for create, update and delete" },
   { path: "result.rules", kinds: ["array"], use: "optional", purpose: "where the rule owned by a policy is looked up; absent means empty" },
   { path: "result.rules[].id", kinds: ["string"], use: "required", purpose: "resourceId of the receipt; target of PATCH and DELETE" },
-  { path: "result.rules[].ref", kinds: ["string"], use: "optional", purpose: "ownership: equals immune:<policyId>" },
+  { path: "result.rules[].ref", kinds: ["string"], use: "optional", purpose: "ownership: equals fence:<policyId>" },
   {
     path: "result.rules[].description",
     kinds: ["string"],
     use: "optional",
-    purpose: "ownership marker immune:<revision>:<digest>; required on rules we own",
+    purpose: "ownership marker fence:<revision>:<digest>; required on rules we own",
   },
   { path: "result.rules[].enabled", kinds: ["boolean"], use: "optional", purpose: "enabled === false reads as drifted" },
   { path: "result.rules[].expression", kinds: ["string"], use: "optional", purpose: "digest of the expression; required on rules we own" },
@@ -48,17 +48,17 @@ export const CLOUDFLARE_ENTRYPOINT_FIELDS: readonly FieldSpec[] = [
 ];
 
 /**
- * What `inspect` needs from a rule whose ref is `immune:…`. `action_parameters` is left out on purpose:
+ * What `inspect` needs from a rule whose ref is `fence:…`. `action_parameters` is left out on purpose:
  * its presence makes the rule read as drifted, so it surfaces here as an unknown field.
  */
 export const CLOUDFLARE_OWNED_RULE_FIELDS: readonly FieldSpec[] = [
-  { path: "description", kinds: ["string"], use: "required", purpose: "immune:<revision>:<digest> marker" },
+  { path: "description", kinds: ["string"], use: "required", purpose: "fence:<revision>:<digest> marker" },
   { path: "expression", kinds: ["string"], use: "required", purpose: "hashed and compared with the marker" },
   { path: "action", kinds: ["string"], use: "required", purpose: 'must be "block"' },
   { path: "enabled", kinds: ["boolean"], use: "optional", purpose: "false reads as drifted" },
 ];
 
-export const CLOUDFLARE_OWNED_PREFIX = "immune:";
+export const CLOUDFLARE_OWNED_PREFIX = "fence:";
 const SENTINEL_POLICY = "contract-sentinel";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

@@ -1,12 +1,12 @@
 import type { ServerResponse } from "node:http";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { createDb, type DbHandle } from "@immune/db";
-import { approvals, integrations } from "@immune/db/schema";
+import { createDb, type DbHandle } from "@fence/db";
+import { approvals, integrations } from "@fence/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import { Redis } from "ioredis";
 import pino, { type Logger } from "pino";
-import { ok } from "@immune/shared-types";
+import { ok } from "@fence/shared-types";
 import { z } from "zod";
 import { loadLocalGeoResolver } from "./adapters/geo.local-adapter";
 import { createSlackNotifier, slackSettings } from "./adapters/slack";
@@ -63,7 +63,7 @@ function connectRedis(url: string | null, log: Logger): { pub: Redis; sub: Redis
 }
 
 const SlackUser = z.object({ user: z.object({ id: z.string() }), actions: z.array(z.object({ action_id: z.string(), value: z.string().optional() })).min(1), response_url: z.string().max(2000).optional(), message: z.object({ blocks: z.array(z.unknown()).max(50).optional() }).optional() });
-const GENERIC_DECISIONS: Record<string, "approved" | "rejected" | undefined> = { "immune.approval.approve": "approved", [SLACK_APPROVE_ACTIVATE]: "approved", "immune.approval.reject": "rejected" };
+const GENERIC_DECISIONS: Record<string, "approved" | "rejected" | undefined> = { "fence.approval.approve": "approved", [SLACK_APPROVE_ACTIVATE]: "approved", "fence.approval.reject": "rejected" };
 const SlackValue = z.object({ approvalId: z.string(), actionHash: z.string().optional(), tenantId: z.string() });
 
 export interface Runtime {
@@ -126,7 +126,7 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
     reply.header("x-request-id", req.id);
   });
   app.addHook("onResponse", async (_req, reply) => {
-    const bucket = `immune_http_responses_total{class="${Math.floor(reply.statusCode / 100)}xx"}`;
+    const bucket = `fence_http_responses_total{class="${Math.floor(reply.statusCode / 100)}xx"}`;
     ctx.metrics.set(bucket, (ctx.metrics.get(bucket) ?? 0) + 1);
   });
   app.setNotFoundHandler((req, reply) => sendError(reply, req.id, { status: 404, code: "not_found", message: "route not found" }));
@@ -151,7 +151,7 @@ export async function buildControlPlane(options: BuildOptions = {}): Promise<Con
     return reply.status(postgres === "ok" ? 200 : 503).send({ status: postgres === "ok" ? "ready" : "not-ready", checks: { postgres, redis: redisState } });
   });
   app.get("/metrics", async (_req, reply) => {
-    const lines = [`immune_uptime_seconds ${Math.round((Date.now() - started) / 1000)}`, `immune_redis_up ${runtime.redisReady() ? 1 : 0}`, ...[...ctx.metrics.entries()].sort().map(([k, v]) => `${k} ${v}`)];
+    const lines = [`fence_uptime_seconds ${Math.round((Date.now() - started) / 1000)}`, `fence_redis_up ${runtime.redisReady() ? 1 : 0}`, ...[...ctx.metrics.entries()].sort().map(([k, v]) => `${k} ${v}`)];
     return reply.type("text/plain; version=0.0.4").send(`${lines.join("\n")}\n`);
   });
 

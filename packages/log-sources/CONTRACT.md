@@ -24,7 +24,7 @@ del evento usan los nombres estándar de Datadog, que son los del mapeo default.
 ## Tests de contrato
 
 ```sh
-pnpm --filter @immune/log-sources test
+pnpm --filter @fence/log-sources test
 ```
 
 Por cada campo `required` de la lista se borra el campo del fixture y se exige que el evento no pueda
@@ -48,7 +48,7 @@ DD_API_KEY=... DD_APP_KEY=... DD_SITE=datadoghq.com npx tsx scripts/datadog-cont
 
 Opcionales: `DD_CANARY_QUERY` (default `*`) y `DD_CANARY_WINDOW_MINUTES` (default 1440, máximo 43200).
 Para ejercitar también el mapeo default conviene apuntar a logs HTTP, por ejemplo los que deja
-`pnpm datadog:seed`: `DD_CANARY_QUERY='immune_synthetic:true' DD_CANARY_WINDOW_MINUTES=180`.
+`pnpm datadog:seed`: `DD_CANARY_QUERY='fence_synthetic:true' DD_CANARY_WINDOW_MINUTES=180`.
 
 Correrlo con `npx tsx` desde el paquete: `pnpm --filter … exec` convierte cualquier código de salida en 1.
 

@@ -1,4 +1,4 @@
-import { ApiErrorSchema, type Page, type Result, err, ok } from "@immune/shared-types";
+import { ApiErrorSchema, type Page, type Result, err, ok } from "@fence/shared-types";
 import { z } from "zod";
 import { getEnv } from "./env";
 
@@ -22,7 +22,7 @@ export async function cpRequest(pathAndQuery: string, init?: RequestInit): Promi
   if (!env.userToken) {
     return err({
       kind: "not-configured",
-      message: "IMMUNE_USER_TOKEN not found. Run `pnpm seed` to create .env.generated at the repo root, then reload.",
+      message: "FENCE_USER_TOKEN not found. Run `pnpm seed` to create .env.generated at the repo root, then reload.",
     });
   }
   const headers = new Headers(init?.headers);

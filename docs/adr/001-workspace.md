@@ -6,7 +6,7 @@ The schema, compiler and API evolve together. Consumers in customer processes ca
 
 ## Decision
 
-Use strict TypeScript and pnpm workspaces. Internal packages expose source. Build @immune/node with separate require/import entries for the root and register, as declared in packages/node-agent/package.json.
+Use strict TypeScript and pnpm workspaces. Internal packages expose source. Build @fence/node with separate require/import entries for the root and register, as declared in packages/node-agent/package.json.
 
 ## Consequences
 

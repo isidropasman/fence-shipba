@@ -57,7 +57,7 @@ export const DEFAULT_AUTH_IDENTIFIERS = [
 
 export const DEFAULT_PUBLIC_IDENTIFIERS = ["allowAnonymous", "publicRoute", "isPublic", "noAuth", "skipAuth"];
 
-export const PUBLIC_COMMENT_MARKER = "@immune-public";
+export const PUBLIC_COMMENT_MARKER = "@fence-public";
 
 const MULTER_METHODS = new Set(["single", "array", "fields", "any", "none"]);
 
@@ -143,7 +143,7 @@ export function resolveHandler(
   return { fn: undefined, wrappers };
 }
 
-/** `@immune-public` in the comment right above a route registration or handler export. */
+/** `@fence-public` in the comment right above a route registration or handler export. */
 export function publicComment(mod: SourceModule, node: ts.Node): string | undefined {
   let statement = node;
   while (statement.parent && !ts.isSourceFile(statement.parent) && !ts.isBlock(statement.parent)) {

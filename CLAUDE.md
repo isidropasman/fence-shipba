@@ -1,15 +1,15 @@
-# Immune — autonomous adaptive application security
+# Fence — autonomous adaptive application security
 
 Spec completa: `docs/SPEC.md`. Contratos entre paquetes: `docs/architecture/CONTRACTS.md` (leer antes de tocar nada).
 
 ## Stack
-- pnpm workspaces, TypeScript strict, Node >= 20 (dev en 22). ESM. Los paquetes exportan fuente TS (`main: ./src/index.ts`); apps corren con `tsx`. Sólo `@immune/node` (packages/node-agent) se buildea a dist (CJS + ESM) porque se publica.
+- pnpm workspaces, TypeScript strict, Node >= 20 (dev en 22). ESM. Los paquetes exportan fuente TS (`main: ./src/index.ts`); apps corren con `tsx`. Sólo `@fence/node` (packages/node-agent) se buildea a dist (CJS + ESM) porque se publica.
 - Postgres 16 + Redis 7 por `docker compose` (puertos 55480 / 56380). Drizzle ORM + migraciones SQL en `infrastructure/migrations`.
 - Fastify (control-plane :4100), Next.js App Router (dashboard :4000), Vitest, Biome, zod 3.
 
 ## Comandos
 - `pnpm install` · `pnpm infra:up` · `pnpm typecheck` · `pnpm test` · `pnpm lint`
-- Un paquete: `pnpm --filter @immune/<pkg> test|typecheck`
+- Un paquete: `pnpm --filter @fence/<pkg> test|typecheck`
 
 ## Reglas
 - Sin `any` (usar `unknown` + guards). Errores de dominio como `Result` (`{ok:true,value}|{ok:false,error}`), `throw` sólo para errores de programación. En bordes con libs que tiran: try/catch ahí y convertir a Result.

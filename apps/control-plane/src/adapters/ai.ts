@@ -1,4 +1,4 @@
-import { AnthropicProvider, Workflow, type Budget } from "@immune/ai";
+import { AnthropicProvider, Workflow, type Budget } from "@fence/ai";
 
 /**
  * One workflow per tenant: the budget is cumulative within the tenant only, so one tenant cannot drain another's AI
@@ -12,11 +12,11 @@ const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" &
 
 function budget(): Budget {
   return {
-    tokens: num(process.env.IMMUNE_AI_BUDGET_TOKENS, 1_000_000),
-    usd: num(process.env.IMMUNE_AI_BUDGET_USD, 20),
-    // Pricing class of the default model (claude-sonnet-4-5); keep both in sync when overriding IMMUNE_AI_MODEL.
-    inputUsdPerMillion: num(process.env.IMMUNE_AI_INPUT_USD_PER_MTOK, 3),
-    outputUsdPerMillion: num(process.env.IMMUNE_AI_OUTPUT_USD_PER_MTOK, 15),
+    tokens: num(process.env.FENCE_AI_BUDGET_TOKENS, 1_000_000),
+    usd: num(process.env.FENCE_AI_BUDGET_USD, 20),
+    // Pricing class of the default model (claude-sonnet-4-5); keep both in sync when overriding FENCE_AI_MODEL.
+    inputUsdPerMillion: num(process.env.FENCE_AI_INPUT_USD_PER_MTOK, 3),
+    outputUsdPerMillion: num(process.env.FENCE_AI_OUTPUT_USD_PER_MTOK, 15),
   };
 }
 
@@ -29,11 +29,11 @@ export function mitigationWorkflow(tenantId: string): Workflow {
     return existing;
   }
   const workflow = new Workflow(`tenant:${tenantId}`, new AnthropicProvider(
-    process.env.IMMUNE_AI_MODEL || "claude-sonnet-4-5",
+    process.env.FENCE_AI_MODEL || "claude-sonnet-4-5",
     process.env.ANTHROPIC_API_KEY,
     undefined,
     process.env.ANTHROPIC_AUTH_TOKEN,
-    (message) => console.error(`[immune-ai] ${message}`),
+    (message) => console.error(`[fence-ai] ${message}`),
   ), budget());
   if (workflows.size >= WORKFLOW_CACHE_MAX) workflows.delete(workflows.keys().next().value!);
   workflows.set(tenantId, workflow);

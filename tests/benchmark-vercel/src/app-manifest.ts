@@ -8,7 +8,7 @@ export interface EndpointSpec {
 
 /**
  * Endpoints of examples/vercel-edge-target, kept as data. This is the stand-in for the output of
- * `@immune/repo-inventory`: once that package exists, build this list from its inventory of the example
+ * `@fence/repo-inventory`: once that package exists, build this list from its inventory of the example
  * instead of maintaining it by hand.
  */
 export const APP_MANIFEST: readonly EndpointSpec[] = [

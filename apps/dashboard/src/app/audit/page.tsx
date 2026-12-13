@@ -1,4 +1,4 @@
-import type { AuditEvent } from "@immune/shared-types";
+import type { AuditEvent } from "@fence/shared-types";
 import { Badge, Empty, Failure, Mono, PageHeader, Time } from "@/components/ui";
 import { getAppContext } from "@/lib/app-context";
 import { cpList } from "@/lib/cp";

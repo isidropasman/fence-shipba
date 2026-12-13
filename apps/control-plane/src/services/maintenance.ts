@@ -1,5 +1,5 @@
-import { applications, approvals, auditEvents, authorityUses, behavioralEvents, enforcementRecords, idempotencyKeys, incidents, slackOutbox, verificationJobs } from "@immune/db/schema";
-import type { Incident, VerificationJob } from "@immune/shared-types";
+import { applications, approvals, auditEvents, authorityUses, behavioralEvents, enforcementRecords, idempotencyKeys, incidents, slackOutbox, verificationJobs } from "@fence/db/schema";
+import type { Incident, VerificationJob } from "@fence/shared-types";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { audit, type Ctx, SYSTEM } from "../core";
 import { PgIncidentStore, timeline } from "./incidents";

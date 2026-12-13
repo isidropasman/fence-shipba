@@ -1,5 +1,5 @@
-import { createRuntime, type Runtime } from "@immune/control-plane";
-import { createScratchDatabase } from "@immune/db/migrate";
+import { createRuntime, type Runtime } from "@fence/control-plane";
+import { createScratchDatabase } from "@fence/db/migrate";
 import { Queue, QueueEvents } from "bullmq";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

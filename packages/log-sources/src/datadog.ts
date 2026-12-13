@@ -1,4 +1,4 @@
-import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
+import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
 import { z } from "zod";
 import {
   type DatadogError,

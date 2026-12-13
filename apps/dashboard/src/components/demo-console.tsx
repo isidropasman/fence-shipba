@@ -1,7 +1,7 @@
 "use client";
 
-import type { Policy } from "@immune/policy-schema";
-import type { Incident, IncidentTimelineEntry, VerificationJob } from "@immune/shared-types";
+import type { Policy } from "@fence/policy-schema";
+import type { Incident, IncidentTimelineEntry, VerificationJob } from "@fence/shared-types";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callControlPlane } from "@/lib/browser-api";
@@ -46,7 +46,7 @@ const SCENARIOS: Scenario[] = [
     label: "Exploit a known vulnerable dependency",
     plain: "Sends the request documented in a public advisory for lodash 4.17.11 (CVE-2019-10744) to PUT /settings.",
     verdict: (r) => {
-      if (bool(r, "blockedByImmune")) return { tone: "ok", headline: "Blocked before it reached the application", detail: `HTTP ${num(r, "httpStatus") ?? "?"} · application state unchanged.` };
+      if (bool(r, "blockedByFence")) return { tone: "ok", headline: "Blocked before it reached the application", detail: `HTTP ${num(r, "httpStatus") ?? "?"} · application state unchanged.` };
       if (bool(r, "reproduced")) return { tone: "danger", headline: "Attack succeeded — application state was tampered with", detail: `HTTP ${num(r, "httpStatus") ?? "?"} · the marker property is now set on every object.` };
       return { tone: "warn", headline: "Not blocked, and not reproduced", detail: `HTTP ${num(r, "httpStatus") ?? "?"} · the marker did not change.` };
     },
@@ -71,7 +71,7 @@ const SCENARIOS: Scenario[] = [
     plain: "An accountant of one tenant asks the export endpoint for another tenant’s invoices.",
     verdict: (r) => {
       const other = num(r, "unaffectedEndpointStatus");
-      if (bool(r, "blockedByImmune")) return { tone: "ok", headline: "Endpoint is quarantined — request refused", detail: `HTTP ${num(r, "httpStatus") ?? "?"}${str(r, "retryAfter") ? ` · retry-after ${str(r, "retryAfter")}` : ""} · other endpoints answer ${other ?? "?"}.` };
+      if (bool(r, "blockedByFence")) return { tone: "ok", headline: "Endpoint is quarantined — request refused", detail: `HTTP ${num(r, "httpStatus") ?? "?"}${str(r, "retryAfter") ? ` · retry-after ${str(r, "retryAfter")}` : ""} · other endpoints answer ${other ?? "?"}.` };
       if (bool(r, "violated")) return { tone: "danger", headline: `${num(r, "disclosedRecords") ?? "Some"} records of another customer were disclosed`, detail: `HTTP ${num(r, "httpStatus") ?? "?"} · the tenant boundary was crossed.` };
       return { tone: "ok", headline: "Refused by the application itself", detail: `HTTP ${num(r, "httpStatus") ?? "?"} · this build enforces the tenant boundary.` };
     },
@@ -237,20 +237,20 @@ export function DemoConsole({ applicationId, controlPlaneError, unprotected, pro
   function appStatus(side: Side, url: { appUrl: string; controlUrl: string }) {
     const s = sides[side];
     if (!s.status) {
-      return <div className="callout warn"><h4>Demo instance is not running</h4><p>{s.statusError ?? "Checking…"} Start it with <span className="mono">pnpm --filter @immune/demo-app start</span> (control port {url.controlUrl.replace(/^https?:\/\//, "")}).</p></div>;
+      return <div className="callout warn"><h4>Demo instance is not running</h4><p>{s.statusError ?? "Checking…"} Start it with <span className="mono">pnpm --filter @fence/demo-app start</span> (control port {url.controlUrl.replace(/^https?:\/\//, "")}).</p></div>;
     }
     const app = rec(s.status.app);
-    const immune = rec(s.status.immune);
+    const fence = rec(s.status.fence);
     const counters = rec(s.status.counters);
     const marker = rec(s.status.marker);
-    const loaded = immune.loaded === true;
+    const loaded = fence.loaded === true;
     const disclosed = num(counters, "crossTenantRecordsDisclosed") ?? 0;
     return (
       <dl className="kv" style={{ gridTemplateColumns: "170px minmax(0,1fr)" }}>
         <dt>Application</dt><dd><span className="mono">{str(app, "name")} {str(app, "appVersion")}</span> <a className="faint small" href={url.appUrl} target="_blank" rel="noreferrer">{url.appUrl.replace(/^https?:\/\//, "")} ↗</a></dd>
         <dt>Build</dt><dd className="mono">{str(app, "deploymentId")} · lodash {str(app, "lodashVersion")}{app.fixed === true ? " · fixed build" : ""}</dd>
-        <dt>Immune agent</dt><dd>{loaded ? <span className="badge ok">loaded in process</span> : <span className="badge">not loaded</span>}</dd>
-        <dt>Requests blocked</dt><dd className="mono">{num(counters, "blockedByImmune") ?? 0}</dd>
+        <dt>Fence agent</dt><dd>{loaded ? <span className="badge ok">loaded in process</span> : <span className="badge">not loaded</span>}</dd>
+        <dt>Requests blocked</dt><dd className="mono">{num(counters, "blockedByFence") ?? 0}</dd>
         <dt>App state tampered</dt><dd>{marker.polluted === true ? <span className="badge danger">yes — still polluted</span> : <span className="dim">no</span>}</dd>
         <dt>Records already disclosed</dt><dd>{disclosed > 0 ? <span className="badge danger">{disclosed} · blocking later does not undo this</span> : <span className="dim">0</span>}</dd>
       </dl>
@@ -282,7 +282,7 @@ export function DemoConsole({ applicationId, controlPlaneError, unprotected, pro
     const v = SCENARIOS[0]?.verdict(r.result);
     return v ? <span className={`outcome ${v.tone}`}>{v.headline}</span> : null;
   };
-  const noImmune = (what: string) => <span className="faint">None. Without Immune there is no {what}.</span>;
+  const noFence = (what: string) => <span className="faint">None. Without Fence there is no {what}.</span>;
   const quarantinedRoutes = cp.quarantines.flatMap((x) => (x.scope.routes ?? []).map((r) => ({ route: r, state: x.state })));
 
   return (
@@ -303,22 +303,22 @@ export function DemoConsole({ applicationId, controlPlaneError, unprotected, pro
       </div>
 
       <div className="split">
-        <div className="cell head"><h2>Without Immune</h2><span className="badge">unprotected</span></div>
-        <div className="cell head"><h2>With Immune</h2><span className="badge accent">protected</span></div>
+        <div className="cell head"><h2>Without Fence</h2><span className="badge">unprotected</span></div>
+        <div className="cell head"><h2>With Fence</h2><span className="badge accent">protected</span></div>
         <div className="cell"><div className="question">Application status</div>{appStatus("unprotected", unprotected)}</div>
         <div className="cell"><div className="question">Application status</div>{appStatus("protected", protectedApp)}</div>
         <div className="cell"><div className="question">What happened</div>{results("unprotected")}</div>
         <div className="cell"><div className="question">What happened</div>{results("protected")}</div>
         <div className="cell"><div className="question">Legitimate workflow</div>{legit("unprotected")}</div>
         <div className="cell"><div className="question">Legitimate workflow</div>{legit("protected")}</div>
-        <div className="cell"><div className="question">Live security events</div>{noImmune("record of what was attempted")}</div>
+        <div className="cell"><div className="question">Live security events</div>{noFence("record of what was attempted")}</div>
         <div className="cell"><div className="row between"><div className="question">Live security events</div><span className="faint small row tight"><span className={`dot ${stream === "open" ? "ok" : stream === "connecting" ? "warn" : "danger"}`} />{stream === "open" ? "streaming" : stream === "connecting" ? "connecting" : "stream unavailable"}</span></div>
             {cp.error ? <span className="action-error">{cp.error}</span> : events.length === 0 ? <span className="faint">No events yet. They appear here the moment the agent enforces a policy or an incident changes.</span> : (
               <div className="feed" aria-live="polite">
                 {events.map((e) => { const d = describeEvent(e); return <div key={e.id} className="feed-row"><span className="faint">{fmtClock(e.at)}</span><span className={`outcome ${d.tone === "neutral" ? "" : d.tone}`}>{d.label}</span><span className="dim" style={{ overflowWrap: "anywhere" }}>{d.text}</span></div>; })}
               </div>
             )}</div>
-        <div className="cell"><div className="question">Incident timeline</div>{noImmune("incident — nobody is told")}</div>
+        <div className="cell"><div className="question">Incident timeline</div>{noFence("incident — nobody is told")}</div>
         <div className="cell"><div className="question">Incident timeline</div>
             {!cp.incident ? <span className="faint">No incident has been raised.</span> : (
               <div className="stack sm">
@@ -328,12 +328,12 @@ export function DemoConsole({ applicationId, controlPlaneError, unprotected, pro
                 </div>
               </div>
             )}</div>
-        <div className="cell"><div className="question">Active policy</div>{noImmune("policy")}</div>
+        <div className="cell"><div className="question">Active policy</div>{noFence("policy")}</div>
         <div className="cell"><div className="question">Active policy</div>
             {cp.policies.length === 0 ? <span className="faint">No policy is enforcing or in shadow. The protected app currently behaves like the unprotected one.</span> : (
               <div className="stack sm">{cp.policies.slice(0, 5).map((p) => <div key={p.id} className="row"><span className={p.status === "ENFORCING" ? "badge mono ok" : "badge mono accent"}>{p.status}</span><Link className="link" href={`/policies/${p.id}`}>{p.title}</Link><span className="mono faint">{p.action.type}</span></div>)}</div>
             )}</div>
-        <div className="cell"><div className="question">Endpoint quarantine</div>{noImmune("way to isolate one endpoint while the rest keeps working")}</div>
+        <div className="cell"><div className="question">Endpoint quarantine</div>{noFence("way to isolate one endpoint while the rest keeps working")}</div>
         <div className="cell"><div className="question">Endpoint quarantine</div>
             {quarantinedRoutes.length === 0 && cp.quarantines.length === 0 ? <span className="faint">No endpoint is quarantined. Every endpoint is serving.</span> : (
               <div className="stack sm">
@@ -341,7 +341,7 @@ export function DemoConsole({ applicationId, controlPlaneError, unprotected, pro
                 <span className="faint small">Only these routes answer 503. Everything else keeps working.</span>
               </div>
             )}</div>
-        <div className="cell"><div className="question">Verification result</div>{noImmune("independent check that a fix works")}</div>
+        <div className="cell"><div className="question">Verification result</div>{noFence("independent check that a fix works")}</div>
         <div className="cell"><div className="question">Verification result</div>
             {!cp.verification ? <span className="faint">No verification has been run.</span> : (
               <div className="row"><span className="badge mono">{cp.verification.result ?? cp.verification.status}</span><span className="dim small">{cp.verification.kind} · security tests {cp.verification.securityTestsPass === null ? "not run" : cp.verification.securityTestsPass ? "pass" : "fail"} · regression tests {cp.verification.regressionTestsPass === null ? "not run" : cp.verification.regressionTestsPass ? "pass" : "fail"}</span><Link className="link small" href="/appclone">details →</Link></div>

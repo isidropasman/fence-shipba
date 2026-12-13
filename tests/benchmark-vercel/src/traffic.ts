@@ -45,10 +45,10 @@ export async function verifyTargetIdentity(target: BenchTarget, fetchImpl: typeo
     });
     const body: unknown = await response.json().catch(() => undefined);
     const service = typeof body === "object" && body !== null && "service" in body ? body.service : undefined;
-    if (response.status !== 200 || response.headers.get("x-reached-app") !== "1" || service !== "immune-edge-target")
+    if (response.status !== 200 || response.headers.get("x-reached-app") !== "1" || service !== "fence-edge-target")
       return {
         ok: false,
-        error: `GET /api/health answered ${response.status} and did not identify as immune-edge-target; deploy examples/vercel-edge-target first`,
+        error: `GET /api/health answered ${response.status} and did not identify as fence-edge-target; deploy examples/vercel-edge-target first`,
       };
     return { ok: true, value: true };
   } catch (e) {

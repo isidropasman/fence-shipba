@@ -1,15 +1,15 @@
-# Benchmark local de Immune
+# Benchmark local de Fence
 
-Para repetirlo desde la raíz, ejecutá `pnpm --filter @immune/performance bench`. El comando vuelve a generar este archivo.
+Para repetirlo desde la raíz, ejecutá `pnpm --filter @fence/performance bench`. El comando vuelve a generar este archivo.
 
 v22.23.4 · darwin · 25.5.0 · arm64 · Apple M5 · 10 CPU lógicas · 24.0 GiB RAM
 
-Dos procesos Express idénticos, en serie. Primero el control y después el preload ESM. Cada uno recibe 5.000 requests de calentamiento y 40.000 medidos con 16 conexiones HTTP keep-alive en loopback, sin pipelining. GET /users/:id?mode=public devuelve JSON. Cada conexión usa un ID de sesión estable. Con Immune se carga un bundle firmado con 50 reglas GET, 10 rutas aplicables y una condición de query que no bloquea. Se ejecutan los hooks de request e identidad sin perfil conductual.
+Dos procesos Express idénticos, en serie. Primero el control y después el preload ESM. Cada uno recibe 5.000 requests de calentamiento y 40.000 medidos con 16 conexiones HTTP keep-alive en loopback, sin pipelining. GET /users/:id?mode=public devuelve JSON. Cada conexión usa un ID de sesión estable. Con Fence se carga un bundle firmado con 50 reglas GET, 10 rutas aplicables y una condición de query que no bloquea. Se ejecutan los hooks de request e identidad sin perfil conductual.
 
 | Variante | p50 ms | p95 ms | p99 ms | req/s | RSS final MiB | CPU µs/req |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Express | 0.473 | 0.951 | 1.096 | 30290 | 126.8 | 38.83 |
-| Express + Immune | 0.652 | 1.445 | 1.913 | 20471 | 174.1 | 63.63 |
+| Express + Fence | 0.652 | 1.445 | 1.913 | 20471 | 174.1 | 63.63 |
 
 La diferencia de p99 fue de 0.817 ms. La CPU es la suma de tiempo de usuario y sistema del servidor. El RSS corresponde al proceso completo al final de la muestra.
 

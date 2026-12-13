@@ -1,4 +1,4 @@
-import { type Result, err, ok } from "@immune/shared-types";
+import { type Result, err, ok } from "@fence/shared-types";
 import { z } from "zod";
 
 export interface RepoRef {
@@ -178,7 +178,7 @@ export function createGitHubTokenClient(options: GitHubTokenClientOptions): GitH
           authorization: `Bearer ${token}`,
           accept: "application/vnd.github+json",
           "x-github-api-version": "2022-11-28",
-          "user-agent": "immune-control-plane",
+          "user-agent": "fence-control-plane",
           ...(body ? { "content-type": "application/json" } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,

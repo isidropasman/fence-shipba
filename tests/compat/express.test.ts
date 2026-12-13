@@ -5,7 +5,7 @@ const express = (major: number): Target => ({
   major,
   packages: [`express@${major}`],
   commands: {
-    "preload-cjs": ["--require", "@immune/node/register", "preload.cjs"],
+    "preload-cjs": ["--require", "@fence/node/register", "preload.cjs"],
     "esm-initialize": ["initialize.mjs"],
   },
   templateRoute: "/api/accounts/:slug",

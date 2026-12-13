@@ -9,7 +9,7 @@ import {
   type Quarantine,
   type QuarantineState,
   type Vulnerability,
-} from "@immune/shared-types";
+} from "@fence/shared-types";
 import { describe, expect, it } from "vitest";
 import {
   type Actor,
@@ -293,12 +293,12 @@ describe("dedup and correlation", () => {
 
   it("sanitizes signal evidence before it reaches the timeline", async () => {
     const { engine, store } = harness();
-    const r = await engine.ingestSignal(signal({ evidence: { authorization: "Bearer abc", body: { card: "4111" }, note: "token immune_mcp_abcdefgh1234 seen from bob@example.com" } }));
+    const r = await engine.ingestSignal(signal({ evidence: { authorization: "Bearer abc", body: { card: "4111" }, note: "token fence_mcp_abcdefgh1234 seen from bob@example.com" } }));
     if (!r.ok) throw new Error("ingest failed");
     const text = JSON.stringify(await store.listTimeline("t_1", r.value.incident.id));
     expect(text).not.toContain("Bearer abc");
     expect(text).not.toContain("4111");
-    expect(text).not.toContain("immune_mcp_abcdefgh1234");
+    expect(text).not.toContain("fence_mcp_abcdefgh1234");
     expect(text).not.toContain("bob@example.com");
   });
 });
@@ -508,7 +508,7 @@ describe("buildRemediationContext", () => {
       {
         deployment: { deploymentId: "dep_1", appVersion: "1.4.2", gitCommit: "abc123" },
         components: [{ package: "file-proc", installedVersion: "2.1.0", fixedVersion: "2.1.4", presence: "runtime" }],
-        runtime: [{ at: 5, kind: "enforcement", summary: "Blocked request with token immune_ut_abcdefgh12345", data: { headers: { cookie: "sid=1" }, password: "hunter2", route: "/files/process" } }],
+        runtime: [{ at: 5, kind: "enforcement", summary: "Blocked request with token fence_ut_abcdefgh12345", data: { headers: { cookie: "sid=1" }, password: "hunter2", route: "/files/process" } }],
       },
       999,
     );
@@ -530,7 +530,7 @@ describe("buildRemediationContext", () => {
     const text = JSON.stringify(ctx);
     expect(text).not.toContain("hunter2");
     expect(text).not.toContain("sid=1");
-    expect(text).not.toContain("immune_ut_abcdefgh12345");
+    expect(text).not.toContain("fence_ut_abcdefgh12345");
   });
 
   it("marks unconfirmed incidents and AI hypotheses as uncertain, and reports observed impact only when established", () => {

@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import type { Queryable } from "@immune/db";
-import { newId } from "@immune/db";
-import { approvals, baselineRevisions, baselines, behavioralEvents, policies, policyProposals, policyVersions } from "@immune/db/schema";
-import { findConflicts, type StaticValidation, validatePolicyStatic } from "@immune/policy-engine";
-import { type BacktestReport, BehaviorProfileSchema, DISRUPTIVE_ACTIONS, type Policy, type PolicyProposal, PolicySchema, type PolicyStatus, POLICY_TRANSITIONS, type ValidationIssue } from "@immune/policy-schema";
-import { canonicalJson } from "@immune/security";
-import { type AuthorityAction, type BehavioralEvent, BehavioralEventSchema, ok } from "@immune/shared-types";
+import type { Queryable } from "@fence/db";
+import { newId } from "@fence/db";
+import { approvals, baselineRevisions, baselines, behavioralEvents, policies, policyProposals, policyVersions } from "@fence/db/schema";
+import { findConflicts, type StaticValidation, validatePolicyStatic } from "@fence/policy-engine";
+import { type BacktestReport, BehaviorProfileSchema, DISRUPTIVE_ACTIONS, type Policy, type PolicyProposal, PolicySchema, type PolicyStatus, POLICY_TRANSITIONS, type ValidationIssue } from "@fence/policy-schema";
+import { canonicalJson } from "@fence/security";
+import { type AuthorityAction, type BehavioralEvent, BehavioralEventSchema, ok } from "@fence/shared-types";
 import { and, desc, eq, gt } from "drizzle-orm";
 import * as engines from "../adapters/engines";
 import { type Actor, audit, type Ctx, fail, illegalTransition, notFound, type R } from "../core";

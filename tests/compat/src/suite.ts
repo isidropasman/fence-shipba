@@ -92,14 +92,14 @@ export function defineCompatSuite(target: Target) {
         const port = await freePort();
         if (!port.ok) throw new Error(`${where(mode)} no free port: ${port.error}`);
         plane = await startControlPlane([quarantine(RESTRICTED)]);
-        const cacheDir = join(sandbox.dir, `.immune-${mode}`);
+        const cacheDir = join(sandbox.dir, `.fence-${mode}`);
         const agent: Record<string, string> =
           mode === "preload-cjs"
             ? {
-                IMMUNE_API_KEY: API_KEY,
-                IMMUNE_APP_ID: APPLICATION_ID,
-                IMMUNE_CONTROL_PLANE_URL: plane.url,
-                IMMUNE_CACHE_DIR: cacheDir,
+                FENCE_API_KEY: API_KEY,
+                FENCE_APP_ID: APPLICATION_ID,
+                FENCE_CONTROL_PLANE_URL: plane.url,
+                FENCE_CACHE_DIR: cacheDir,
               }
             : {
                 COMPAT_API_KEY: API_KEY,

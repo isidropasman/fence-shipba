@@ -88,7 +88,7 @@ describe("requests", () => {
       authorization: `Bearer ${TOKEN}`,
       accept: "application/vnd.github+json",
       "x-github-api-version": "2022-11-28",
-      "user-agent": "immune-control-plane",
+      "user-agent": "fence-control-plane",
     });
   });
 
@@ -121,11 +121,11 @@ describe("requests", () => {
       status: 200,
       body: { type: "file", path: "apps/web/package.json", sha: SHA_BLOB, size: 60, encoding: "base64", content: wrapped },
     });
-    expect(await client.getFile(REPO, "apps/web/package.json", "immune/fix-lodash-4.17.21")).toEqual({
+    expect(await client.getFile(REPO, "apps/web/package.json", "fence/fix-lodash-4.17.21")).toEqual({
       ok: true,
       value: { path: "apps/web/package.json", sha: SHA_BLOB, content: text },
     });
-    expect(last().url).toBe("/repos/acme/ledgerly/contents/apps/web/package.json?ref=immune%2Ffix-lodash-4.17.21");
+    expect(last().url).toBe("/repos/acme/ledgerly/contents/apps/web/package.json?ref=fence%2Ffix-lodash-4.17.21");
   });
 
   it("getFile refuses directories, oversized files and path traversal", async () => {
@@ -145,15 +145,15 @@ describe("requests", () => {
   });
 
   it("createBranch", async () => {
-    respond = () => ({ status: 201, body: { ref: "refs/heads/immune/fix-lodash-4.17.21", object: { sha: SHA_MAIN } } });
-    expect(await client.createBranch(REPO, "immune/fix-lodash-4.17.21", SHA_MAIN)).toEqual({
+    respond = () => ({ status: 201, body: { ref: "refs/heads/fence/fix-lodash-4.17.21", object: { sha: SHA_MAIN } } });
+    expect(await client.createBranch(REPO, "fence/fix-lodash-4.17.21", SHA_MAIN)).toEqual({
       ok: true,
-      value: { ref: "refs/heads/immune/fix-lodash-4.17.21" },
+      value: { ref: "refs/heads/fence/fix-lodash-4.17.21" },
     });
     expect(last()).toMatchObject({
       method: "POST",
       url: "/repos/acme/ledgerly/git/refs",
-      body: { ref: "refs/heads/immune/fix-lodash-4.17.21", sha: SHA_MAIN },
+      body: { ref: "refs/heads/fence/fix-lodash-4.17.21", sha: SHA_MAIN },
     });
   });
 
@@ -161,7 +161,7 @@ describe("requests", () => {
     respond = () => ({ status: 200, body: { content: { path: "package.json" }, commit: { sha: SHA_COMMIT } } });
     const content = '{ "name": "ñandú" }\n';
     const result = await client.putFile(REPO, {
-      branch: "immune/fix-lodash-4.17.21",
+      branch: "fence/fix-lodash-4.17.21",
       path: "package.json",
       content,
       sha: SHA_BLOB,
@@ -172,7 +172,7 @@ describe("requests", () => {
       method: "PUT",
       url: "/repos/acme/ledgerly/contents/package.json",
       body: {
-        branch: "immune/fix-lodash-4.17.21",
+        branch: "fence/fix-lodash-4.17.21",
         sha: SHA_BLOB,
         message: "Upgrade lodash to 4.17.21",
         content: Buffer.from(content, "utf8").toString("base64"),
@@ -182,13 +182,13 @@ describe("requests", () => {
 
   it("findOpenPullRequest returns the open one, or null", async () => {
     respond = () => ({ status: 200, body: [{ number: 7, html_url: "https://github.com/acme/ledgerly/pull/7" }] });
-    expect(await client.findOpenPullRequest(REPO, "immune/fix-lodash-4.17.21")).toEqual({
+    expect(await client.findOpenPullRequest(REPO, "fence/fix-lodash-4.17.21")).toEqual({
       ok: true,
       value: { number: 7, htmlUrl: "https://github.com/acme/ledgerly/pull/7" },
     });
     const url = new URL(last().url, baseUrl);
     expect(url.pathname).toBe("/repos/acme/ledgerly/pulls");
-    expect(url.searchParams.get("head")).toBe("acme:immune/fix-lodash-4.17.21");
+    expect(url.searchParams.get("head")).toBe("acme:fence/fix-lodash-4.17.21");
     expect(url.searchParams.get("state")).toBe("open");
 
     respond = () => ({ status: 200, body: [] });
@@ -197,7 +197,7 @@ describe("requests", () => {
 
   it("createPullRequest", async () => {
     respond = () => ({ status: 201, body: { number: 8, html_url: "https://github.com/acme/ledgerly/pull/8" } });
-    const pr = { title: "Upgrade lodash", body: "text", head: "immune/fix-lodash-4.17.21", base: "main", draft: true };
+    const pr = { title: "Upgrade lodash", body: "text", head: "fence/fix-lodash-4.17.21", base: "main", draft: true };
     expect(await client.createPullRequest(REPO, pr)).toEqual({
       ok: true,
       value: { number: 8, htmlUrl: "https://github.com/acme/ledgerly/pull/8" },
@@ -285,7 +285,7 @@ describe("failures", () => {
 
   it("422 already exists is a conflict, other 422 are invalid-request", async () => {
     respond = () => ({ status: 422, body: { message: "Reference already exists" } });
-    expect(await errorOf(() => client.createBranch(REPO, "immune/fix-lodash-4.17.21", SHA_MAIN))).toEqual({
+    expect(await errorOf(() => client.createBranch(REPO, "fence/fix-lodash-4.17.21", SHA_MAIN))).toEqual({
       code: "conflict",
       message: "GitHub answered 422: Reference already exists",
     });

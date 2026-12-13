@@ -1,4 +1,4 @@
-import type { SecurityPolicy } from "@immune/enforcer-sdk";
+import type { SecurityPolicy } from "@fence/enforcer-sdk";
 import { CloudflareEnforcer } from "../src/index";
 
 const need = (name: string): string => {
@@ -11,7 +11,7 @@ const host = need("CLOUDFLARE_TEST_HOSTNAME");
 const edge = new CloudflareEnforcer({ token: need("CLOUDFLARE_TOKEN"), zoneId: need("CLOUDFLARE_ZONE_ID"), hostnames: [host] });
 const out = (step: string, detail: unknown) => process.stdout.write(`${step}: ${JSON.stringify(detail)}\n`);
 const browser = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-const probeAgent = "immune-origin-probe/1.0";
+const probeAgent = "fence-origin-probe/1.0";
 const status = async (path: string, init: { method?: string; userAgent?: string } = {}) =>
   (
     await fetch(`https://${host}${path}${path.includes("?") ? "&" : "?"}t=${Date.now()}`, {
@@ -44,7 +44,7 @@ const userAgent: SecurityPolicy = {
   category: "application",
   scope: {},
   action: { type: "deny" },
-  conditions: { field: "request.userAgent", operator: "contains", value: "immune-origin-probe" },
+  conditions: { field: "request.userAgent", operator: "contains", value: "fence-origin-probe" },
 };
 
 out("capabilities", await edge.capabilities());

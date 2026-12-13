@@ -1,11 +1,11 @@
-import type { Db } from "@immune/db";
-import { integrations } from "@immune/db/schema";
-import type { Result } from "@immune/shared-types";
-import { err, ok } from "@immune/shared-types";
+import type { Db } from "@fence/db";
+import { integrations } from "@fence/db/schema";
+import type { Result } from "@fence/shared-types";
+import { err, ok } from "@fence/shared-types";
 import { and, eq } from "drizzle-orm";
 import { postToLocalOutbox } from "./slack.local-adapter";
 
-/** Structural subset of `SlackOutgoingMessage` from @immune/integration-slack. */
+/** Structural subset of `SlackOutgoingMessage` from @fence/integration-slack. */
 export interface SlackMessage {
   text: string;
   blocks: unknown[];
@@ -39,7 +39,7 @@ export async function slackSettings(db: Db, tenantId: string, env: NodeJS.Proces
   const botToken = cfg.botToken || env.SLACK_BOT_TOKEN || null;
   return {
     mode: botToken ? "web-api" : "local-outbox",
-    channel: cfg.channel || env.SLACK_CHANNEL || "#immune-security",
+    channel: cfg.channel || env.SLACK_CHANNEL || "#fence-security",
     botToken,
     signingSecret: cfg.signingSecret || env.SLACK_SIGNING_SECRET || null,
     approverSlackUserIds: (cfg.approverSlackUserIds ?? "").split(",").map((s) => s.trim()).filter(Boolean),

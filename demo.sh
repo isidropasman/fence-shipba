@@ -7,8 +7,8 @@
 set -u
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
-TOKEN_API=$(grep IMMUNE_USER_TOKEN .env.generated | cut -d= -f2)
-APP_ID=$(grep IMMUNE_APP_ID .env.generated | cut -d= -f2)
+TOKEN_API=$(grep FENCE_USER_TOKEN .env.generated | cut -d= -f2)
+APP_ID=$(grep FENCE_APP_ID .env.generated | cut -d= -f2)
 B="http://localhost:4100"
 pass=0; fail=0
 row() { printf '%-42s %-24s %-24s\n' "$1" "$2" "$3"; }

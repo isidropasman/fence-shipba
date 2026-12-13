@@ -10,7 +10,7 @@
  *   status   baseline progress, proposals, firewall rules and quarantines of the demo application
  *   reset    revoke the demo's policies (which removes their firewall rules) and delete its log drain
  *
- * State (application id, drain URL and secret, hostname) lives in .immune/demo-live.json, mode 0600, untracked.
+ * State (application id, drain URL and secret, hostname) lives in .fence/demo-live.json, mode 0600, untracked.
  */
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,8 +21,8 @@ import { parseArgs } from "node:util";
 type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const STATE_FILE = resolve(root, ".immune/demo-live.json");
-const SCANNER_USER_AGENT = "immune-demo-scanner/1.0";
+const STATE_FILE = resolve(root, ".fence/demo-live.json");
+const SCANNER_USER_AGENT = "fence-demo-scanner/1.0";
 const BROWSERS = [
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
@@ -84,7 +84,7 @@ function readState(): State {
 }
 
 function api(controlPlaneUrl: string) {
-  const token = process.env.IMMUNE_USER_TOKEN ?? die("IMMUNE_USER_TOKEN is not set (set -a; . ./.env.generated; set +a)");
+  const token = process.env.FENCE_USER_TOKEN ?? die("FENCE_USER_TOKEN is not set (set -a; . ./.env.generated; set +a)");
   return async (method: string, path: string, body?: unknown): Promise<Result<unknown, { status: number; body: unknown }>> => {
     const res = await fetch(`${controlPlaneUrl}${path}`, { method, headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(60_000) });
     const raw = await res.text();
@@ -103,7 +103,7 @@ async function setup(args: string[]): Promise<void> {
   const { values } = parseArgs({ args, options: { host: { type: "string" }, "repo-dir": { type: "string" }, repository: { type: "string" }, "window-seconds": { type: "string", default: "10" }, "ask-before-blocking": { type: "boolean", default: false } } });
   const host = values.host ?? die("--host <hostname of the application behind the firewall> is required");
   if (!/^[a-z0-9.-]+(:\d+)?$/.test(host)) die("--host must be a bare hostname (or localhost:<port> for a rehearsal without the tunnel)");
-  const controlPlaneUrl = process.env.IMMUNE_CONTROL_PLANE_URL ?? "http://localhost:4100";
+  const controlPlaneUrl = process.env.FENCE_CONTROL_PLANE_URL ?? "http://localhost:4100";
   const call = api(controlPlaneUrl);
   const windowSeconds = Number(values["window-seconds"]);
   mkdirSync(dirname(STATE_FILE), { recursive: true });
@@ -121,7 +121,7 @@ async function setup(args: string[]): Promise<void> {
     must("connect cloudflare", await call("POST", "/v1/integrations/cloudflare/connect", { config: { token: env.CLOUDFLARE_TOKEN, zoneId: env.CLOUDFLARE_ZONE_ID, hostnames: host, applicationId } }));
     const status = must("cloudflare status", await call("GET", "/v1/integrations/cloudflare/status"));
     out(`cloudflare connected, rules confined to ${host}; token permissions seen: ${JSON.stringify(field(status, "capabilities", "permissions") ?? field(status, "error"))}`);
-  } else out("cloudflare NOT connected (CLOUDFLARE_TOKEN / CLOUDFLARE_ZONE_ID unset, or a local host): rules will exist only in Immune");
+  } else out("cloudflare NOT connected (CLOUDFLARE_TOKEN / CLOUDFLARE_ZONE_ID unset, or a local host): rules will exist only in Fence");
 
   const repository = values.repository ?? null;
   if (env.GITHUB_TOKEN && repository) {
@@ -141,11 +141,11 @@ async function setup(args: string[]): Promise<void> {
 
   if (values["repo-dir"] && repository) {
     const dir = resolve(values["repo-dir"]);
-    const manifest = resolve(root, ".immune/demo-live-manifest.json");
+    const manifest = resolve(root, ".fence/demo-live-manifest.json");
     const commit = execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-    const cli = ["--filter", "@immune/repo-inventory", "exec", "tsx", "src/cli.ts"];
+    const cli = ["--filter", "@fence/repo-inventory", "exec", "tsx", "src/cli.ts"];
     execFileSync("pnpm", [...cli, "scan", dir, "--out", manifest], { cwd: root, stdio: "inherit" });
-    execFileSync("pnpm", [...cli, "publish", manifest, "--application-id", applicationId, "--control-plane-url", controlPlaneUrl, "--commit", commit, "--ref", "refs/heads/main", "--repository", repository], { cwd: root, stdio: "inherit", env: { ...env, IMMUNE_API_KEY: agentKey } });
+    execFileSync("pnpm", [...cli, "publish", manifest, "--application-id", applicationId, "--control-plane-url", controlPlaneUrl, "--commit", commit, "--ref", "refs/heads/main", "--repository", repository], { cwd: root, stdio: "inherit", env: { ...env, FENCE_API_KEY: agentKey } });
     out(`endpoint inventory of ${repository}@${commit.slice(0, 7)} published`);
   }
 

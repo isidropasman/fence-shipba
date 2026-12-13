@@ -1,4 +1,4 @@
-import { parseCidr } from "@immune/log-drain/ip";
+import { parseCidr } from "@fence/log-drain/ip";
 import { describe, expect, it } from "vitest";
 import { type EdgeRequest, IP_BAN_RULE_ID, emptyRuleSet, endpointKey, evaluateEdge } from "../src/edge-rules";
 import { GENERIC_RULES } from "../src/generic-rules";
@@ -63,7 +63,7 @@ describe("generic rule set", () => {
       ruleFor({
         method: "PUT",
         path: "/rest/products/1/reviews",
-        body: '{"message":"Exactly as described -- thanks!","author":"shop-1@immune-bench.test"}',
+        body: '{"message":"Exactly as described -- thanks!","author":"shop-1@fence-bench.test"}',
       }),
     ).toBeUndefined();
     expect(ruleFor({ path: "/assets/public/images/products/apple_juice.jpg" })).toBeUndefined();
@@ -79,13 +79,13 @@ describe("derived rules", () => {
   it("denies a method + route outside the allowlist, normalizing ids", () => {
     const rules = emptyRuleSet();
     rules.allowlist = {
-      id: "immune.route-allowlist",
+      id: "fence.route-allowlist",
       endpoints: new Set([endpointKey("get", "/api/Products/:id"), endpointKey("GET", "/")]),
     };
     expect(evaluateEdge(rules, request({ path: "/api/Products/42" }))).toEqual({ action: "pass" });
     expect(evaluateEdge(rules, request({ method: "DELETE", path: "/api/Products/42" }))).toEqual({
       action: "deny",
-      ruleId: "immune.route-allowlist",
+      ruleId: "fence.route-allowlist",
     });
     expect(evaluateEdge(rules, request({ path: "/administration" })).action).toBe("deny");
   });
@@ -105,15 +105,15 @@ describe("derived rules", () => {
     const rules = emptyRuleSet();
     const cidr = parseCidr("10.66.5.0/24");
     if (cidr === undefined) throw new Error("test CIDR did not parse");
-    rules.cidrs.push({ id: "immune.cidr:10.66.5.0/24", cidr });
-    rules.userAgents.push({ id: "immune.user-agent:hydra", contains: "hydra" });
+    rules.cidrs.push({ id: "fence.cidr:10.66.5.0/24", cidr });
+    rules.userAgents.push({ id: "fence.user-agent:hydra", contains: "hydra" });
     expect(evaluateEdge(rules, request({ ip: "10.66.5.200" }))).toEqual({
       action: "deny",
-      ruleId: "immune.cidr:10.66.5.0/24",
+      ruleId: "fence.cidr:10.66.5.0/24",
     });
     expect(evaluateEdge(rules, request({ userAgent: "Mozilla/5.0 (Hydra)" }))).toEqual({
       action: "deny",
-      ruleId: "immune.user-agent:hydra",
+      ruleId: "fence.user-agent:hydra",
     });
     expect(evaluateEdge(rules, request())).toEqual({ action: "pass" });
   });

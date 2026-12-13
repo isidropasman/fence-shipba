@@ -1,6 +1,6 @@
-import { type ImportedEvent, buildBaseline } from "@immune/behavioral-engine";
-import { BacktestReportSchema, type BundledPolicy } from "@immune/policy-schema";
-import type { EnforcementRecord } from "@immune/shared-types";
+import { type ImportedEvent, buildBaseline } from "@fence/behavioral-engine";
+import { BacktestReportSchema, type BundledPolicy } from "@fence/policy-schema";
+import type { EnforcementRecord } from "@fence/shared-types";
 import { expect, it } from "vitest";
 import { backtest, summarizeShadow } from "../src/index";
 

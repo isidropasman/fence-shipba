@@ -1,4 +1,4 @@
-import type { BacktestReport } from "@immune/policy-schema";
+import type { BacktestReport } from "@fence/policy-schema";
 import { fmtNum, fmtPct, fmtTime } from "@/lib/format";
 
 export function BacktestView({ report }: { report: BacktestReport }) {

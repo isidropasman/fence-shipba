@@ -1,4 +1,4 @@
-import type { ActionType, BundledPolicy } from "@immune/policy-schema";
+import type { ActionType, BundledPolicy } from "@fence/policy-schema";
 
 export type SecurityPolicy = BundledPolicy;
 export type ApprovedSecurityPolicy = BundledPolicy;

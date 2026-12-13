@@ -9,7 +9,7 @@ whether a request reached application code.
 
 | Route | Methods | Behaviour |
 |---|---|---|
-| `/api/health` | GET | `200 { ok: true, service: "immune-edge-target" }` |
+| `/api/health` | GET | `200 { ok: true, service: "fence-edge-target" }` |
 | `/api/invoices` | GET, POST | list; `POST` takes JSON `{ customer: string, total: number > 0 }` → `201` (not stored), `422` otherwise |
 | `/api/invoices/:id` | GET | one invoice (`inv_1001` … `inv_1005`), `404` otherwise |
 | `/api/invoices/export` | GET | full synthetic export |

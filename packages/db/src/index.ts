@@ -13,7 +13,7 @@ export interface DbHandle {
   close(): Promise<void>;
 }
 
-export const DEFAULT_DATABASE_URL = "postgres://immune:immune@localhost:55480/immune";
+export const DEFAULT_DATABASE_URL = "postgres://fence:fence@localhost:55480/fence";
 
 export function createDb(url: string = process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL, opts: { max?: number } = {}): DbHandle {
   const sql = postgres(url, { max: opts.max ?? 10, onnotice: () => undefined });

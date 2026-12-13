@@ -10,20 +10,20 @@ Requisitos: Node ≥ 20.11, pnpm 10, Docker corriendo.
 git clone https://github.com/isidropasman/fence-shipba && cd fence-shipba
 pnpm install
 ./scripts/dev.sh                        # Terminal 1: Postgres + Redis + migraciones + seed + control plane (:4100)
-pnpm --filter @immune/demo-app start    # Terminal 2: la app demo en dos instancias
+pnpm --filter @fence/demo-app start    # Terminal 2: la app demo en dos instancias
 ```
 
-La demo arranca **la misma aplicación dos veces**: `:4201` **sin** Fence y `:4202` **con el agente de Fence** inyectado en el proceso (`--require @immune/node/register`). El seed escribe credenciales en `.env.generated` (no exponer). Chequeo rápido:
+La demo arranca **la misma aplicación dos veces**: `:4201` **sin** Fence y `:4202` **con el agente de Fence** inyectado en el proceso (`--require @fence/node/register`). El seed escribe credenciales en `.env.generated` (no exponer). Chequeo rápido:
 
 ```bash
 curl localhost:4100/healthz                     # → {"status":"ok"}
-curl localhost:4212/__demo/status               # → immune.loaded: true
+curl localhost:4212/__demo/status               # → fence.loaded: true
 ```
 
 ## Prueba 1 — el pipeline completo, automatizado (1 comando)
 
 ```bash
-pnpm --filter @immune/tests-e2e exec vitest run demo-a.test.ts
+pnpm --filter @fence/tests-e2e exec vitest run demo-a.test.ts
 ```
 
 El test ingesta un advisory real de seguridad (prototype pollution en `lodash@4.17.11`, severidad crítica) y verifica en 10 pasos:

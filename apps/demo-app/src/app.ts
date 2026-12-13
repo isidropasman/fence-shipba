@@ -3,7 +3,7 @@ import express, { type ErrorRequestHandler, type Express, type NextFunction, typ
 import lodash from "lodash";
 import { type AccessLogOptions, accessLog } from "./access-log";
 import { type Invoice, type Role, type Store, TEST_PASSWORD, USERS, type User, createStore } from "./data";
-import { immune, isImmuneBlock } from "./immune";
+import { fence, isFenceBlock } from "./fence";
 import { renderHome } from "./ui";
 
 /** Key the controlled Demo A test writes. Nothing in the application reads it; it only proves the write happened. */
@@ -26,7 +26,7 @@ export interface Counters {
   crossTenantExports: number;
   crossTenantRecordsDisclosed: number;
   settingsUpdates: number;
-  blockedByImmune: number;
+  blockedByFence: number;
 }
 
 interface Session {
@@ -42,7 +42,7 @@ export interface AppState {
 }
 
 function emptyCounters(): Counters {
-  return { requests: 0, logins: 0, exportsTotal: 0, crossTenantExports: 0, crossTenantRecordsDisclosed: 0, settingsUpdates: 0, blockedByImmune: 0 };
+  return { requests: 0, logins: 0, exportsTotal: 0, crossTenantExports: 0, crossTenantRecordsDisclosed: 0, settingsUpdates: 0, blockedByFence: 0 };
 }
 
 export function markerPolluted(): boolean {
@@ -105,7 +105,7 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
     const session: Session = { id: `sess_${randomBytes(8).toString("hex")}`, user };
     state.sessions.set(token, session);
     state.counters.logins++;
-    immune.setIdentity({
+    fence.setIdentity({
       authenticated: true,
       userId: user.id,
       sessionId: session.id,
@@ -114,7 +114,7 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
       actorType: "human",
       authenticationOutcome: "success",
     });
-    immune.recordBusinessEvent({ action: "login", sensitivity: "low" });
+    fence.recordBusinessEvent({ action: "login", sensitivity: "low" });
     res.json({ token, sessionId: session.id, user });
   });
 
@@ -126,7 +126,7 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
       return;
     }
     res.locals.session = session;
-    immune.setIdentity({
+    fence.setIdentity({
       authenticated: true,
       userId: session.user.id,
       sessionId: session.id,
@@ -143,14 +143,14 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
 
   app.get("/invoices", authenticate, (_req, res) => {
     const { user } = sessionOf(res);
-    immune.recordBusinessEvent({ action: "list", resourceType: "invoice", resourceTenantId: user.tenantId, sensitivity: "low" });
+    fence.recordBusinessEvent({ action: "list", resourceType: "invoice", resourceTenantId: user.tenantId, sensitivity: "low" });
     const items = [...state.store.invoices.values()].filter((invoice) => invoice.tenantId === user.tenantId);
     res.json({ items: items.map(({ id, customer, amountCents, status }) => ({ id, customer, amountCents, status })) });
   });
 
   app.get("/invoices/preview", authenticate, (_req, res) => {
     const { user } = sessionOf(res);
-    immune.recordBusinessEvent({ action: "preview", resourceType: "invoice", resourceTenantId: user.tenantId, sensitivity: "low" });
+    fence.recordBusinessEvent({ action: "preview", resourceType: "invoice", resourceTenantId: user.tenantId, sensitivity: "low" });
     const first = [...state.store.invoices.values()].find((invoice) => invoice.tenantId === user.tenantId);
     res.json({ preview: first ? `Invoice ${first.id} for ${first.customer}` : null });
   });
@@ -160,11 +160,11 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
     const body: unknown = req.body;
     const requested = isRecord(body) && typeof body.tenantId === "string" ? body.tenantId : user.tenantId;
     if (config.fixed && requested !== user.tenantId) {
-      immune.recordBusinessEvent({ action: "export", resourceType: "invoice", resourceTenantId: requested, sensitivity: "high", authorizationOutcome: "denied" });
+      fence.recordBusinessEvent({ action: "export", resourceType: "invoice", resourceTenantId: requested, sensitivity: "high", authorizationOutcome: "denied" });
       res.status(403).json({ error: "forbidden" });
       return;
     }
-    immune.recordBusinessEvent({ action: "export", resourceType: "invoice", resourceTenantId: requested, sensitivity: "high" });
+    fence.recordBusinessEvent({ action: "export", resourceType: "invoice", resourceTenantId: requested, sensitivity: "high" });
     // Controlled Demo C weakness (affected build only): `requested` is trusted without comparing it to the caller's tenant.
     const invoices: Invoice[] = [...state.store.invoices.values()].filter((invoice) => invoice.tenantId === requested);
     state.counters.exportsTotal++;
@@ -178,7 +178,7 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
   app.get("/invoices/:id", authenticate, (req, res) => {
     const { user } = sessionOf(res);
     const id = String(req.params.id);
-    immune.recordBusinessEvent({ action: "view", resourceType: "invoice", resourceId: id, resourceTenantId: user.tenantId, sensitivity: "low" });
+    fence.recordBusinessEvent({ action: "view", resourceType: "invoice", resourceId: id, resourceTenantId: user.tenantId, sensitivity: "low" });
     const invoice = state.store.invoices.get(id);
     if (!invoice || invoice.tenantId !== user.tenantId) {
       res.status(404).json({ error: "not_found" });
@@ -190,7 +190,7 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
   app.get("/tickets/:id", authenticate, allow("support", "admin"), (req, res) => {
     const { user } = sessionOf(res);
     const id = String(req.params.id);
-    immune.recordBusinessEvent({ action: "ticket", resourceType: "ticket", resourceId: id, resourceTenantId: user.tenantId, sensitivity: "low" });
+    fence.recordBusinessEvent({ action: "ticket", resourceType: "ticket", resourceId: id, resourceTenantId: user.tenantId, sensitivity: "low" });
     const ticket = state.store.tickets.get(id);
     if (!ticket || ticket.tenantId !== user.tenantId) {
       res.status(404).json({ error: "not_found" });
@@ -201,7 +201,7 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
 
   app.get("/settings", authenticate, allow("admin"), (_req, res) => {
     const { user } = sessionOf(res);
-    immune.recordBusinessEvent({ action: "settings", resourceType: "settings", resourceTenantId: user.tenantId, sensitivity: "low" });
+    fence.recordBusinessEvent({ action: "settings", resourceType: "settings", resourceTenantId: user.tenantId, sensitivity: "low" });
     res.json(state.store.settings.get(user.tenantId) ?? {});
   });
 
@@ -212,7 +212,7 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
       res.status(400).json({ error: "invalid_body" });
       return;
     }
-    immune.recordBusinessEvent({ action: "settings-update", resourceType: "settings", resourceTenantId: user.tenantId, sensitivity: "medium" });
+    fence.recordBusinessEvent({ action: "settings-update", resourceType: "settings", resourceTenantId: user.tenantId, sensitivity: "medium" });
     // Controlled Demo A weakness: lodash 4.17.11 `defaultsDeep` on an untrusted JSON body (GHSA-jf85-cpcp-j695 / CVE-2019-10744).
     const merged: Record<string, unknown> = lodash.defaultsDeep({}, body, state.store.settings.get(user.tenantId) ?? {});
     state.store.settings.set(user.tenantId, merged);
@@ -225,9 +225,9 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
   });
 
   const onError: ErrorRequestHandler = (error, _req, res, _next) => {
-    if (isImmuneBlock(error)) {
+    if (isFenceBlock(error)) {
       // The agent already wrote the generic blocked response; nothing application-specific may be added to it.
-      state.counters.blockedByImmune++;
+      state.counters.blockedByFence++;
       if (!res.headersSent) res.status(403).json({ error: "request_blocked" });
       return;
     }

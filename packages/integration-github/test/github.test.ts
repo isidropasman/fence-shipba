@@ -1,5 +1,5 @@
-import { type RemediationContext, buildRemediationContext } from "@immune/incident-engine";
-import type { Incident, Vulnerability } from "@immune/shared-types";
+import { type RemediationContext, buildRemediationContext } from "@fence/incident-engine";
+import type { Incident, Vulnerability } from "@fence/shared-types";
 import { describe, expect, it } from "vitest";
 import {
   GITHUB_APP_PERMISSIONS,
@@ -110,7 +110,7 @@ describe("LocalGitHubClient", () => {
 
   it("records issues and draft pull requests, and refuses a PR without an existing head branch", async () => {
     const gh = seeded();
-    const issue = buildRemediationIssue({ context: context(), incidentUrl: "https://immune.example/incidents/inc_1" });
+    const issue = buildRemediationIssue({ context: context(), incidentUrl: "https://fence.example/incidents/inc_1" });
     const created = await gh.createIssue(REPO, issue);
     expect(created).toMatchObject({ ok: true, value: { number: 1 } });
     expect(await gh.createPullRequest(REPO, { title: "t", body: "b", head: "fix/missing", base: "main" })).toMatchObject({ ok: false, error: { code: "invalid-request" } });
@@ -118,7 +118,7 @@ describe("LocalGitHubClient", () => {
     const pr = await gh.createPullRequest(REPO, { title: "t", body: "b", head: "fix/inc-1", base: "main" });
     expect(pr.ok).toBe(true);
     expect(gh.created().map((r) => `${r.kind}:${r.draft}`)).toEqual(["issue:false", "pull-request:true"]);
-    expect(gh.created()[0]?.labels).toEqual(["security", "immune"]);
+    expect(gh.created()[0]?.labels).toEqual(["security", "fence"]);
   });
 
   it("labels itself as a local adapter and links incidents to repositories per tenant", async () => {
@@ -135,10 +135,10 @@ describe("issue and pull request bodies", () => {
   const HEADINGS = ["## Incident reference", "## Vulnerability reference", "## Root cause", "## Proposed fix", "## Security reasoning", "## Tests", "## Known limitations", "## Verification status"];
 
   it("issue contains every required section and states that nothing is verified yet", () => {
-    const issue = buildRemediationIssue({ context: context(), incidentUrl: "https://immune.example/incidents/inc_1" });
+    const issue = buildRemediationIssue({ context: context(), incidentUrl: "https://fence.example/incidents/inc_1" });
     for (const h of HEADINGS) expect(issue.body).toContain(h);
-    expect(issue.title).toMatch(/^\[Immune\] CRITICAL: /);
-    expect(issue.body).toContain("[inc_1](https://immune.example/incidents/inc_1)");
+    expect(issue.title).toMatch(/^\[Fence\] CRITICAL: /);
+    expect(issue.body).toContain("[inc_1](https://fence.example/incidents/inc_1)");
     expect(issue.body).toContain("**CVE-2025-0001** (CWE-22)");
     expect(issue.body).toContain("`file-proc@2.1.0` → fixed in `2.1.4`");
     expect(issue.body).toContain("Deployed commit: `abc123`");
@@ -151,7 +151,7 @@ describe("issue and pull request bodies", () => {
   });
 
   it("neutralizes mentions, issue references and hidden HTML from incident text", () => {
-    const issue = buildRemediationIssue({ context: context(), incidentUrl: "https://immune.example/incidents/inc_1" });
+    const issue = buildRemediationIssue({ context: context(), incidentUrl: "https://fence.example/incidents/inc_1" });
     expect(issue.title).not.toContain("@acme");
     expect(issue.title).not.toContain("#12");
     expect(issue.title).not.toContain("<!--");
@@ -161,7 +161,7 @@ describe("issue and pull request bodies", () => {
   it("pull request carries the author's fix, tests and limitations, the real verification result, and never claims to merge", () => {
     const pr = buildRemediationPullRequest({
       context: context({ verification: [{ id: "ver_1", kind: "remediation-verification", status: "completed", result: "mitigation-verified-under-tested-conditions", securityTestsPass: true, regressionTestsPass: true, limitations: ["Only the upload path was replayed"] }] }),
-      incidentUrl: "https://immune.example/incidents/inc_1",
+      incidentUrl: "https://fence.example/incidents/inc_1",
       proposedFix: { summary: "Upgrade file-proc and reject path separators in filenames.", changes: ["package.json: file-proc 2.1.4", "src/files.ts: validate filename"], securityReasoning: "Removes the vulnerable code path and adds input validation as defense in depth.", testsAdded: ["test/files.traversal.test.ts"] },
       knownLimitations: ["Archive extraction is not covered"],
     });
@@ -173,7 +173,7 @@ describe("issue and pull request bodies", () => {
     expect(pr.body).toContain("Archive extraction is not covered");
     expect(pr.body).toContain("`ver_1` (remediation-verification): **completed** — mitigation-verified-under-tested-conditions");
     expect(pr.body).toContain("Limitations: Only the upload path was replayed");
-    expect(pr.body).toContain("Immune does not merge or deploy");
+    expect(pr.body).toContain("Fence does not merge or deploy");
     expect(pr.body).not.toContain("**Not verified.**");
   });
 });

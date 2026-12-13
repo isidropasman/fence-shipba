@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { codeInventoryPath } from "@immune/repo-inventory/contract";
+import { codeInventoryPath } from "@fence/repo-inventory/contract";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SecurityEvent } from "../src/events";
 import { createHarness, type Harness } from "./harness";
@@ -16,7 +16,7 @@ beforeAll(async () => {
   h = await createHarness();
   // The bus fans out through the shared Redis: other suites and a running stack publish on it too.
   h.cp.ctx.events.subscribe((e) => {
-    if (e.tenantId === h.a.IMMUNE_TENANT_ID) events.push(e);
+    if (e.tenantId === h.a.FENCE_TENANT_ID) events.push(e);
   });
   t0 = Math.floor(h.clock.now / WINDOW_MS) * WINDOW_MS - 20 * WINDOW_MS;
 });
@@ -24,8 +24,8 @@ afterAll(async () => {
   await h.close();
 });
 
-const user = () => h.a.IMMUNE_USER_TOKEN;
-const app = () => h.a.IMMUNE_APP_ID;
+const user = () => h.a.FENCE_USER_TOKEN;
+const app = () => h.a.FENCE_APP_ID;
 
 interface Hit {
   ip: string;
@@ -117,7 +117,7 @@ describe("traffic funnel on a log drain", () => {
       unresolved: [],
       stats: { filesScanned: 4, filesSkipped: 0, truncated: false },
     };
-    const published = await h.call(h.a.IMMUNE_API_KEY, "POST", codeInventoryPath(app()), { commit: "0123456789ab", ref: "refs/heads/main", repository: "acme/shop", generatedAt: new Date(h.clock.now).toISOString(), manifest });
+    const published = await h.call(h.a.FENCE_API_KEY, "POST", codeInventoryPath(app()), { commit: "0123456789ab", ref: "refs/heads/main", repository: "acme/shop", generatedAt: new Date(h.clock.now).toISOString(), manifest });
     expect(published.status).toBe(201);
 
     const res = await post(drain, [
@@ -140,7 +140,7 @@ describe("traffic funnel on a log drain", () => {
     expect(view.body.windows).toHaveLength(3);
 
     // A truncated scan is not the whole application: an undeclared route goes back to review.
-    const partial = await h.call(h.a.IMMUNE_API_KEY, "POST", codeInventoryPath(app()), { commit: "0123456789ac", ref: "refs/heads/main", repository: "acme/shop", generatedAt: new Date(h.clock.now + 1000).toISOString(), manifest: { ...manifest, stats: { filesScanned: 4, filesSkipped: 9, truncated: true } } });
+    const partial = await h.call(h.a.FENCE_API_KEY, "POST", codeInventoryPath(app()), { commit: "0123456789ac", ref: "refs/heads/main", repository: "acme/shop", generatedAt: new Date(h.clock.now + 1000).toISOString(), manifest: { ...manifest, stats: { filesScanned: 4, filesSkipped: 9, truncated: true } } });
     expect(partial.status).toBe(201);
     const after = await post(drain, [record(3, 0, { ip: "190.0.8.9", path: "/api/exports/latest" })]);
     expect(after.body.funnel).toMatchObject({ profile: { source: "code", coverage: "partial" }, summary: { stage3: { review: 1, byReason: { "rare-route": 1 } } } });
@@ -154,7 +154,7 @@ describe("traffic funnel on a log drain", () => {
   });
 
   it("answers 404 across tenants, for a removed drain and under the other provider's path", async () => {
-    expect((await funnel(drain, h.b.IMMUNE_USER_TOKEN)).status).toBe(404);
+    expect((await funnel(drain, h.b.FENCE_USER_TOKEN)).status).toBe(404);
     expect((await h.call(user(), "GET", `/v1/integrations/datadog/log-sources/${drain.id}/funnel`)).status).toBe(404);
     expect((await h.call(user(), "GET", "/v1/integrations/vercel/log-drains/drn_missing/funnel")).status).toBe(404);
     expect((await h.call(null, "GET", `/v1/integrations/vercel/log-drains/${drain.id}/funnel`)).status).toBe(401);

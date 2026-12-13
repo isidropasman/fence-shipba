@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { patchServers } from "../src/index";
 it("intercepts HTTPS and restores native listeners on teardown", async () => {
-  const dir = await mkdtemp(join(process.cwd(), ".immune-test-"));
+  const dir = await mkdtemp(join(process.cwd(), ".fence-test-"));
   let visits = 0;
   const undo = patchServers((req, res, next) => {
     visits++;

@@ -54,7 +54,7 @@
     {
       "id": "rule_customer_block_admin_a1b2c3",
       "name": "Block admin from outside",
-      "description": "Customer rule, not managed by Immune",
+      "description": "Customer rule, not managed by Fence",
       "valid": true,
       "validationErrors": null,
       "conditionGroup": [
@@ -86,9 +86,9 @@
       }
     },
     {
-      "id": "rule_immune_contract_fixture_d4e5f6",
-      "name": "immune-contract-fixture-04d7d9f07ebd",
-      "description": "immune-3-a3b736b6aefb89c2f8996d05",
+      "id": "rule_fence_contract_fixture_d4e5f6",
+      "name": "fence-contract-fixture-04d7d9f07ebd",
+      "description": "fence-3-a3b736b6aefb89c2f8996d05",
       "valid": true,
       "validationErrors": null,
       "conditionGroup": [

@@ -1,6 +1,6 @@
-import { newId } from "@immune/db";
-import { actors, agents, behavioralEvents, dependencies, deployments, endpoints, enforcementRecords, incidents, organizations, sessions } from "@immune/db/schema";
-import { AgentHeartbeatSchema, AgentRegisterRequestSchema, type AgentRegisterResponse, BundleAckSchema, type EnforcementRecord, ok, type TelemetryBatch, TelemetryBatchSchema } from "@immune/shared-types";
+import { newId } from "@fence/db";
+import { actors, agents, behavioralEvents, dependencies, deployments, endpoints, enforcementRecords, incidents, organizations, sessions } from "@fence/db/schema";
+import { AgentHeartbeatSchema, AgentRegisterRequestSchema, type AgentRegisterResponse, BundleAckSchema, type EnforcementRecord, ok, type TelemetryBatch, TelemetryBatchSchema } from "@fence/shared-types";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type AgentPrincipal, audit, count, type Ctx, lockApp, notFound, type R } from "../core";
@@ -72,7 +72,7 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
         return { response, agentId: agent.id };
       });
       if (!out) return notFound("application");
-      count(ctx, "immune_agent_registrations_total");
+      count(ctx, "fence_agent_registrations_total");
       ctx.events.publish({ type: "agent.registered", tenantId: p.tenantId, applicationId: p.applicationId, data: { agentId: out.agentId, instanceId: body.instanceId } });
       // Exposure matching depends on an optional engine and must never delay or fail agent start-up.
       matchApplicationExposures(ctx, p.tenantId, p.applicationId).catch((e: unknown) => ctx.log.warn({ err: e }, "exposure matching after register failed"));
@@ -99,7 +99,7 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
         const agent = await agentOf(ctx, p, query.agentId, query.applicationId);
         if (agent.ok) await recordReceipt(ctx.db, { tenantId: p.tenantId, applicationId: p.applicationId, revision: bundle.revision, agentId: agent.value.id, status: "distributed", at: ctx.now() });
       }
-      count(ctx, "immune_bundles_served_total");
+      count(ctx, "fence_bundles_served_total");
       return ok({ body: signedOf(bundle) });
     },
   });
@@ -275,9 +275,9 @@ export function agentRoutes(route: RouteFn, ctx: Ctx): void {
         .update(agents)
         .set({ lastSeenAt: now, droppedEventsTotal: sql`${agents.droppedEventsTotal} + ${body.droppedEvents}` })
         .where(eq(agents.id, body.agentId));
-      count(ctx, "immune_telemetry_events_total", body.events.length);
-      count(ctx, "immune_telemetry_enforcement_total", body.enforcement.length);
-      count(ctx, "immune_telemetry_dropped_events_total", body.droppedEvents);
+      count(ctx, "fence_telemetry_events_total", body.events.length);
+      count(ctx, "fence_telemetry_enforcement_total", body.enforcement.length);
+      count(ctx, "fence_telemetry_dropped_events_total", body.droppedEvents);
 
       const signals = detect(tenantId, applicationId, body.enforcement, body.events);
       // An agent key speaks for one application: a record can only fold into an incident of that application.

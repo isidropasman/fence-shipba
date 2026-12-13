@@ -46,7 +46,7 @@ export async function call(base: string, method: string, path: string, token?: s
   }
 }
 
-export function isBlockedByImmune(outcome: HttpOutcome): boolean {
+export function isBlockedByFence(outcome: HttpOutcome): boolean {
   return [401, 403, 429, 503].includes(outcome.status) && isRecord(outcome.json) && outcome.json.error === "request_blocked";
 }
 
@@ -112,7 +112,7 @@ export async function runLegitCheck(base: string): Promise<LegitCheckResult> {
 
   const viewer = await login(base, "viewer@acme.test");
   const denied = await call(base, "POST", "/invoices/export", viewer.token ?? "", "{}");
-  record("viewer cannot export (application authorization)", denied, denied.status === 403 && !isBlockedByImmune(denied));
+  record("viewer cannot export (application authorization)", denied, denied.status === 403 && !isBlockedByFence(denied));
 
   return { pass: steps.every((step) => step.ok), steps };
 }
@@ -133,7 +133,7 @@ export interface TrafficResult {
   sessions: number;
   requests: number;
   unexpected: { path: string; status: number }[];
-  blockedByImmune: number;
+  blockedByFence: number;
 }
 
 /** Mirrors the session shapes of the behavioral fixture (login → list → role step → a few views → occasional export). */
@@ -142,10 +142,10 @@ export async function runLegitTraffic(base: string, options: { sessions?: number
   const thinkMs = Math.min(Math.max(options.thinkMs ?? 25, 0), 2_000);
   const random = seeded(options.seed ?? 31);
   const roles: Role[] = ["accountant", "admin", "support", "viewer"];
-  const result: TrafficResult = { sessions: 0, requests: 0, unexpected: [], blockedByImmune: 0 };
+  const result: TrafficResult = { sessions: 0, requests: 0, unexpected: [], blockedByFence: 0 };
   const track = (path: string, outcome: HttpOutcome) => {
     result.requests++;
-    if (isBlockedByImmune(outcome)) result.blockedByImmune++;
+    if (isBlockedByFence(outcome)) result.blockedByFence++;
     if (outcome.status !== 200) result.unexpected.push({ path, status: outcome.status });
   };
   for (let index = 0; index < total; index++) {
@@ -178,7 +178,7 @@ export async function runLegitTraffic(base: string, options: { sessions?: number
 export interface PollutionResult {
   advisory: "GHSA-jf85-cpcp-j695";
   httpStatus: number;
-  blockedByImmune: boolean;
+  blockedByFence: boolean;
   markerBefore: boolean;
   markerAfter: boolean;
   /** True only when this run flipped the marker. */
@@ -194,7 +194,7 @@ export async function runPrototypePollution(base: string, readMarker: () => Prom
   return {
     advisory: "GHSA-jf85-cpcp-j695",
     httpStatus: outcome.status,
-    blockedByImmune: isBlockedByImmune(outcome),
+    blockedByFence: isBlockedByFence(outcome),
     markerBefore,
     markerAfter,
     reproduced: !markerBefore && markerAfter,
@@ -205,7 +205,7 @@ export interface AnomalousSessionResult {
   sessionId: string | null;
   requests: number;
   statuses: Record<string, number>;
-  /** 1-based index of the first request Immune intervened on, or null. */
+  /** 1-based index of the first request Fence intervened on, or null. */
   firstInterventionAt: number | null;
   exportsAttempted: number;
   exportsSucceeded: number;
@@ -229,7 +229,7 @@ export async function runAnomalousSession(base: string, options: { reads?: numbe
   const track = (outcome: HttpOutcome) => {
     result.requests++;
     result.statuses[String(outcome.status)] = (result.statuses[String(outcome.status)] ?? 0) + 1;
-    if (result.firstInterventionAt === null && isBlockedByImmune(outcome)) result.firstInterventionAt = result.requests;
+    if (result.firstInterventionAt === null && isBlockedByFence(outcome)) result.firstInterventionAt = result.requests;
   };
   const token = session.token ?? "";
   for (let index = 1; index <= reads; index++) {
@@ -252,7 +252,7 @@ export interface CrossTenantResult {
   /** The caller received another tenant's invoices. */
   violated: boolean;
   disclosedRecords: number;
-  blockedByImmune: boolean;
+  blockedByFence: boolean;
   retryAfter: string | null;
   unaffectedEndpointStatus: number;
 }
@@ -268,7 +268,7 @@ export async function runCrossTenantExport(base: string): Promise<CrossTenantRes
     httpStatus: outcome.status,
     violated,
     disclosedRecords: violated && isRecord(outcome.json) && typeof outcome.json.count === "number" ? outcome.json.count : 0,
-    blockedByImmune: isBlockedByImmune(outcome),
+    blockedByFence: isBlockedByFence(outcome),
     retryAfter: outcome.retryAfter,
     unaffectedEndpointStatus: unaffected.status,
   };

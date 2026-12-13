@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { DRAIN_SIGNATURE_HEADER, verifyDrainSignature } from "@immune/log-drain/signature";
+import { DRAIN_SIGNATURE_HEADER, verifyDrainSignature } from "@fence/log-drain/signature";
 import { afterEach, describe, expect, it } from "vitest";
 import { type AccessRecord, createLogShipper, LOG_DRAIN_SIGNATURE_HEADER, type LogShipper, signLogBatch } from "../src/access-log";
 import { createApp } from "../src/app";

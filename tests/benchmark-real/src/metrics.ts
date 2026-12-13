@@ -1,5 +1,5 @@
-import type { FunnelDecision, FunnelSummary } from "@immune/traffic-funnel";
-import type { AppliedRule } from "./immune-loop";
+import type { FunnelDecision, FunnelSummary } from "@fence/traffic-funnel";
+import type { AppliedRule } from "./fence-loop";
 import type { RequestRecord, TrafficLabel } from "./traffic";
 
 export interface GroupMetrics {

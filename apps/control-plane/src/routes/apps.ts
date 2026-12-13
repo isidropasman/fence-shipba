@@ -1,7 +1,7 @@
-import { newId } from "@immune/db";
-import { agents, apiTokens, applications, auditEvents, authorityGrants, baselines, dependencies, deployments, endpoints, incidents, integrations, inventoryImports, policies, quarantines, slackOutbox } from "@immune/db/schema";
-import { generateToken, hashToken } from "@immune/security";
-import { AUTHORITY_ACTIONS, AuthorityActionSchema, AuthorityModeSchema, DependencySchema, ok, type ProtectionStatus, SeveritySchema } from "@immune/shared-types";
+import { newId } from "@fence/db";
+import { agents, apiTokens, applications, auditEvents, authorityGrants, baselines, dependencies, deployments, endpoints, incidents, integrations, inventoryImports, policies, quarantines, slackOutbox } from "@fence/db/schema";
+import { generateToken, hashToken } from "@fence/security";
+import { AUTHORITY_ACTIONS, AuthorityActionSchema, AuthorityModeSchema, DependencySchema, ok, type ProtectionStatus, SeveritySchema } from "@fence/shared-types";
 import { and, desc, eq, gt, ilike, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -87,7 +87,7 @@ export function appRoutes(route: RouteFn, ctx: Ctx): void {
       if (p.applicationIds !== null) return fail(403, "forbidden", "tokens with an application allow-list cannot create applications");
       const now = ctx.now();
       const slug = body.slug ?? slugify(body.name);
-      const key = generateToken("immune_ak");
+      const key = generateToken("fence_ak");
       const created = await ctx.db.transaction(async (tx) => {
         const [app] = await tx.insert(applications).values({ id: newId("app"), tenantId: p.tenantId, name: body.name, slug, environment: body.environment, createdAt: now, updatedAt: now }).onConflictDoNothing().returning();
         if (!app) return null;
@@ -136,7 +136,7 @@ export function appRoutes(route: RouteFn, ctx: Ctx): void {
     handler: async ({ p, params, body, actor, requestId }) => {
       const app = await getApp(ctx.db, p, params.id);
       if (!app.ok) return app;
-      const key = generateToken("immune_ak");
+      const key = generateToken("fence_ak");
       const id = newId("tok");
       const now = ctx.now();
       await ctx.db.insert(apiTokens).values({ id, tenantId: p.tenantId, kind: "agent", tokenHash: hashToken(key), applicationId: params.id, scopes: [], label: body.label, createdAt: now });
@@ -150,10 +150,10 @@ export function appRoutes(route: RouteFn, ctx: Ctx): void {
     handler: async ({ p, params }) => {
       const app = await getApp(ctx.db, p, params.id);
       if (!app.ok) return app;
-      const env = { IMMUNE_CONTROL_PLANE_URL: ctx.config.publicUrl, IMMUNE_APP_ID: app.value.id, IMMUNE_API_KEY: "<agent key from POST /v1/applications/:id/agent-keys>" };
-      const commands = { install: "npm install @immune/node", commonjs: "node --require @immune/node/register server.js", esm: "node --import @immune/node/register server.mjs" };
+      const env = { FENCE_CONTROL_PLANE_URL: ctx.config.publicUrl, FENCE_APP_ID: app.value.id, FENCE_API_KEY: "<agent key from POST /v1/applications/:id/agent-keys>" };
+      const commands = { install: "npm install @fence/node", commonjs: "node --require @fence/node/register server.js", esm: "node --import @fence/node/register server.mjs" };
       const snippet = [commands.install, ...Object.entries(env).map(([k, v]) => `export ${k}="${v}"`), commands.commonjs].join("\n");
-      return ok({ body: { applicationId: app.value.id, controlPlaneUrl: ctx.config.publicUrl, packageName: "@immune/node", env, commands, snippet } });
+      return ok({ body: { applicationId: app.value.id, controlPlaneUrl: ctx.config.publicUrl, packageName: "@fence/node", env, commands, snippet } });
     },
   });
 

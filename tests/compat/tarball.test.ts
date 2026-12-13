@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { runCommand } from "./src/process";
 import { type Sandbox, createSandbox, removeSandbox } from "./src/sandbox";
 
-const PUBLIC_EXPORTS = ["ImmuneBlockedError", "immune"];
+const PUBLIC_EXPORTS = ["FenceBlockedError", "fence"];
 const PUBLIC_METHODS = [
   "expressMiddleware",
   "initialize",
@@ -15,7 +15,7 @@ const PUBLIC_METHODS = [
   "status",
   "wrapListener",
 ];
-const where = `[@immune/node tarball · node ${process.version}]`;
+const where = `[@fence/node tarball · node ${process.version}]`;
 
 function parse(output: string): Record<string, unknown> {
   const value: unknown = JSON.parse(output);
@@ -23,7 +23,7 @@ function parse(output: string): Record<string, unknown> {
   return { ...value };
 }
 
-describe("@immune/node packed tarball", () => {
+describe("@fence/node packed tarball", () => {
   let sandbox: Sandbox | undefined;
   const tarball = inject("agentTarball");
 
@@ -67,7 +67,7 @@ describe("@immune/node packed tarball", () => {
     ]);
     const manifest = await node([
       "-e",
-      "process.stdout.write(require('node:fs').readFileSync('node_modules/@immune/node/package.json','utf8'))",
+      "process.stdout.write(require('node:fs').readFileSync('node_modules/@fence/node/package.json','utf8'))",
     ]);
     expect(manifest, `${where} the packed manifest still has workspace: ranges`).not.toContain("workspace:");
   });
@@ -78,7 +78,7 @@ describe("@immune/node packed tarball", () => {
       "process.stdout.write(JSON.stringify(require('node:fs').readdirSync('node_modules').filter((n) => !n.startsWith('.'))))",
     ]);
     expect(JSON.parse(installed), `${where} node_modules of a consumer that only installs the agent`).toEqual(
-      ["@immune"],
+      ["@fence"],
     );
   });
 
@@ -88,10 +88,10 @@ describe("@immune/node packed tarball", () => {
   ])("loads and exposes the public API through %s", async (_label, script, entry, register) => {
     const loaded = parse(await node([script]));
     expect(loaded.exports, `${where} ${script} exports`).toEqual(PUBLIC_EXPORTS);
-    expect(loaded.methods, `${where} ${script} immune methods`).toEqual(
+    expect(loaded.methods, `${where} ${script} fence methods`).toEqual(
       expect.arrayContaining(PUBLIC_METHODS),
     );
-    expect(loaded.blockedIsError, `${where} ${script} ImmuneBlockedError`).toBe(true);
+    expect(loaded.blockedIsError, `${where} ${script} FenceBlockedError`).toBe(true);
     expect(loaded.registered, `${where} ${script} status() before initialize`).toBe(false);
     expect(String(loaded.entry).endsWith(entry), `${where} ${script} resolved ${loaded.entry}`).toBe(true);
     expect(String(loaded.register).endsWith(register), `${where} ${script} resolved ${loaded.register}`).toBe(
@@ -106,13 +106,13 @@ describe("@immune/node packed tarball", () => {
     });
   });
 
-  it.each(["--require", "--import"])("preloads @immune/node/register with %s", async (flag) => {
+  it.each(["--require", "--import"])("preloads @fence/node/register with %s", async (flag) => {
     const output = await node([
       flag,
-      "@immune/node/register",
+      "@fence/node/register",
       "-e",
       "process.stdout.write('preloaded');process.exit(0)",
     ]);
-    expect(output, `${where} ${flag} @immune/node/register`).toContain("preloaded");
+    expect(output, `${where} ${flag} @fence/node/register`).toContain("preloaded");
   });
 });

@@ -5,9 +5,9 @@ import {
   closeWindow,
   createDetectorState,
   ingestEntries,
-} from "@immune/log-drain/detector";
-import { parseCidr } from "@immune/log-drain/ip";
-import { parseVercelLogDrain } from "@immune/log-drain/vercel";
+} from "@fence/log-drain/detector";
+import { parseCidr } from "@fence/log-drain/ip";
+import { parseVercelLogDrain } from "@fence/log-drain/vercel";
 import {
   DEFAULT_FUNNEL_CONFIG,
   type FunnelConfig,
@@ -16,7 +16,7 @@ import {
   classifyRequest,
   createFunnelState,
   summarizeFunnel,
-} from "@immune/traffic-funnel";
+} from "@fence/traffic-funnel";
 import {
   type AppProfile,
   type CompiledProfile,
@@ -26,8 +26,8 @@ import {
   compileProfile,
   createLearnerState,
   observeRequest,
-} from "@immune/traffic-funnel/profile";
-import { matchSignatures } from "@immune/traffic-funnel/signatures";
+} from "@fence/traffic-funnel/profile";
+import { matchSignatures } from "@fence/traffic-funnel/signatures";
 import { type DrainReadError, type LabEntry, parseLabDrain, readDrainFrom } from "./drain-log";
 import { type EdgeRuleSet, endpointKey } from "./edge-rules";
 import type { Result } from "./result";
@@ -48,7 +48,7 @@ export const BENCH_DETECTOR_CONFIG: DetectorConfig = {
   sensitiveMinCount: 10,
 };
 
-export const ALLOWLIST_RULE_ID = "immune.route-allowlist";
+export const ALLOWLIST_RULE_ID = "fence.route-allowlist";
 
 export interface AppliedRule {
   kind: "route-allowlist" | "ip-ban" | "cidr-deny" | "user-agent-deny";
@@ -75,7 +75,7 @@ export interface LearningOutcome {
   profile: AppProfile;
 }
 
-export interface ImmuneLoopOptions {
+export interface FenceLoopOptions {
   logPath: string;
   /** The live rule set of the edge; mutated when `enforce` is on. */
   rules: EdgeRuleSet;
@@ -86,7 +86,7 @@ export interface ImmuneLoopOptions {
    */
   enforce: boolean;
   /**
-   * true: the learning-phase log is skipped entirely, as if Immune had been connected the moment the
+   * true: the learning-phase log is skipped entirely, as if Fence had been connected the moment the
    * measurement starts. No profile, no allowlist, no detector baseline.
    */
   coldStart?: boolean;
@@ -95,7 +95,7 @@ export interface ImmuneLoopOptions {
   detector?: DetectorConfig;
 }
 
-export interface ImmuneLoop {
+export interface FenceLoop {
   finishLearning(): Result<LearningOutcome, DrainReadError>;
   /** Reads the access records written since the last call and reacts to them. */
   tick(): Result<number, DrainReadError>;
@@ -111,7 +111,7 @@ export interface ImmuneLoop {
   learnerProfile(coverage: AppProfile["coverage"]): AppProfile;
 }
 
-export function createImmuneLoop(options: ImmuneLoopOptions): ImmuneLoop {
+export function createFenceLoop(options: FenceLoopOptions): FenceLoop {
   const funnelConfig = options.funnel ?? DEFAULT_FUNNEL_CONFIG;
   const learnerConfig = options.learner ?? DEFAULT_LEARNER_CONFIG;
   const detectorConfig = options.detector ?? BENCH_DETECTOR_CONFIG;
@@ -165,7 +165,7 @@ export function createImmuneLoop(options: ImmuneLoopOptions): ImmuneLoop {
           unapplied("not a valid CIDR");
           continue;
         }
-        options.rules.cidrs.push({ id: `immune.cidr:${proposal.value}`, cidr });
+        options.rules.cidrs.push({ id: `fence.cidr:${proposal.value}`, cidr });
         applied.push({
           kind: "cidr-deny",
           value: proposal.value,
@@ -174,7 +174,7 @@ export function createImmuneLoop(options: ImmuneLoopOptions): ImmuneLoop {
         });
       } else if (finding.kind === "user-agent" && proposal.value.length > 0) {
         options.rules.userAgents.push({
-          id: `immune.user-agent:${proposal.value}`,
+          id: `fence.user-agent:${proposal.value}`,
           contains: proposal.value,
         });
         applied.push({

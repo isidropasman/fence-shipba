@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { auditEvents, slackOutbox } from "@immune/db/schema";
+import { auditEvents, slackOutbox } from "@fence/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type FakeVercel, startFakeVercel } from "./fake-vercel";
@@ -138,12 +138,12 @@ async function createWorld(): Promise<World> {
   const forge = await startFakeForge();
   const externalFetch: typeof fetch = (input, init) => (String(input).startsWith(forge.url) ? fetch(input, init) : vercel.fetch(input, init));
   const h = await createHarness({ externalFetch, config: { githubApiUrl: forge.url, npmRegistryUrl: forge.url, logDrain: { maxBodyBytes: 1024 * 1024, maxBatchesPerMinute: 600, idleCloseMs: 120_000, geoRanges: null, geoRangesFile: null } } });
-  const user = h.a.IMMUNE_USER_TOKEN;
+  const user = h.a.FENCE_USER_TOKEN;
   const connect = async (provider: string, config: Record<string, string>) => {
     const res = await h.call(user, "POST", `/v1/integrations/${provider}/connect`, { config });
     if (res.status !== 200) throw new Error(`connect ${provider}: ${res.status} ${JSON.stringify(res.body)}`);
   };
-  await connect("vercel", { token: VERCEL_TOKEN, projectId: "prj_demo", applicationId: h.a.IMMUNE_APP_ID });
+  await connect("vercel", { token: VERCEL_TOKEN, projectId: "prj_demo", applicationId: h.a.FENCE_APP_ID });
   await connect("slack", { signingSecret: SIGNING_SECRET, approverSlackUserIds: APPROVER });
   await connect("github", { token: GITHUB_TOKEN, repository: "acme/ledgerly" });
   return { h, vercel, forge };
@@ -156,11 +156,11 @@ const closeWorld = async (w: World) => {
 };
 
 const authority = async (w: World, matrix: Record<string, { mode: string }>) => {
-  const res = await w.h.call(w.h.a.IMMUNE_USER_TOKEN, "PUT", "/v1/authority", { applicationId: w.h.a.IMMUNE_APP_ID, matrix });
+  const res = await w.h.call(w.h.a.FENCE_USER_TOKEN, "PUT", "/v1/authority", { applicationId: w.h.a.FENCE_APP_ID, matrix });
   if (res.status !== 200) throw new Error(`authority: ${res.status} ${JSON.stringify(res.body)}`);
 };
-const outbox = (w: World) => w.h.db.db.select().from(slackOutbox).where(eq(slackOutbox.tenantId, w.h.a.IMMUNE_TENANT_ID)).orderBy(asc(slackOutbox.at), asc(slackOutbox.id));
-const immuneRules = (w: World) => w.vercel.rules.filter((r) => String(r.name).startsWith("immune-"));
+const outbox = (w: World) => w.h.db.db.select().from(slackOutbox).where(eq(slackOutbox.tenantId, w.h.a.FENCE_TENANT_ID)).orderBy(asc(slackOutbox.at), asc(slackOutbox.id));
+const fenceRules = (w: World) => w.vercel.rules.filter((r) => String(r.name).startsWith("fence-"));
 const until = async (predicate: () => boolean | Promise<boolean>, ms = 5000) => {
   const deadline = Date.now() + ms;
   while (!(await predicate()) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
@@ -192,7 +192,7 @@ async function click(w: World, button: Button, blocks: unknown[], slackUser = AP
 
 async function publishInventory(w: World) {
   const endpoint = (method: string, route: string, line: number) => ({ method, route, source: { file: "src/app.ts", line }, framework: "express", bodyKinds: [method === "GET" ? "none" : "json"], auth: "unknown", confidence: "high" });
-  const res = await w.h.call(w.h.a.IMMUNE_API_KEY, "POST", `/v1/applications/${w.h.a.IMMUNE_APP_ID}/code-inventory`, {
+  const res = await w.h.call(w.h.a.FENCE_API_KEY, "POST", `/v1/applications/${w.h.a.FENCE_APP_ID}/code-inventory`, {
     commit: "0123456789abcdef0123456789abcdef01234567",
     ref: "refs/heads/main",
     repository: "acme/ledgerly",
@@ -203,10 +203,10 @@ async function publishInventory(w: World) {
 }
 
 async function discoverExposure(w: World) {
-  const user = w.h.a.IMMUNE_USER_TOKEN;
+  const user = w.h.a.FENCE_USER_TOKEN;
   const ingested = await w.h.call(user, "POST", "/v1/vulnerabilities/ingest", { source: "osv", advisories: [ADVISORY] });
   if (ingested.status !== 200 || ingested.body.ingested !== 1) throw new Error(`ingest: ${ingested.status} ${JSON.stringify(ingested.body)}`);
-  return w.h.call(user, "POST", "/v1/inventory/import", { applicationId: w.h.a.IMMUNE_APP_ID, format: "package-lock", data: PACKAGE_LOCK });
+  return w.h.call(user, "POST", "/v1/inventory/import", { applicationId: w.h.a.FENCE_APP_ID, format: "package-lock", data: PACKAGE_LOCK });
 }
 
 describe("exposure response with standing authority", () => {
@@ -223,15 +223,15 @@ describe("exposure response with standing authority", () => {
     expect(imported.status).toBe(201);
     expect(imported.body.exposuresCreated).toBe(1);
 
-    expect(immuneRules(w)).toHaveLength(1);
+    expect(fenceRules(w)).toHaveLength(1);
 
     expect(w.forge.pulls).toHaveLength(1);
     const [pr] = w.forge.pulls;
-    expect(pr).toMatchObject({ head: "immune/fix-lodash-4.17.12", base: "main", draft: true });
+    expect(pr).toMatchObject({ head: "fence/fix-lodash-4.17.12", base: "main", draft: true });
     expect(pr?.title).toContain("lodash");
     expect(pr?.body).toContain("PUT /settings");
     expect(pr?.body).toContain(`src/app.ts:${SETTINGS_LINE + 1}`);
-    const branch = w.forge.branches.get("immune/fix-lodash-4.17.12");
+    const branch = w.forge.branches.get("fence/fix-lodash-4.17.12");
     expect(JSON.parse(branch?.get("package.json") ?? "{}").dependencies.lodash).toBe("4.17.12");
     const lock = JSON.parse(branch?.get("package-lock.json") ?? "{}");
     expect(lock.packages["node_modules/lodash"]).toEqual({ version: "4.17.12", resolved: "https://registry.npmjs.org/lodash/-/lodash-4.17.12.tgz", integrity: FIXED_INTEGRITY });
@@ -248,20 +248,20 @@ describe("exposure response with standing authority", () => {
     expect(buttonsOf(messages[0]?.blocks ?? [])).toEqual([]);
     expect(messages[0]?.incidentId).toMatch(/^inc_/);
 
-    const quarantines = await w.h.call(w.h.a.IMMUNE_USER_TOKEN, "GET", `/v1/quarantines?applicationId=${w.h.a.IMMUNE_APP_ID}`);
+    const quarantines = await w.h.call(w.h.a.FENCE_USER_TOKEN, "GET", `/v1/quarantines?applicationId=${w.h.a.FENCE_APP_ID}`);
     expect(quarantines.body.items).toHaveLength(1);
     expect(quarantines.body.items[0].scope).toEqual({ routes: ["/settings"], methods: ["PUT"] });
 
-    const trail = await w.h.db.db.select().from(auditEvents).where(and(eq(auditEvents.tenantId, w.h.a.IMMUNE_TENANT_ID), eq(auditEvents.action, "exposure.respond")));
+    const trail = await w.h.db.db.select().from(auditEvents).where(and(eq(auditEvents.tenantId, w.h.a.FENCE_TENANT_ID), eq(auditEvents.action, "exposure.respond")));
     expect(trail).toHaveLength(1);
     expect(JSON.stringify([trail, messages, imported.body])).not.toContain(GITHUB_TOKEN);
   });
 
   it("does nothing the second time the same inventory is imported", async () => {
-    const again = await w.h.call(w.h.a.IMMUNE_USER_TOKEN, "POST", "/v1/inventory/import", { applicationId: w.h.a.IMMUNE_APP_ID, format: "package-lock", data: PACKAGE_LOCK });
+    const again = await w.h.call(w.h.a.FENCE_USER_TOKEN, "POST", "/v1/inventory/import", { applicationId: w.h.a.FENCE_APP_ID, format: "package-lock", data: PACKAGE_LOCK });
     expect(again.body.exposuresCreated).toBe(0);
     expect(w.forge.pulls).toHaveLength(1);
-    expect(immuneRules(w)).toHaveLength(1);
+    expect(fenceRules(w)).toHaveLength(1);
     expect(await outbox(w)).toHaveLength(1);
   });
 });
@@ -277,7 +277,7 @@ describe("exposure response with the default authority", () => {
 
   it("asks before blocking, opens no pull request, and blocks at the firewall once an allowed Slack user approves", async () => {
     expect((await discoverExposure(w)).body.exposuresCreated).toBe(1);
-    expect(immuneRules(w)).toHaveLength(0);
+    expect(fenceRules(w)).toHaveLength(0);
     expect(w.forge.pulls).toHaveLength(0);
 
     const [request] = await outbox(w);
@@ -285,18 +285,18 @@ describe("exposure response with the default authority", () => {
     expect(text).toContain("waiting for approval");
     expect(text).toContain("authority for create-pull-requests is never");
     const buttons = buttonsOf(request?.blocks ?? []);
-    expect(buttons.map((b) => b.action_id)).toEqual(["immune.approval.approve", "immune.approval.reject"]);
+    expect(buttons.map((b) => b.action_id)).toEqual(["fence.approval.approve", "fence.approval.reject"]);
     const approve = buttons[0];
     if (!approve) throw new Error("no approve button");
 
     const stranger = await click(w, approve, request?.blocks ?? [], "U0STRANGER");
     expect(stranger.body).toMatchObject({ ok: false });
-    expect(immuneRules(w)).toHaveLength(0);
+    expect(fenceRules(w)).toHaveLength(0);
 
     const approved = await click(w, approve, request?.blocks ?? []);
     expect(approved.body).toEqual({ ok: true, text: "Approval approved." });
     await until(async () => (await outbox(w)).length === 2);
-    expect(immuneRules(w)).toHaveLength(1);
+    expect(fenceRules(w)).toHaveLength(1);
     const [, outcome] = await outbox(w);
     const after = JSON.stringify(outcome?.blocks);
     expect(after).toContain(`Approved by <@${APPROVER}>`);
@@ -324,7 +324,7 @@ describe("log source proposals reviewed from Slack", () => {
   const normalWindow = (window: number) => Array.from({ length: 300 }, (_, i) => record(window, i, { ip: `190.0.${i % 30}.${(i % 200) + 1}`, path: i % 10 === 0 ? "/login" : `/productos/${i % 7}`, status: i % 50 === 0 ? 404 : 200 }));
 
   it("submits a new proposal on its own, and one click approves, enforces and deploys it", async () => {
-    const created = await w.h.call(w.h.a.IMMUNE_USER_TOKEN, "POST", "/v1/integrations/origin/log-drains", { applicationId: w.h.a.IMMUNE_APP_ID, detector: { proposeKinds: ["user-agent"], autoSubmit: true } });
+    const created = await w.h.call(w.h.a.FENCE_USER_TOKEN, "POST", "/v1/integrations/origin/log-drains", { applicationId: w.h.a.FENCE_APP_ID, detector: { proposeKinds: ["user-agent"], autoSubmit: true } });
     expect(created.status).toBe(201);
     const path = new URL(created.body.ingestUrl).pathname;
     const post = (records: unknown[]) => {
@@ -332,7 +332,7 @@ describe("log source proposals reviewed from Slack", () => {
       return w.h.call(null, "POST", path, body, { "content-type": "application/x-ndjson", "x-vercel-signature": createHmac("sha1", created.body.secret).update(body).digest("hex") });
     };
     for (let window = 0; window < 14; window++) expect((await post(normalWindow(window))).status).toBe(202);
-    const scanner = Array.from({ length: 150 }, (_, i) => record(14, i, { ip: `190.0.${i % 30}.${(i % 200) + 1}`, userAgent: "immune-demo-scanner/1.0", path: i % 2 === 0 ? "/.env" : "/.git/config", status: 404 }));
+    const scanner = Array.from({ length: 150 }, (_, i) => record(14, i, { ip: `190.0.${i % 30}.${(i % 200) + 1}`, userAgent: "fence-demo-scanner/1.0", path: i % 2 === 0 ? "/.env" : "/.git/config", status: 404 }));
     await post([...normalWindow(14), ...scanner]);
     const closing = await post(normalWindow(15));
     expect(closing.body.proposals).toHaveLength(1);
@@ -340,25 +340,25 @@ describe("log source proposals reviewed from Slack", () => {
 
     const [request] = await outbox(w);
     expect(request?.approvalId).toMatch(/^apr_/);
-    expect(JSON.stringify(request?.blocks)).toContain("immune-demo-scanner");
-    expect((await w.h.call(w.h.a.IMMUNE_USER_TOKEN, "GET", `/v1/policies/${policyId}`)).body.status).toBe("PENDING_APPROVAL");
+    expect(JSON.stringify(request?.blocks)).toContain("fence-demo-scanner");
+    expect((await w.h.call(w.h.a.FENCE_USER_TOKEN, "GET", `/v1/policies/${policyId}`)).body.status).toBe("PENDING_APPROVAL");
     const buttons = buttonsOf(request?.blocks ?? []);
-    expect(buttons.map((b) => b.action_id)).toEqual(["immune.approval.approve-activate", "immune.approval.reject"]);
+    expect(buttons.map((b) => b.action_id)).toEqual(["fence.approval.approve-activate", "fence.approval.reject"]);
     const approve = buttons[0];
     if (!approve) throw new Error("no approve button");
-    expect(immuneRules(w)).toHaveLength(0);
+    expect(fenceRules(w)).toHaveLength(0);
 
     expect((await click(w, approve, request?.blocks ?? [])).body).toEqual({ ok: true, text: "Approval approved." });
     await until(async () => (await outbox(w)).length === 2);
-    expect((await w.h.call(w.h.a.IMMUNE_USER_TOKEN, "GET", `/v1/policies/${policyId}`)).body.status).toBe("ENFORCING");
-    expect(immuneRules(w)).toHaveLength(1);
-    expect(JSON.stringify(immuneRules(w)[0])).toContain("immune-demo-scanner");
+    expect((await w.h.call(w.h.a.FENCE_USER_TOKEN, "GET", `/v1/policies/${policyId}`)).body.status).toBe("ENFORCING");
+    expect(fenceRules(w)).toHaveLength(1);
+    expect(JSON.stringify(fenceRules(w)[0])).toContain("fence-demo-scanner");
     const [, outcome] = await outbox(w);
     expect(JSON.stringify(outcome?.blocks)).toContain("rule active");
     expect(JSON.stringify(outcome?.blocks)).toContain("ENFORCING");
 
     // A later burst of the same origin folds into the open proposal: no second message.
-    await post([...normalWindow(16), ...Array.from({ length: 150 }, (_, i) => record(16, i, { ip: "190.0.1.1", userAgent: "immune-demo-scanner/1.0", path: "/.env", status: 404 }))]);
+    await post([...normalWindow(16), ...Array.from({ length: 150 }, (_, i) => record(16, i, { ip: "190.0.1.1", userAgent: "fence-demo-scanner/1.0", path: "/.env", status: 404 }))]);
     await post(normalWindow(17));
     expect(await outbox(w)).toHaveLength(2);
   });

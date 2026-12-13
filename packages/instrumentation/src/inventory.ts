@@ -1,7 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
-import type { AgentRegisterRequest, Dependency } from "@immune/shared-types";
+import type { AgentRegisterRequest, Dependency } from "@fence/shared-types";
 
 async function manifest(file: string) {
   try {

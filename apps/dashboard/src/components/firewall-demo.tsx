@@ -1,7 +1,7 @@
 "use client";
 
-import type { Policy } from "@immune/policy-schema";
-import { type Result, err, ok } from "@immune/shared-types";
+import type { Policy } from "@fence/policy-schema";
+import { type Result, err, ok } from "@fence/shared-types";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { callControlPlane } from "@/lib/browser-api";
@@ -247,7 +247,7 @@ export function FirewallDemo({ applicationId, controlPlaneError, target }: Props
 
   function externalBadges(external: ExternalState[]) {
     if (external.length === 0) {
-      return <span className="faint small">{data.vercel?.connected ? "Not sent to the firewall yet." : "No firewall connected: this rule exists only in Immune."}</span>;
+      return <span className="faint small">{data.vercel?.connected ? "Not sent to the firewall yet." : "No firewall connected: this rule exists only in Fence."}</span>;
     }
     return external.map((x) => (
       <div key={x.provider} className="stack sm">
@@ -314,7 +314,7 @@ export function FirewallDemo({ applicationId, controlPlaneError, target }: Props
           {target ? <a className="faint small mono" href={target.url} target="_blank" rel="noreferrer">{target.url.replace(/^https?:\/\//, "")} ↗</a> : null}
         </div>
         {!target ? (
-          <div className="panel-body"><span className="faint">No target application configured. Set <span className="mono">IMMUNE_DEMO_TARGET_URL</span> for the dashboard.</span></div>
+          <div className="panel-body"><span className="faint">No target application configured. Set <span className="mono">FENCE_DEMO_TARGET_URL</span> for the dashboard.</span></div>
         ) : (
           <>
             {target.blockedBy || target.unreachable ? (
@@ -341,7 +341,7 @@ export function FirewallDemo({ applicationId, controlPlaneError, target }: Props
         <div className="panel-body tri-scroll stack">
           {data.error ? <span className="action-error" role="alert">{data.error}</span> : null}
           {data.vercel?.error ? <span className="action-error">Vercel: {data.vercel.error}</span> : null}
-          {!data.vercel?.connected ? <span className="faint small">Without a connected firewall an enforced rule is recorded in Immune and nothing is deployed. Connect one under <Link className="link" href="/integrations">Integrations</Link>.</span> : null}
+          {!data.vercel?.connected ? <span className="faint small">Without a connected firewall an enforced rule is recorded in Fence and nothing is deployed. Connect one under <Link className="link" href="/integrations">Integrations</Link>.</span> : null}
 
           <div>
             <div className="question">Log sources</div>

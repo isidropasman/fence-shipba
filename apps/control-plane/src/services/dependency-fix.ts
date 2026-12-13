@@ -1,4 +1,4 @@
-import { type Result, err, ok } from "@immune/shared-types";
+import { type Result, err, ok } from "@fence/shared-types";
 
 export interface FileChange {
   path: string;
@@ -537,9 +537,9 @@ export function fixPullRequestText(input: {
   if (containment) {
     const rule = containment.ruleId === null ? "rule id not reported" : `rule ${code(containment.ruleId, 80)}`;
     const routes = containment.routes.slice(0, MAX_LISTED_ENDPOINTS).map((route) => code(route, 160));
-    lines.push("## What Immune did at the firewall meanwhile", "");
+    lines.push("## What Fence did at the firewall meanwhile", "");
     lines.push(
-      `Immune applied a containment rule at ${code(containment.provider, 40)} (${rule})${
+      `Fence applied a containment rule at ${code(containment.provider, 40)} (${rule})${
         routes.length > 0 ? ` for ${routes.join(", ")}` : ""
       }. It limits exposure while this upgrade is pending; it does not fix the dependency.`,
     );
@@ -556,23 +556,23 @@ export function fixPullRequestText(input: {
   lines.push("");
 
   lines.push("## Before merging", "");
-  lines.push("- Run the test suite. Immune has not run it.");
+  lines.push("- Run the test suite. Fence has not run it.");
   if (input.lock === "needs-regeneration") {
     const reason = prose(input.lockReason ?? "", 300);
     lines.push(
       `- Regenerate the lockfile with your package manager and commit it to this branch.${
-        reason === "" ? "" : ` Immune did not rewrite it because: ${reason}`
+        reason === "" ? "" : ` Fence did not rewrite it because: ${reason}`
       }`,
     );
   } else {
     lines.push("- Confirm that a clean install from the lockfile succeeds.");
   }
   lines.push(`- Read the release notes of the package between ${code(from, 60)} and ${code(to, 60)}.`);
-  lines.push("", "Opened by Immune. Review before merging.");
+  lines.push("", "Opened by Fence. Review before merging.");
 
   return {
     title,
     body: lines.join("\n"),
-    branch: `immune/fix-${branchPart(packageName) || "package"}-${branchPart(to) || "version"}`,
+    branch: `fence/fix-${branchPart(packageName) || "package"}-${branchPart(to) || "version"}`,
   };
 }

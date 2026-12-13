@@ -11,7 +11,7 @@ import {
   translateException,
   type LlmProvider,
 } from "../src/index";
-import { PolicyProposalSchema } from "@immune/policy-schema";
+import { PolicyProposalSchema } from "@fence/policy-schema";
 const budget = { tokens: 10000, usd: 1, inputUsdPerMillion: 10, outputUsdPerMillion: 20 };
 const output = {
   summary: "Manual review",

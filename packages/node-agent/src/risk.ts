@@ -1,5 +1,5 @@
-import { createSessionRiskScorer } from "@immune/behavioral-engine/runtime";
-import type { BehaviorProfile } from "@immune/policy-schema";
+import { createSessionRiskScorer } from "@fence/behavioral-engine/runtime";
+import type { BehaviorProfile } from "@fence/policy-schema";
 
 export function riskEngine(profile?: BehaviorProfile) {
   if (profile) return createSessionRiskScorer(profile);

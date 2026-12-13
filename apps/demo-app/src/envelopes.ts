@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ReplayEnvelope, SandboxTarget, TestIdentity } from "@immune/appclone";
+import type { ReplayEnvelope, SandboxTarget, TestIdentity } from "@fence/appclone";
 import { INVOICES_PER_TENANT, TEST_PASSWORD } from "./data";
 import { BUILDS } from "./launch";
 import { POLLUTION_BODY } from "./scenarios";
@@ -97,7 +97,7 @@ export function ledgerlyTarget(mode: "docker" | "process", build: keyof typeof B
     appPort: basePort,
     controlPort: basePort + 10,
     readyPath: "/healthz",
-    agentNodeOptions: "--require @immune/node/register",
+    agentNodeOptions: "--require @fence/node/register",
     ...BUILDS[build],
   };
 }

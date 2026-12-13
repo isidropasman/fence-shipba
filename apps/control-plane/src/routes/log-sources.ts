@@ -1,6 +1,6 @@
-import { logDrains } from "@immune/db/schema";
-import { DATADOG_SITES } from "@immune/log-sources/datadog-site";
-import { ok } from "@immune/shared-types";
+import { logDrains } from "@fence/db/schema";
+import { DATADOG_SITES } from "@fence/log-sources/datadog-site";
+import { ok } from "@fence/shared-types";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { appScope, type Ctx, getApp } from "../core";

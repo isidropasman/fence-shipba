@@ -7,9 +7,9 @@ import type {
   PolicyDeploymentStatus,
   RollbackReceipt,
   SecurityPolicy,
-} from "@immune/enforcer-sdk";
-import { validatePolicyStatic } from "@immune/policy-engine";
-import { type ConditionLeaf, parseIp } from "@immune/policy-schema";
+} from "@fence/enforcer-sdk";
+import { validatePolicyStatic } from "@fence/policy-engine";
+import { type ConditionLeaf, parseIp } from "@fence/policy-schema";
 import { z } from "zod";
 
 const rule = z.object({
@@ -24,10 +24,10 @@ const rule = z.object({
 type Rule = z.infer<typeof rule>;
 const ruleset = z.object({ id: z.string().min(1), rules: z.array(rule).default([]) });
 const phase = "/rulesets/phases/http_request_firewall_custom/entrypoint";
-const ref = (id: string) => `immune:${id}`;
+const ref = (id: string) => `fence:${id}`;
 const digest = (expression: string) => createHash("sha256").update(expression).digest("hex").slice(0, 24);
 function inspect(r: Rule, id: string) {
-  const parts = r.description?.match(/^immune:(\d+):([a-f0-9]{24})$/);
+  const parts = r.description?.match(/^fence:(\d+):([a-f0-9]{24})$/);
   if (!parts || r.ref !== ref(id)) return undefined;
   return {
     revision: Number(parts[1]),
@@ -229,7 +229,7 @@ export class CloudflareEnforcer implements SecurityEnforcer {
       permissions: [...(readable ? ["rulesets:read"] : []), ...(this.write ? ["rulesets:write"] : [])],
       propagation: "eventual",
       rollback: true,
-      ownership: "immune:",
+      ownership: "fence:",
     };
   }
   async validatePolicy(p: SecurityPolicy): Promise<ValidationResult> {
@@ -241,7 +241,7 @@ export class CloudflareEnforcer implements SecurityEnforcer {
     if (t.status !== "translated") return { ok: false, error: t.reasons.join(", ") };
     try {
       const { path, current } = await this.read(p.id);
-      const description = `immune:${p.revision}:${digest(t.expression)}`;
+      const description = `fence:${p.revision}:${digest(t.expression)}`;
       const state = current && inspect(current, p.id);
       if (
         state &&
@@ -294,7 +294,7 @@ export class CloudflareEnforcer implements SecurityEnforcer {
   async reconcile(p: SecurityPolicy): Promise<PolicyDeploymentStatus> {
     const t = this.translate(p);
     if (t.status !== "translated") return { policyId: p.id, status: "unknown", error: "Unsupported policy" };
-    this.expected.set(p.id, `immune:${p.revision}:${digest(t.expression)}`);
+    this.expected.set(p.id, `fence:${p.revision}:${digest(t.expression)}`);
     return this.getPolicyStatus(p.id);
   }
   async rollbackPolicy(policyId: string): Promise<RollbackReceipt> {

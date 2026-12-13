@@ -5,6 +5,6 @@ export default defineConfig({
   target: "node20",
   platform: "node",
   splitting: false,
-  noExternal: [/^@immune\//, /^zod/],
-  dts: { resolve: [/^@immune\//] },
+  noExternal: [/^@fence\//, /^zod/],
+  dts: { resolve: [/^@fence\//] },
 });

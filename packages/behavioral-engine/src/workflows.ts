@@ -1,5 +1,5 @@
-import type { BehaviorStat } from "@immune/policy-schema";
-import { type BehavioralEvent, operationKey } from "@immune/shared-types";
+import type { BehaviorStat } from "@fence/policy-schema";
+import { type BehavioralEvent, operationKey } from "@fence/shared-types";
 
 export function stats(values: number[]): BehaviorStat {
   const n = values.length;

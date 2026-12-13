@@ -1,4 +1,4 @@
-import { closeWindow, createDetectorState, ingestEntries } from "@immune/log-drain/detector";
+import { closeWindow, createDetectorState, ingestEntries } from "@fence/log-drain/detector";
 import { describe, expect, it } from "vitest";
 import { pullDatadogLogs } from "../src/datadog";
 import type { FieldMapping } from "../src/fields";
@@ -92,7 +92,7 @@ describe("log sources end to end", () => {
     );
     const pulled = await pullDatadogLogs(
       { site: "datadoghq.com", apiKey: API_KEY, applicationKey: APP_KEY, fetch, pageLimit: pageSize },
-      { query: "immune_synthetic:true", from: T0, to: NOW },
+      { query: "fence_synthetic:true", from: T0, to: NOW },
       {},
       { now: NOW },
     );

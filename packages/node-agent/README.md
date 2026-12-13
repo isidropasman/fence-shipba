@@ -1,27 +1,27 @@
-# @immune/node
+# @fence/node
 
 Agente in-app: engancha el servidor HTTP del proceso, evalúa las policies del bundle firmado y exporta
 telemetría al control plane.
 
 ## Arranque
 
-Preload, configurado por variables `IMMUNE_*`:
+Preload, configurado por variables `FENCE_*`:
 
 ```sh
-node --require @immune/node/register server.js
-node --import @immune/node/register server.mjs
+node --require @fence/node/register server.js
+node --import @fence/node/register server.mjs
 ```
 
 O explícito, antes de importar el framework:
 
 ```js
-const { immune } = await import("@immune/node");
-await immune.initialize({ apiKey, applicationId, controlPlaneUrl });
+const { fence } = await import("@fence/node");
+await fence.initialize({ apiKey, applicationId, controlPlaneUrl });
 ```
 
 Con `autoInstrument` (default) el agente parchea `http.Server` / `https.Server`, así que no hace falta tocar
-la app. Con `autoInstrument: false` hay que enganchar a mano: `immune.wrapListener(listener)` para
-`http.createServer`, `immune.expressMiddleware()` para Express.
+la app. Con `autoInstrument: false` hay que enganchar a mano: `fence.wrapListener(listener)` para
+`http.createServer`, `fence.expressMiddleware()` para Express.
 
 ## Plantilla de ruta por framework
 
@@ -41,19 +41,19 @@ Fastify guarda la ruta matcheada en su propio wrapper (`request.routeOptions.url
 plantilla (con el prefix incluido) al request crudo.
 
 Ese hook se agrega solo: el agente se suscribe al canal `fastify.initialization` de `diagnostics_channel`,
-que Fastify publica al construir cada instancia. Funciona siempre que `immune.initialize()` (o el preload)
+que Fastify publica al construir cada instancia. Funciona siempre que `fence.initialize()` (o el preload)
 corra **antes** de `fastify()` y `autoInstrument` no esté apagado.
 
 Si la instancia se crea antes de inicializar el agente, o con `autoInstrument: false`, registrá el plugin:
 
 ```js
 const app = fastify();
-app.register(immune.fastifyPlugin());
+app.register(fence.fastifyPlugin());
 ```
 
 El plugin no se encapsula (cubre toda la app aunque se registre dentro de otro plugin) y es idempotente con
 el auto-registro. Con `autoInstrument: false` además hay que enganchar el servidor:
-`fastify({ serverFactory: (handler) => http.createServer(immune.wrapListener(handler)) })`.
+`fastify({ serverFactory: (handler) => http.createServer(fence.wrapListener(handler)) })`.
 
 Las rutas sin match (404) no tienen plantilla y caen al path normalizado. En Fastify < 4.10 se usa
 `request.routerPath`.

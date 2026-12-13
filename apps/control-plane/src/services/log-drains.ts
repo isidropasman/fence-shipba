@@ -1,15 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { newId, type Queryable } from "@immune/db";
-import { logDrainProposals, logDrains } from "@immune/db/schema";
-import { closeWindow, createDetectorState, DEFAULT_DETECTOR_CONFIG, type DetectorConfig, type DetectorState, type Finding, ingestEntries, type OriginKind, restoreDetectorState, snapshotDetectorState, type SuggestedAction, userAgentFamily } from "@immune/log-drain/detector";
-import { enrichWithGeo } from "@immune/log-drain/geo";
-import { networkCidr, parseIp } from "@immune/log-drain/ip";
-import { verifyDrainSignature } from "@immune/log-drain/signature";
-import { DEFAULT_DRAIN_PARSE_LIMITS, type NormalizedLogEntry, parseVercelLogDrain } from "@immune/log-drain/vercel";
-import { parseOriginAccessLog } from "@immune/log-sources/origin";
-import { validatePolicyStatic } from "@immune/policy-engine";
-import { type ConditionLeaf, type PolicyProposal, PolicyProposalSchema, type PolicyStatus } from "@immune/policy-schema";
-import { ok } from "@immune/shared-types";
+import { newId, type Queryable } from "@fence/db";
+import { logDrainProposals, logDrains } from "@fence/db/schema";
+import { closeWindow, createDetectorState, DEFAULT_DETECTOR_CONFIG, type DetectorConfig, type DetectorState, type Finding, ingestEntries, type OriginKind, restoreDetectorState, snapshotDetectorState, type SuggestedAction, userAgentFamily } from "@fence/log-drain/detector";
+import { enrichWithGeo } from "@fence/log-drain/geo";
+import { networkCidr, parseIp } from "@fence/log-drain/ip";
+import { verifyDrainSignature } from "@fence/log-drain/signature";
+import { DEFAULT_DRAIN_PARSE_LIMITS, type NormalizedLogEntry, parseVercelLogDrain } from "@fence/log-drain/vercel";
+import { parseOriginAccessLog } from "@fence/log-sources/origin";
+import { validatePolicyStatic } from "@fence/policy-engine";
+import { type ConditionLeaf, type PolicyProposal, PolicyProposalSchema, type PolicyStatus } from "@fence/policy-schema";
+import { ok } from "@fence/shared-types";
 import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { type Actor, audit, type Ctx, fail, lockApp, notFound, type R } from "../core";
 import { currentManifest, emptyFunnel, type FunnelBatch, type FunnelRuntime, restoreFunnel, runFunnel, snapshotFunnel } from "./log-funnel";
@@ -133,7 +133,7 @@ const describeOrigin = (kind: OriginKind, value: string): string => (kind === "c
 const percent = (ratio: number): string => `${(ratio * 100).toFixed(1)}%`;
 
 function reviewNote(action: SuggestedAction): string | null {
-  if (action === "challenge") return "The detector suggested a challenge. Immune has no challenge action at the edge, so this is proposed as a deny: review before enforcing.";
+  if (action === "challenge") return "The detector suggested a challenge. Fence has no challenge action at the edge, so this is proposed as a deny: review before enforcing.";
   if (action === "log") return "The detector suggested logging only: this origin is part of normal traffic or a mainstream browser. It is proposed as a deny in shadow mode; review before enforcing.";
   return null;
 }

@@ -1,5 +1,5 @@
 {
-  "name": "@immune/appclone",
+  "name": "@fence/appclone",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,10 +12,10 @@
     "test": "pnpm build:harness && vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@immune/policy-engine": "workspace:*",
-    "@immune/policy-schema": "workspace:*",
-    "@immune/security": "workspace:*",
-    "@immune/shared-types": "workspace:*"
+    "@fence/policy-engine": "workspace:*",
+    "@fence/policy-schema": "workspace:*",
+    "@fence/security": "workspace:*",
+    "@fence/shared-types": "workspace:*"
   },
   "devDependencies": { "esbuild": "^0.25.0" }
 }

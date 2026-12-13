@@ -1,4 +1,4 @@
-import type { AuthorityGrant } from "@immune/shared-types";
+import type { AuthorityGrant } from "@fence/shared-types";
 import { ActionButton } from "@/components/action-button";
 import { AuthorityMatrixEditor } from "@/components/authority-matrix";
 import { NeedApp } from "@/components/need-app";
@@ -28,7 +28,7 @@ export default async function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" sub={`What Immune may do on its own for ${ctx.current.name}, what it must ask for, and what it may never do. Every consequential action is checked against this matrix and written to the audit log.`} />
+      <PageHeader title="Settings" sub={`What Fence may do on its own for ${ctx.current.name}, what it must ask for, and what it may never do. Every consequential action is checked against this matrix and written to the audit log.`} />
 
       <Section title="Authority matrix" hint="Defaults never grant disruptive standing authority">
         {!matrixRes.ok ? <Failure failure={matrixRes.error} what="the authority matrix" /> : <AuthorityMatrixEditor initial={matrixRes.value} key={JSON.stringify(matrixRes.value.matrix)} />}
@@ -36,7 +36,7 @@ export default async function SettingsPage() {
 
       <Section title="Standing grants" hint="Every delegation that deviates from the defaults">
         {!grantsRes.ok ? <Failure failure={grantsRes.error} what="standing grants" /> : grantsRes.value.length === 0 ? (
-          <Empty compact title="No standing grants">Immune is operating on the defaults: observation is automatic, everything disruptive asks first, pull requests are never created.</Empty>
+          <Empty compact title="No standing grants">Fence is operating on the defaults: observation is automatic, everything disruptive asks first, pull requests are never created.</Empty>
         ) : (
           <div className="table-wrap">
             <table className="t">

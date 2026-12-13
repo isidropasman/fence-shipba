@@ -19,8 +19,8 @@ afterAll(async () => {
   await h.close();
 });
 
-const user = () => h.a.IMMUNE_USER_TOKEN;
-const app = () => h.a.IMMUNE_APP_ID;
+const user = () => h.a.FENCE_USER_TOKEN;
+const app = () => h.a.FENCE_APP_ID;
 
 interface Hit {
   ip: string;
@@ -83,8 +83,8 @@ describe("origin access log drain", () => {
     const given = await h.call(user(), "POST", "/v1/integrations/origin/log-drains", { applicationId: app(), label: "ledgerly", secret: "s".repeat(40), detector: { windowSeconds: 30 } });
     expect(given.body).toMatchObject({ secret: "s".repeat(40), drain: { label: "ledgerly", detector: { windowSeconds: 30 } } });
 
-    expect((await h.call(user(), "POST", "/v1/integrations/origin/log-drains", { applicationId: h.b.IMMUNE_APP_ID })).status).toBe(404);
-    expect((await h.call(h.a.IMMUNE_MCP_TOKEN, "POST", "/v1/integrations/origin/log-drains", { applicationId: app() })).status).toBe(403);
+    expect((await h.call(user(), "POST", "/v1/integrations/origin/log-drains", { applicationId: h.b.FENCE_APP_ID })).status).toBe(404);
+    expect((await h.call(h.a.FENCE_MCP_TOKEN, "POST", "/v1/integrations/origin/log-drains", { applicationId: app() })).status).toBe(403);
     expect((await h.call(null, "POST", "/v1/integrations/origin/log-drains", { applicationId: app() })).status).toBe(401);
     expect((await h.call(user(), "POST", "/v1/integrations/origin/log-drains", { applicationId: app(), detector: { windowSeconds: 5 } })).status).toBe(400);
 
@@ -154,14 +154,14 @@ describe("origin access log drain", () => {
   it("keeps another tenant from seeing, reading or deleting the drain, and stops accepting it once deleted", async () => {
     const drain = await createDrain();
     const body = ndjson(normalWindow(0).slice(0, 10));
-    const other = h.b.IMMUNE_USER_TOKEN;
+    const other = h.b.FENCE_USER_TOKEN;
 
     expect((await h.call(other, "GET", "/v1/integrations/origin/log-drains")).body.items).toEqual([]);
     expect((await h.call(other, "GET", `/v1/integrations/origin/log-drains/${drain.id}/funnel`)).status).toBe(404);
     expect((await h.call(other, "DELETE", `/v1/integrations/origin/log-drains/${drain.id}`)).status).toBe(404);
     expect((await post(drain, body)).status).toBe(202);
 
-    const theirs = await createDrain("origin", other, h.b.IMMUNE_APP_ID);
+    const theirs = await createDrain("origin", other, h.b.FENCE_APP_ID);
     expect((await h.call(user(), "GET", "/v1/integrations/origin/log-drains")).body.items.some((d: { id: string }) => d.id === theirs.id)).toBe(false);
     expect((await h.call(user(), "DELETE", `/v1/integrations/origin/log-drains/${theirs.id}`)).status).toBe(404);
 
@@ -187,6 +187,6 @@ describe("origin access log drain", () => {
     expect(proposals.map((p: { kind: string; value: string }) => `${p.kind}:${p.value}`).sort()).toEqual(["cidr:198.51.100.0/24", "country:CN", "user-agent:nikto"]);
     const agent = proposals.find((p: { kind: string }) => p.kind === "user-agent");
     expect(agent).toMatchObject({ suggestedAction: "deny", evidence: { windowStart: t0 + 14 * WINDOW_MS }, policy: { status: "DRAFT", action: { type: "deny" }, conditions: { field: "request.userAgent", operator: "contains", value: "nikto" } } });
-    expect((await h.call(h.b.IMMUNE_USER_TOKEN, "GET", "/v1/integrations/vercel/log-drains/proposals")).body.items).toEqual([]);
+    expect((await h.call(h.b.FENCE_USER_TOKEN, "GET", "/v1/integrations/vercel/log-drains/proposals")).body.items).toEqual([]);
   });
 });

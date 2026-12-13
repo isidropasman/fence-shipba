@@ -1,4 +1,4 @@
-import type { BundledPolicy, EvaluationContext } from "@immune/policy-schema";
+import type { BundledPolicy, EvaluationContext } from "@fence/policy-schema";
 import { describe, expect, it } from "vitest";
 import { compilePolicies, createRateLimiter, evaluate, findConflicts, validatePolicyStatic } from "../src/index";
 

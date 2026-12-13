@@ -26,55 +26,55 @@ importers:
 
   apps/control-plane:
     dependencies:
-      '@immune/ai':
+      '@fence/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@immune/behavioral-engine':
+      '@fence/behavioral-engine':
         specifier: workspace:*
         version: link:../../packages/behavioral-engine
-      '@immune/db':
+      '@fence/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@immune/enforcer-cloudflare':
+      '@fence/enforcer-cloudflare':
         specifier: workspace:*
         version: link:../../packages/enforcer-cloudflare
-      '@immune/enforcer-sdk':
+      '@fence/enforcer-sdk':
         specifier: workspace:*
         version: link:../../packages/enforcer-sdk
-      '@immune/enforcer-vercel':
+      '@fence/enforcer-vercel':
         specifier: workspace:*
         version: link:../../packages/enforcer-vercel
-      '@immune/incident-engine':
+      '@fence/incident-engine':
         specifier: workspace:*
         version: link:../../packages/incident-engine
-      '@immune/log-drain':
+      '@fence/log-drain':
         specifier: workspace:*
         version: link:../../packages/log-drain
-      '@immune/log-sources':
+      '@fence/log-sources':
         specifier: workspace:*
         version: link:../../packages/log-sources
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../../packages/policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../../packages/policy-schema
-      '@immune/repo-inventory':
+      '@fence/repo-inventory':
         specifier: workspace:*
         version: link:../../packages/repo-inventory
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../../packages/security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
-      '@immune/traffic-funnel':
+      '@fence/traffic-funnel':
         specifier: workspace:*
         version: link:../../packages/traffic-funnel
-      '@immune/verification':
+      '@fence/verification':
         specifier: workspace:*
         version: link:../../packages/verification
-      '@immune/vulnerability-intelligence':
+      '@fence/vulnerability-intelligence':
         specifier: workspace:*
         version: link:../../packages/vulnerability-intelligence
       drizzle-orm:
@@ -95,10 +95,10 @@ importers:
 
   apps/dashboard:
     dependencies:
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../../packages/policy-schema
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
       next:
@@ -126,7 +126,7 @@ importers:
 
   apps/demo-app:
     dependencies:
-      '@immune/node':
+      '@fence/node':
         specifier: workspace:*
         version: link:../../packages/node-agent
       express:
@@ -136,10 +136,10 @@ importers:
         specifier: 4.17.11
         version: 4.17.11
     devDependencies:
-      '@immune/appclone':
+      '@fence/appclone':
         specifier: workspace:*
         version: link:../../packages/appclone
-      '@immune/log-drain':
+      '@fence/log-drain':
         specifier: workspace:*
         version: link:../../packages/log-drain
       '@types/express':
@@ -154,10 +154,10 @@ importers:
 
   apps/mcp-server:
     dependencies:
-      '@immune/incident-engine':
+      '@fence/incident-engine':
         specifier: workspace:*
         version: link:../../packages/incident-engine
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
       '@modelcontextprotocol/sdk':
@@ -169,13 +169,13 @@ importers:
 
   apps/worker:
     dependencies:
-      '@immune/control-plane':
+      '@fence/control-plane':
         specifier: workspace:*
         version: link:../control-plane
-      '@immune/db':
+      '@fence/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
       bullmq:
@@ -193,7 +193,7 @@ importers:
 
   examples/express:
     dependencies:
-      '@immune/node':
+      '@fence/node':
         specifier: workspace:*
         version: link:../../packages/node-agent
       express:
@@ -206,7 +206,7 @@ importers:
 
   examples/fastify:
     dependencies:
-      '@immune/node':
+      '@fence/node':
         specifier: workspace:*
         version: link:../../packages/node-agent
       fastify:
@@ -220,13 +220,13 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.20.0
         version: 1.20.0(zod@3.25.76)
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       zod:
@@ -235,16 +235,16 @@ importers:
 
   packages/appclone:
     dependencies:
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
     devDependencies:
@@ -254,7 +254,7 @@ importers:
 
   packages/application-inventory:
     dependencies:
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       yaml:
@@ -266,13 +266,13 @@ importers:
 
   packages/behavioral-engine:
     dependencies:
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       csv-parse:
@@ -281,13 +281,13 @@ importers:
 
   packages/db:
     dependencies:
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       drizzle-orm:
@@ -303,16 +303,16 @@ importers:
 
   packages/enforcer-cloudflare:
     dependencies:
-      '@immune/enforcer-sdk':
+      '@fence/enforcer-sdk':
         specifier: workspace:*
         version: link:../enforcer-sdk
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       zod:
@@ -321,25 +321,25 @@ importers:
 
   packages/enforcer-sdk:
     dependencies:
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
 
   packages/enforcer-vercel:
     dependencies:
-      '@immune/enforcer-sdk':
+      '@fence/enforcer-sdk':
         specifier: workspace:*
         version: link:../enforcer-sdk
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       zod:
@@ -348,10 +348,10 @@ importers:
 
   packages/incident-engine:
     dependencies:
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       zod:
@@ -360,19 +360,19 @@ importers:
 
   packages/instrumentation:
     dependencies:
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
 
   packages/integration-github:
     dependencies:
-      '@immune/incident-engine':
+      '@fence/incident-engine':
         specifier: workspace:*
         version: link:../incident-engine
-      '@immune/integration-sdk':
+      '@fence/integration-sdk':
         specifier: workspace:*
         version: link:../integration-sdk
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       octokit:
@@ -381,16 +381,16 @@ importers:
 
   packages/integration-sdk:
     dependencies:
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
 
   packages/integration-slack:
     dependencies:
-      '@immune/integration-sdk':
+      '@fence/integration-sdk':
         specifier: workspace:*
         version: link:../integration-sdk
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       '@slack/web-api':
@@ -408,7 +408,7 @@ importers:
 
   packages/log-sources:
     dependencies:
-      '@immune/log-drain':
+      '@fence/log-drain':
         specifier: workspace:*
         version: link:../log-drain
       zod:
@@ -417,28 +417,28 @@ importers:
 
   packages/node-agent:
     devDependencies:
-      '@immune/behavioral-engine':
+      '@fence/behavioral-engine':
         specifier: workspace:*
         version: link:../behavioral-engine
-      '@immune/enforcer-sdk':
+      '@fence/enforcer-sdk':
         specifier: workspace:*
         version: link:../enforcer-sdk
-      '@immune/instrumentation':
+      '@fence/instrumentation':
         specifier: workspace:*
         version: link:../instrumentation
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
-      '@immune/telemetry':
+      '@fence/telemetry':
         specifier: workspace:*
         version: link:../telemetry
       '@types/express':
@@ -453,7 +453,7 @@ importers:
 
   packages/policy-engine:
     dependencies:
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
 
@@ -478,7 +478,7 @@ importers:
 
   packages/security:
     dependencies:
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
 
@@ -490,10 +490,10 @@ importers:
 
   packages/telemetry:
     dependencies:
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
 
@@ -505,28 +505,28 @@ importers:
 
   packages/verification:
     dependencies:
-      '@immune/behavioral-engine':
+      '@fence/behavioral-engine':
         specifier: workspace:*
         version: link:../behavioral-engine
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
 
   packages/vulnerability-intelligence:
     dependencies:
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../policy-schema
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../shared-types
       '@types/semver':
@@ -541,25 +541,25 @@ importers:
 
   tests/behavioral:
     dependencies:
-      '@immune/behavioral-engine':
+      '@fence/behavioral-engine':
         specifier: workspace:*
         version: link:../../packages/behavioral-engine
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../../packages/policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../../packages/policy-schema
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
 
   tests/benchmark-real:
     dependencies:
-      '@immune/log-drain':
+      '@fence/log-drain':
         specifier: workspace:*
         version: link:../../packages/log-drain
-      '@immune/traffic-funnel':
+      '@fence/traffic-funnel':
         specifier: workspace:*
         version: link:../../packages/traffic-funnel
       zod:
@@ -568,43 +568,43 @@ importers:
 
   tests/benchmark-vercel:
     dependencies:
-      '@immune/enforcer-sdk':
+      '@fence/enforcer-sdk':
         specifier: workspace:*
         version: link:../../packages/enforcer-sdk
-      '@immune/enforcer-vercel':
+      '@fence/enforcer-vercel':
         specifier: workspace:*
         version: link:../../packages/enforcer-vercel
 
   tests/compat:
     devDependencies:
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../../packages/policy-schema
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../../packages/security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
 
   tests/e2e:
     devDependencies:
-      '@immune/appclone':
+      '@fence/appclone':
         specifier: workspace:*
         version: link:../../packages/appclone
-      '@immune/demo-app':
+      '@fence/demo-app':
         specifier: workspace:*
         version: link:../../apps/demo-app
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../../packages/policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../../packages/policy-schema
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../../packages/security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
       '@modelcontextprotocol/sdk':
@@ -613,16 +613,16 @@ importers:
 
   tests/performance:
     dependencies:
-      '@immune/node':
+      '@fence/node':
         specifier: workspace:*
         version: link:../../packages/node-agent
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../../packages/policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../../packages/policy-schema
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../../packages/security
       express:
@@ -635,22 +635,22 @@ importers:
 
   tests/security:
     devDependencies:
-      '@immune/appclone':
+      '@fence/appclone':
         specifier: workspace:*
         version: link:../../packages/appclone
-      '@immune/demo-app':
+      '@fence/demo-app':
         specifier: workspace:*
         version: link:../../apps/demo-app
-      '@immune/policy-engine':
+      '@fence/policy-engine':
         specifier: workspace:*
         version: link:../../packages/policy-engine
-      '@immune/policy-schema':
+      '@fence/policy-schema':
         specifier: workspace:*
         version: link:../../packages/policy-schema
-      '@immune/security':
+      '@fence/security':
         specifier: workspace:*
         version: link:../../packages/security
-      '@immune/shared-types':
+      '@fence/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
       '@modelcontextprotocol/sdk':

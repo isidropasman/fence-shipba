@@ -1,16 +1,16 @@
-import { integrations, logDrainProposals } from "@immune/db/schema";
-import type { Policy } from "@immune/policy-schema";
-import { ok } from "@immune/shared-types";
+import { integrations, logDrainProposals } from "@fence/db/schema";
+import type { Policy } from "@fence/policy-schema";
+import { ok } from "@fence/shared-types";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { type Actor, type Ctx, fail, lockApp, notFound, txResult } from "../core";
 import { afterPolicyChange, EXTERNAL_PROVIDERS, type ExternalState, externalOf } from "./external-enforcement";
 import { activatePolicy, type ApprovalRow, loadPolicy, submitPolicy, validatePolicy } from "./policies";
 
-export const SLACK_APPROVE = "immune.approval.approve";
+export const SLACK_APPROVE = "fence.approval.approve";
 /** Approving with this button also moves the policy to the mode it was proposed in; the plain one stops at APPROVED. */
-export const SLACK_APPROVE_ACTIVATE = "immune.approval.approve-activate";
-export const SLACK_REJECT = "immune.approval.reject";
+export const SLACK_APPROVE_ACTIVATE = "fence.approval.approve-activate";
+export const SLACK_REJECT = "fence.approval.reject";
 
 export const mrkdwn = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 export const inlineCode = (text: string, max = 200): string => `\`${mrkdwn(text.replace(/`/g, "'").replace(/\s+/g, " ").slice(0, max))}\``;
@@ -100,7 +100,7 @@ async function requestReview(ctx: Ctx, drain: DrainRef, outcome: NewProposal): P
   const evidence = EvidenceSchema.safeParse(row?.evidence);
   const firewalls = await connectedFirewalls(ctx, drain.tenantId, drain.applicationId);
   const routes = policy.scope.routes ?? [];
-  const target = firewalls.length > 0 ? firewalls.join(", ") : "Immune agents only (no firewall connected)";
+  const target = firewalls.length > 0 ? firewalls.join(", ") : "Fence agents only (no firewall connected)";
   const blocks: unknown[] = [
     { type: "header", text: { type: "plain_text", text: `${policy.title}${approval ? "?" : ""}`.slice(0, 150) } },
     ...(row ? [{ type: "section", text: { type: "mrkdwn", text: mrkdwn(row.rationale).slice(0, 2800) } }] : []),
@@ -118,7 +118,7 @@ async function requestReview(ctx: Ctx, drain: DrainRef, outcome: NewProposal): P
         ]
       : []),
     { type: "section", text: { type: "mrkdwn", text: `*${approval ? "If approved" : "Applied automatically under standing authority"}*\n${policy.mode === "enforce" ? "Deny" : "Shadow (log only)"} at ${mrkdwn(target)}${routes.length ? ` on ${routes.slice(0, 5).map((r) => inlineCode(r, 80)).join(", ")}` : ""}` } },
-    ...(row?.requiresReview ? [{ type: "context", elements: [{ type: "mrkdwn", text: `The detector suggested *${row.suggestedAction}*, which Immune cannot express at the edge; this is proposed as a deny. Review before approving.` }] }] : []),
+    ...(row?.requiresReview ? [{ type: "context", elements: [{ type: "mrkdwn", text: `The detector suggested *${row.suggestedAction}*, which Fence cannot express at the edge; this is proposed as a deny. Review before approving.` }] }] : []),
   ];
   if (approval) blocks.push(approvalButtons(drain.tenantId, approval, policy.mode === "enforce" ? "Approve and enforce" : "Approve shadow mode", true));
   else for (const state of await externalOf(ctx.db, drain.tenantId, policy.id)) blocks.push({ type: "section", text: { type: "mrkdwn", text: firewallLine(state) } });
@@ -149,7 +149,7 @@ export async function reportDecision(ctx: Ctx, notice: DecisionNotice): Promise<
     if (policy) lines.push(`Policy ${inlineCode(policy.id, 80)} is ${policy.status}.`);
     if (notice.verdict === "approved") {
       const external = await externalOf(ctx.db, notice.tenantId, notice.policyId);
-      lines.push(...(external.length > 0 ? external.map(firewallLine) : ["No firewall connected: the rule exists only in Immune."]));
+      lines.push(...(external.length > 0 ? external.map(firewallLine) : ["No firewall connected: the rule exists only in Fence."]));
     }
   }
   const blocks = [...notice.originalBlocks.filter((b) => !isActions(b)).slice(0, 40), { type: "section", text: { type: "mrkdwn", text: lines.join("\n") } }];

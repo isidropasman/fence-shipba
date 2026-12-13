@@ -1,5 +1,5 @@
-import type { Policy } from "@immune/policy-schema";
-import type { Exposure } from "@immune/shared-types";
+import type { Policy } from "@fence/policy-schema";
+import type { Exposure } from "@fence/shared-types";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/action-button";

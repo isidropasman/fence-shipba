@@ -16,14 +16,14 @@ Qué campos de Cloudflare leemos y para qué: [`docs/operations/provider-contrac
 
 Los fixtures salen del modelo de respuesta de
 <https://developers.cloudflare.com/api/resources/rulesets/subresources/phases/methods/get/> y de las formas
-que ya usa `test/http-adapter.test.ts`. La regla `immune:contract-fixture` del fixture es la que el adapter
+que ya usa `test/http-adapter.test.ts`. La regla `fence:contract-fixture` del fixture es la que el adapter
 escribe hoy para la policy `contract-fixture` con `hostnames: ["shop.example.com"]`; un test falla si deja
 de serlo.
 
 ## Tests de contrato
 
 ```sh
-pnpm --filter @immune/enforcer-cloudflare test
+pnpm --filter @fence/enforcer-cloudflare test
 ```
 
 Por cada campo `required` de la lista se borra el campo del fixture y se exige que el parser real rechace la
@@ -39,7 +39,7 @@ cd packages/enforcer-cloudflare && npx tsc --noEmit -p tsconfig.contract.json
 ## Canary en vivo
 
 Sólo lectura: un `GET /zones/{zone_id}/rulesets/phases/http_request_firewall_custom/entrypoint`. El estado de
-las reglas `immune:*` se calcula reproduciendo esa misma respuesta, sin más requests. No imprime el token ni
+las reglas `fence:*` se calcula reproduciendo esa misma respuesta, sin más requests. No imprime el token ni
 valores de la respuesta. Usa las variables de `scripts/live-verify.ts` (`CLOUDFLARE_TOKEN`); también acepta
 `CLOUDFLARE_API_TOKEN`, el nombre que figura en el README. Alcanza con permiso Zone WAF Read.
 
@@ -59,4 +59,4 @@ Correrlo con `npx tsx` desde el paquete: `pnpm --filter … exec` convierte cual
 | 4 | Nada para validar: la zona no tiene entry point de reglas custom (HTTP 404) |
 
 Con código 3, revisar cada campo y sumarlo a `contract/cloudflare-contract.ts` como `known`. Si lo
-desconocido es `action_parameters` en una regla `immune:*`, es urgente: esa regla se lee como `drifted`.
+desconocido es `action_parameters` en una regla `fence:*`, es urgente: esa regla se lee como `drifted`.

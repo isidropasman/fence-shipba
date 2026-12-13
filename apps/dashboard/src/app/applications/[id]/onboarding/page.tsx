@@ -1,4 +1,4 @@
-import type { Policy } from "@immune/policy-schema";
+import type { Policy } from "@fence/policy-schema";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AgentKeyButton } from "@/components/app-client";
@@ -86,11 +86,11 @@ export default async function OnboardingPage({ params }: { params: Promise<{ id:
         <div className="step">
           <div>
             <h3>Connect optional integrations</h3>
-            <p className="desc">None of these is required. Each lists the exact permissions it asks for; Immune does not request broad write access, and write permissions are optional where a read-only mode exists.</p>
+            <p className="desc">None of these is required. Each lists the exact permissions it asks for; Fence does not request broad write access, and write permissions are optional where a read-only mode exists.</p>
             {!integrationsRes.ok ? <Failure failure={integrationsRes.error} what="integrations" /> : <IntegrationList state={integrationsRes.value} />}
             <div className="grid g3" style={{ marginTop: 12 }}>
-              <div className="panel pad stack sm"><strong>Historical logs</strong><span className="dim">Lets Immune learn workflows before live traffic accumulates. Uploaded in step 3; no standing access.</span></div>
-              <div className="panel pad stack sm"><strong>Authentication provider</strong><span className="dim">Not available as a connector. Identity reaches Immune through <Mono>immune.setIdentity()</Mono> in the application.</span></div>
+              <div className="panel pad stack sm"><strong>Historical logs</strong><span className="dim">Lets Fence learn workflows before live traffic accumulates. Uploaded in step 3; no standing access.</span></div>
+              <div className="panel pad stack sm"><strong>Authentication provider</strong><span className="dim">Not available as a connector. Identity reaches Fence through <Mono>fence.setIdentity()</Mono> in the application.</span></div>
               <div className="panel pad stack sm"><strong>AppClone environment</strong><span className="dim">{statusRes.ok ? (statusRes.value.appCloneAvailable ? "Available for this application." : "Not configured. Verification jobs will queue but not run.") : "Status unavailable."}</span></div>
             </div>
           </div>
@@ -116,7 +116,7 @@ export default async function OnboardingPage({ params }: { params: Promise<{ id:
         <div className={decided.length > 0 && proposed.length + queued.length === 0 ? "step done" : "step"}>
           <div>
             <h3>Validate behavior</h3>
-            <p className="desc">Confirm the rules Immune proposes. Simulation is the default action; observational rules can be approved in a batch; anything that can interrupt a user is reviewed one at a time.</p>
+            <p className="desc">Confirm the rules Fence proposes. Simulation is the default action; observational rules can be approved in a batch; anything that can interrupt a user is reviewed one at a time.</p>
             <div className="row">
               <Badge>{proposed.length} to review</Badge><Badge tone={queued.length > 0 ? "warn" : "neutral"}>{queued.length} awaiting approval</Badge><Badge tone={decided.length > 0 ? "ok" : "neutral"}>{decided.length} approved or active</Badge>
               <Link className="btn sm primary" href={queued.length > 0 ? "/policies?tab=queue" : "/policies?tab=draft"}>Review rule cards</Link>
@@ -127,7 +127,7 @@ export default async function OnboardingPage({ params }: { params: Promise<{ id:
         <div className="step">
           <div>
             <h3>Describe exceptions in plain language</h3>
-            <p className="desc">“Accountants perform large exports during the final three business days of each month.” Immune turns the sentence into a structured draft, shows the exact change and its historical impact, and still requires approval.</p>
+            <p className="desc">“Accountants perform large exports during the final three business days of each month.” Fence turns the sentence into a structured draft, shows the exact change and its historical impact, and still requires approval.</p>
             <Link className="btn sm" href="/policies?tab=draft#exception">Add an exception</Link>
           </div>
         </div>

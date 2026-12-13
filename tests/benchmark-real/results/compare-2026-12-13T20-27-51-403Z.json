@@ -469,7 +469,7 @@
           "attack": 27,
           "legit": 0
         },
-        "immune.ip-ban": {
+        "fence.ip-ban": {
           "attack": 386,
           "legit": 0
         },
@@ -810,15 +810,15 @@
           "attack": 20,
           "legit": 0
         },
-        "immune.ip-ban": {
+        "fence.ip-ban": {
           "attack": 501,
           "legit": 0
         },
-        "immune.route-allowlist": {
+        "fence.route-allowlist": {
           "attack": 61,
           "legit": 6
         },
-        "immune.cidr:10.66.5.0/24": {
+        "fence.cidr:10.66.5.0/24": {
           "attack": 25,
           "legit": 0
         },
@@ -826,7 +826,7 @@
           "attack": 14,
           "legit": 0
         },
-        "immune.cidr:10.66.3.0/24": {
+        "fence.cidr:10.66.3.0/24": {
           "attack": 28,
           "legit": 0
         },
@@ -838,11 +838,11 @@
           "attack": 24,
           "legit": 0
         },
-        "immune.cidr:10.66.4.0/24": {
+        "fence.cidr:10.66.4.0/24": {
           "attack": 31,
           "legit": 0
         },
-        "immune.cidr:10.66.6.0/24": {
+        "fence.cidr:10.66.6.0/24": {
           "attack": 8,
           "legit": 0
         },
@@ -853,19 +853,19 @@
       },
       "legitBlockedSamples": [
         {
-          "rule": "immune.route-allowlist",
+          "rule": "fence.route-allowlist",
           "method": "GET",
           "path": "/api/Deliverys",
           "count": 3
         },
         {
-          "rule": "immune.route-allowlist",
+          "rule": "fence.route-allowlist",
           "method": "GET",
           "path": "/api/Feedbacks/",
           "count": 2
         },
         {
-          "rule": "immune.route-allowlist",
+          "rule": "fence.route-allowlist",
           "method": "GET",
           "path": "/rest/track-order/9951-abc",
           "count": 1

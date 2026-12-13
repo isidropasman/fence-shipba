@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { ControlPlaneClient } from "./control-plane";
 import { log } from "./log";
-import { createImmuneMcpServer } from "./server";
+import { createFenceMcpServer } from "./server";
 
 export interface HttpServerOptions {
   controlPlaneUrl: string;
@@ -11,7 +11,7 @@ export interface HttpServerOptions {
   maxBodyBytes?: number;
 }
 
-const MCP_TOKEN = /^Bearer (immune_mcp_[A-Za-z0-9_-]{16,256})$/;
+const MCP_TOKEN = /^Bearer (fence_mcp_[A-Za-z0-9_-]{16,256})$/;
 
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void => {
   res.writeHead(status, { "content-type": "application/json", ...headers });
@@ -57,21 +57,21 @@ export function createMcpHttpServer(options: HttpServerOptions): Server {
     if (req.method !== "POST") return rpcError(res, 405, "Method not allowed: this server is stateless, use POST.", { allow: "POST" });
 
     const match = MCP_TOKEN.exec(req.headers.authorization ?? "");
-    const challenge = { "www-authenticate": 'Bearer realm="immune-mcp"' };
-    if (!match?.[1]) return rpcError(res, 401, "Missing or malformed MCP token. Send 'Authorization: Bearer immune_mcp_…'.", challenge);
+    const challenge = { "www-authenticate": 'Bearer realm="fence-mcp"' };
+    if (!match?.[1]) return rpcError(res, 401, "Missing or malformed MCP token. Send 'Authorization: Bearer fence_mcp_…'.", challenge);
     const token = match[1];
 
     const identity = await new ControlPlaneClient({ baseUrl: options.controlPlaneUrl, token, fetch: options.fetch }).whoami();
     if (!identity.ok) {
       if (identity.error.code === "unauthorized") return rpcError(res, 401, "MCP token rejected.", challenge);
-      return rpcError(res, 503, "Immune control plane unavailable.");
+      return rpcError(res, 503, "Fence control plane unavailable.");
     }
     if (identity.value.kind !== "mcp") return rpcError(res, 401, "Only MCP tokens are accepted here.", challenge);
 
     const body = await readBody(req, maxBodyBytes);
     if (!body.ok) return rpcError(res, body.status, body.message);
 
-    const server = createImmuneMcpServer({ baseUrl: options.controlPlaneUrl, token, fetch: options.fetch });
+    const server = createFenceMcpServer({ baseUrl: options.controlPlaneUrl, token, fetch: options.fetch });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on("close", () => {
       void transport.close();
@@ -83,8 +83,8 @@ export function createMcpHttpServer(options: HttpServerOptions): Server {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.IMMUNE_MCP_PORT ?? 4300);
-  const host = process.env.IMMUNE_MCP_HOST ?? "127.0.0.1";
-  const controlPlaneUrl = process.env.IMMUNE_CONTROL_PLANE_URL ?? "http://localhost:4100";
-  createMcpHttpServer({ controlPlaneUrl }).listen(port, host, () => log("info", "immune mcp server listening", { url: `http://${host}:${port}/mcp`, controlPlane: controlPlaneUrl }));
+  const port = Number(process.env.FENCE_MCP_PORT ?? 4300);
+  const host = process.env.FENCE_MCP_HOST ?? "127.0.0.1";
+  const controlPlaneUrl = process.env.FENCE_CONTROL_PLANE_URL ?? "http://localhost:4100";
+  createMcpHttpServer({ controlPlaneUrl }).listen(port, host, () => log("info", "fence mcp server listening", { url: `http://${host}:${port}/mcp`, controlPlane: controlPlaneUrl }));
 }

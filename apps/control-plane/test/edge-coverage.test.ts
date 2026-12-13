@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { codeInventoryPath } from "@immune/repo-inventory/contract";
+import { codeInventoryPath } from "@fence/repo-inventory/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHarness, type Harness } from "./harness";
 
@@ -18,8 +18,8 @@ afterAll(async () => {
   await h.close();
 });
 
-const user = () => h.a.IMMUNE_USER_TOKEN;
-const app = () => h.a.IMMUNE_APP_ID;
+const user = () => h.a.FENCE_USER_TOKEN;
+const app = () => h.a.FENCE_APP_ID;
 
 interface Hit {
   ip: string;
@@ -93,7 +93,7 @@ describe("edge gap readout of an origin drain", () => {
       unresolved: [],
       stats: { filesScanned: 3, filesSkipped: 0, truncated: false },
     };
-    const published = await h.call(h.a.IMMUNE_API_KEY, "POST", codeInventoryPath(app()), { commit: "0123456789ab", ref: "refs/heads/main", repository: "acme/shop", generatedAt: new Date(h.clock.now).toISOString(), manifest });
+    const published = await h.call(h.a.FENCE_API_KEY, "POST", codeInventoryPath(app()), { commit: "0123456789ab", ref: "refs/heads/main", repository: "acme/shop", generatedAt: new Date(h.clock.now).toISOString(), manifest });
     expect(published.status).toBe(201);
     const third = await post(drain, [...ordinary(2), record(2, 100, { ip: "190.0.5.9", method: "DELETE", path: "/api/products", status: 405 }), record(2, 101, { ip: "190.0.6.9", path: "/api/exports/latest" })]);
     expect(third.body.funnel.summary).toMatchObject({ total: 62, stage2: { allowed: 60, flagged: 2, byReason: { "unexpected-method": 1, "unknown-endpoint": 1 } } });
@@ -138,13 +138,13 @@ describe("edge gap readout of an origin drain", () => {
   });
 
   it("answers 404 across tenants, under another provider's path and for a removed drain", async () => {
-    expect((await gaps(drain, h.b.IMMUNE_USER_TOKEN)).status).toBe(404);
+    expect((await gaps(drain, h.b.FENCE_USER_TOKEN)).status).toBe(404);
     expect((await gaps(drain, user(), "vercel")).status).toBe(404);
     expect((await h.call(user(), "GET", "/v1/integrations/origin/log-drains/drn_missing/edge-gaps")).status).toBe(404);
     expect((await h.call(null, "GET", `/v1/integrations/origin/log-drains/${drain.id}/edge-gaps`)).status).toBe(401);
-    const theirs = await createDrain("origin", h.b.IMMUNE_USER_TOKEN, h.b.IMMUNE_APP_ID);
+    const theirs = await createDrain("origin", h.b.FENCE_USER_TOKEN, h.b.FENCE_APP_ID);
     expect((await gaps(theirs)).status).toBe(404);
-    expect((await gaps(theirs, h.b.IMMUNE_USER_TOKEN)).status).toBe(200);
+    expect((await gaps(theirs, h.b.FENCE_USER_TOKEN)).status).toBe(200);
     expect((await h.call(user(), "DELETE", `/v1/integrations/origin/log-drains/${drain.id}`)).status).toBe(204);
     expect((await gaps(drain)).status).toBe(404);
   });

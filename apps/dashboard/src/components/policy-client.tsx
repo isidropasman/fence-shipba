@@ -1,6 +1,6 @@
 "use client";
 
-import type { PolicyProposal } from "@immune/policy-schema";
+import type { PolicyProposal } from "@fence/policy-schema";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { callControlPlane } from "@/lib/browser-api";

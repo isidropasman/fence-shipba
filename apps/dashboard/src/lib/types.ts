@@ -1,4 +1,4 @@
-import type { BacktestReport, BehaviorProfile, Policy, PolicyProposal, RiskLevel, SignedBundle, ValidationIssue } from "@immune/policy-schema";
+import type { BacktestReport, BehaviorProfile, Policy, PolicyProposal, RiskLevel, SignedBundle, ValidationIssue } from "@fence/policy-schema";
 import type {
   AuthorityAction,
   AuthorityGrant,
@@ -11,7 +11,7 @@ import type {
   RestorationChecklist,
   Sensitivity,
   Vulnerability,
-} from "@immune/shared-types";
+} from "@fence/shared-types";
 
 export interface Application {
   id: string;

@@ -1,5 +1,5 @@
-import type { BehaviorProfile, RiskLevel } from "@immune/policy-schema";
-import type { BehavioralEvent } from "@immune/shared-types";
+import type { BehaviorProfile, RiskLevel } from "@fence/policy-schema";
+import type { BehavioralEvent } from "@fence/shared-types";
 
 export interface SessionRisk {
   level: RiskLevel;

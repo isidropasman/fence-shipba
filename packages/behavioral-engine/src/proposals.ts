@@ -1,7 +1,7 @@
-import { validatePolicyStatic } from "@immune/policy-engine";
-import { type PolicyProposal, PolicyProposalSchema } from "@immune/policy-schema";
-import type { BehaviorProfile } from "@immune/policy-schema";
-import { operationKey } from "@immune/shared-types";
+import { validatePolicyStatic } from "@fence/policy-engine";
+import { type PolicyProposal, PolicyProposalSchema } from "@fence/policy-schema";
+import type { BehaviorProfile } from "@fence/policy-schema";
+import { operationKey } from "@fence/shared-types";
 import { peakMinute } from "./baseline";
 import type { ImportedEvent } from "./ingestion";
 import { type WorkflowModel, group, sessions, stats } from "./workflows";

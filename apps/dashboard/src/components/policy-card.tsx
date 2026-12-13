@@ -1,4 +1,4 @@
-import type { Policy } from "@immune/policy-schema";
+import type { Policy } from "@fence/policy-schema";
 import Link from "next/link";
 import { fmtPct } from "@/lib/format";
 import { describeAction, describeCondition, isDisruptive, requiredAuthority } from "@/lib/policy-view";
@@ -105,7 +105,7 @@ export function PolicyCard({ policy, approval }: { policy: Policy; approval?: Ap
       </div>
       <div className="rule-body">
         <div className="rule-cell">
-          <div className="question">What Immune learned</div>
+          <div className="question">What Fence learned</div>
           {learned.length === 0 ? <span className="faint">No learned evidence is attached to this rule.</span> : <div className="stack sm">{learned.slice(0, 3).map((e) => <span key={e.summary}>{e.summary}</span>)}</div>}
         </div>
         <div className="rule-cell">

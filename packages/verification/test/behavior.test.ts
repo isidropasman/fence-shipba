@@ -1,5 +1,5 @@
-import { buildBaseline, discoverWorkflows, parseEvents, proposePolicies } from "@immune/behavioral-engine";
-import { BehaviorProfileSchema } from "@immune/policy-schema";
+import { buildBaseline, discoverWorkflows, parseEvents, proposePolicies } from "@fence/behavioral-engine";
+import { BehaviorProfileSchema } from "@fence/policy-schema";
 import { expect, it } from "vitest";
 import { generateDataset } from "../../../tests/fixtures/behavior/generate";
 import { backtest } from "../src/index";

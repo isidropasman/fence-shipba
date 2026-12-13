@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { validatePolicyStatic } from "@immune/policy-engine";
-import { PolicyProposalSchema, type PolicyProposal } from "@immune/policy-schema";
-import type { Result } from "@immune/shared-types";
+import { validatePolicyStatic } from "@fence/policy-engine";
+import { PolicyProposalSchema, type PolicyProposal } from "@fence/policy-schema";
+import type { Result } from "@fence/shared-types";
 import { z } from "zod";
 import { DeterministicLocalProvider } from "./deterministic.local-adapter";
 import { recommendation, type CompletionRequest, type LlmProvider } from "./provider";

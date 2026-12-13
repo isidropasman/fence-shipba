@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:?usage: export-ledgerly.sh <directory>}"
 mkdir -p "$out/src"
-for f in app.ts data.ts ui.ts immune.ts access-log.ts; do cp "$here/apps/demo-app/src/$f" "$out/src/$f"; done
+for f in app.ts data.ts ui.ts fence.ts access-log.ts; do cp "$here/apps/demo-app/src/$f" "$out/src/$f"; done
 cp "$here/apps/demo-app/standalone/server.ts" "$out/src/server.ts"
 cp "$here/apps/demo-app/standalone/package.json" "$here/apps/demo-app/standalone/README.md" "$here/apps/demo-app/standalone/tsconfig.json" "$out/"
 cp "$here/apps/demo-app/standalone/gitignore" "$out/.gitignore"

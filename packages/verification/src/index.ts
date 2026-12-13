@@ -1,14 +1,14 @@
-import type { ImportedEvent } from "@immune/behavioral-engine";
-import { createSessionRiskScorer } from "@immune/behavioral-engine/runtime";
-import { compilePolicies, createRateLimiter, evaluate, validatePolicyStatic } from "@immune/policy-engine";
+import type { ImportedEvent } from "@fence/behavioral-engine";
+import { createSessionRiskScorer } from "@fence/behavioral-engine/runtime";
+import { compilePolicies, createRateLimiter, evaluate, validatePolicyStatic } from "@fence/policy-engine";
 import {
   type BacktestReport,
   type BehaviorProfile,
   type BundledPolicy,
   DISRUPTIVE_ACTIONS,
   type EvaluationContext,
-} from "@immune/policy-schema";
-import type { EnforcementRecord } from "@immune/shared-types";
+} from "@fence/policy-schema";
+import type { EnforcementRecord } from "@fence/shared-types";
 
 export type Label = "legitimate" | "malicious" | "unknown";
 export type Labels = ReadonlyMap<string, Label> | Readonly<Record<string, Label>>;

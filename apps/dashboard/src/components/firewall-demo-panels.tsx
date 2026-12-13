@@ -45,7 +45,7 @@ export function CodeInventorySection({ inventory, proposals, busy, errorFor, onE
     <div>
       <div className="question">Code inventory</div>
       {!current || !last ? (
-        <span className="faint">No manifest published for this application. <span className="mono">immune-inventory publish</span> from CI sends the endpoints found in the repository.</span>
+        <span className="faint">No manifest published for this application. <span className="mono">fence-inventory publish</span> from CI sends the endpoints found in the repository.</span>
       ) : (
         <div className="stack">
           <div className="row">

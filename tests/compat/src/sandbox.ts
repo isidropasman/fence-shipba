@@ -1,7 +1,7 @@
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Result } from "@immune/shared-types";
+import type { Result } from "@fence/shared-types";
 import { runCommand } from "./process";
 
 export interface Sandbox {
@@ -43,11 +43,11 @@ export async function createSandbox(input: {
 }): Promise<Result<Sandbox, string>> {
   let dir: string;
   try {
-    dir = await mkdtemp(join(tmpdir(), `immune-compat-${input.label}-`));
+    dir = await mkdtemp(join(tmpdir(), `fence-compat-${input.label}-`));
     await cp(input.fixtureDir, dir, { recursive: true });
     await writeFile(
       join(dir, "package.json"),
-      JSON.stringify({ name: `immune-compat-${input.label}`, version: "0.0.0", private: true }),
+      JSON.stringify({ name: `fence-compat-${input.label}`, version: "0.0.0", private: true }),
     );
   } catch (error) {
     return {
@@ -66,7 +66,7 @@ export async function createSandbox(input: {
       error: `npm install ${input.packages.join(" ")} failed (${installed.error.reason}, exit ${installed.error.exitCode}):\n${installed.error.output}`,
     };
   const versions: Record<string, string> = {};
-  for (const name of ["@immune/node", ...input.packages.map(packageName)]) {
+  for (const name of ["@fence/node", ...input.packages.map(packageName)]) {
     const version = await installedVersion(dir, name);
     if (!version.ok) return version;
     versions[name] = version.value;

@@ -1,7 +1,7 @@
-import { codeInventories, integrations, quarantines, vulnerabilities } from "@immune/db/schema";
-import { ManifestSchema } from "@immune/repo-inventory/contract";
-import { endpointsUsingPackage, type PackageUsage } from "@immune/repo-inventory/usage";
-import { err, type Exposure, ok, type Result, type Severity } from "@immune/shared-types";
+import { codeInventories, integrations, quarantines, vulnerabilities } from "@fence/db/schema";
+import { ManifestSchema } from "@fence/repo-inventory/contract";
+import { endpointsUsingPackage, type PackageUsage } from "@fence/repo-inventory/usage";
+import { err, type Exposure, ok, type Result, type Severity } from "@fence/shared-types";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { createGitHubTokenClient, type GitHubApiError, type GitHubTokenClient, parseRepository, type RepoRef } from "../adapters/github";
 import { fetchNpmVersion } from "../adapters/npm-registry";
@@ -271,7 +271,7 @@ async function respondToPackage(ctx: Ctx, link: RepositoryLink, tenantId: string
     if (c.approval) {
       blocks.push({ type: "section", text: { type: "mrkdwn", text: `*Firewall*\nBlocking ${what} is waiting for approval.` } });
       blocks.push(approvalButtons(tenantId, c.approval, "Block endpoint", false));
-    } else blocks.push({ type: "section", text: { type: "mrkdwn", text: `*Firewall*\n${what} quarantined.\n${c.external.length > 0 ? c.external.map(firewallLine).join("\n") : "No firewall connected: enforced by Immune agents only."}` } });
+    } else blocks.push({ type: "section", text: { type: "mrkdwn", text: `*Firewall*\n${what} quarantined.\n${c.external.length > 0 ? c.external.map(firewallLine).join("\n") : "No firewall connected: enforced by Fence agents only."}` } });
   }
   blocks.push({ type: "section", text: { type: "mrkdwn", text: pullRequest ? `*Fix*\n<${pullRequest.htmlUrl}|#${pullRequest.number} ${mrkdwn(pullRequest.title)}>${pullRequest.lock === "needs-regeneration" ? "\nThe lockfile must be regenerated on the branch." : ""}` : `*Fix*\nNo pull request: ${mrkdwn(pullRequestSkipped ?? "unknown reason")}.${fixedVersion ? ` Upgrade to ${inlineCode(fixedVersion, 40)}.` : ""}` } });
   const pending = contained.find((c) => c.approval)?.approval;

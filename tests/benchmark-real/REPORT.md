@@ -1,10 +1,10 @@
-# Benchmark real: protección genérica vs. reglas de Immune
+# Benchmark real: protección genérica vs. reglas de Fence
 
 Corrida del 2026-12-13T19:08:56.899Z. Aplicación: OWASP Juice Shop v17 (bkimminich/juice-shop:v17.1.1). Semilla 20261213, tope de 120 req/s.
-Todos los números salen de esta corrida; nada está estimado. Generado por `pnpm --filter @immune/benchmark-real bench`.
+Todos los números salen de esta corrida; nada está estimado. Generado por `pnpm --filter @fence/benchmark-real bench`.
 
 - **Antes**: el borde de laboratorio con el set genérico de `src/generic-rules.ts` (aproximación local, no un WAF comercial).
-- **Después**: el mismo set genérico más las reglas que Immune deriva de los logs (allowlist de endpoints aprendida, bans por IP, bloqueos por red o user agent). En esta corrida se aplican solas; en el producto cada una es una propuesta que pasa por aprobación humana.
+- **Después**: el mismo set genérico más las reglas que Fence deriva de los logs (allowlist de endpoints aprendida, bans por IP, bloqueos por red o user agent). En esta corrida se aplican solas; en el producto cada una es una propuesta que pasa por aprobación humana.
 
 ## Resumen
 
@@ -41,25 +41,25 @@ Todos los números salen de esta corrida; nada está estimado. Generado por `pnp
 
 | Regla | Ataque | Legítimo |
 |---|---:|---:|
-| `immune.ip-ban` | 502 | 0 |
-| `immune.route-allowlist` | 77 | 6 |
+| `fence.ip-ban` | 502 | 0 |
+| `fence.route-allowlist` | 77 | 6 |
 | `generic.sql-injection` | 39 | 0 |
 | `generic.sensitive-file` | 25 | 0 |
 | `generic.scanner-user-agent` | 23 | 0 |
-| `immune.cidr:10.66.3.0/24` | 15 | 0 |
+| `fence.cidr:10.66.3.0/24` | 15 | 0 |
 | `generic.xss` | 14 | 0 |
-| `immune.cidr:10.66.5.0/24` | 10 | 0 |
+| `fence.cidr:10.66.5.0/24` | 10 | 0 |
 | `generic.path-traversal` | 1 | 0 |
 
 ## Falsos positivos (después)
 
 | Regla | Request | Veces |
 |---|---|---:|
-| `immune.route-allowlist` | `GET /api/Deliverys` | 3 |
-| `immune.route-allowlist` | `GET /api/Feedbacks/` | 2 |
-| `immune.route-allowlist` | `GET /rest/track-order/9951-abc` | 1 |
+| `fence.route-allowlist` | `GET /api/Deliverys` | 3 |
+| `fence.route-allowlist` | `GET /api/Feedbacks/` | 2 |
+| `fence.route-allowlist` | `GET /rest/track-order/9951-abc` | 1 |
 
-## Reglas que generó Immune
+## Reglas que generó Fence
 
 Aprendizaje: 2254 requests legítimos (0 descartados por bloqueados en el borde, 0 por firma) → 27 endpoints conocidos.
 
@@ -69,7 +69,7 @@ Aprendizaje: 2254 requests legítimos (0 descartados por bloqueados en el borde,
 | ip-ban | 21 |
 | cidr-deny | 2 |
 
-Propuestas del detector de `@immune/log-drain` que no se aplicaron: 9.
+Propuestas del detector de `@fence/log-drain` que no se aplicaron: 9.
 - user-agent `mozilla` (error-concentration, sugerido: log): the lab edge only denies; "log" is left as a proposal.
 - user-agent `edg` (error-concentration, sugerido: log): the lab edge only denies; "log" is left as a proposal.
 - user-agent `firefox` (error-concentration, sugerido: log): the lab edge only denies; "log" is left as a proposal.
@@ -130,6 +130,6 @@ Total clasificado: 3103. Piso 1 bloqueó 513; piso 2 permitió 2392 y marcó 32;
 - El corpus de ataque es acotado y lo escribió el mismo equipo que las reglas. No incluye evasión deliberada del set genérico ni ataques lentos y distribuidos por debajo del umbral de ban.
 - Autorización rota y lógica de negocio usan endpoints y métodos válidos con datos válidos: ninguna regla de borde las distingue. Sólo se frenan si la IP ya estaba baneada por otra cosa.
 - El éxito de XSS reflejado no se verifica (haría falta un browser); se reporta sólo si el request fue bloqueado.
-- Las ventanas del detector de `@immune/log-drain` se achicaron para una corrida de segundos (ver `BENCH_DETECTOR_CONFIG`); los umbrales de proporción son los de producción.
+- Las ventanas del detector de `@fence/log-drain` se achicaron para una corrida de segundos (ver `BENCH_DETECTOR_CONFIG`); los umbrales de proporción son los de producción.
 - Un log drain real de Vercel no trae query string normalizada por `parseVercelLogDrain`, ni content-type ni tamaño del request: las firmas sobre query y las reglas de forma del piso 3 acá usan campos que hoy sólo ve el proxy de laboratorio.
 - El orden entre sesiones depende de tiempos de respuesta reales: el plan de requests es idéntico entre corridas, los conteos pueden variar en unas pocas unidades.

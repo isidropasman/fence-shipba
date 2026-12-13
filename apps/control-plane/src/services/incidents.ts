@@ -1,8 +1,8 @@
-import type { Db, Queryable } from "@immune/db";
-import { newId } from "@immune/db";
-import { incidentActions, incidentEvidence, incidents } from "@immune/db/schema";
-import type { IncidentListFilter, IncidentStore, IncidentStoreError, StoredIncident } from "@immune/incident-engine";
-import { err, type Incident, INCIDENT_TRANSITIONS, IncidentSchema, type IncidentState, type IncidentTimelineEntry, ok, type Page, type Result, type Severity } from "@immune/shared-types";
+import type { Db, Queryable } from "@fence/db";
+import { newId } from "@fence/db";
+import { incidentActions, incidentEvidence, incidents } from "@fence/db/schema";
+import type { IncidentListFilter, IncidentStore, IncidentStoreError, StoredIncident } from "@fence/incident-engine";
+import { err, type Incident, INCIDENT_TRANSITIONS, IncidentSchema, type IncidentState, type IncidentTimelineEntry, ok, type Page, type Result, type Severity } from "@fence/shared-types";
 import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { type Actor, audit, type Ctx, cursorWhere, illegalTransition, notFound, type R, toPage } from "../core";
 
@@ -202,7 +202,7 @@ export async function raiseOrFold(ctx: Ctx, db: Db, signal: Signal, actor: Actor
 export async function notifyIncident(ctx: Ctx, incident: Incident): Promise<void> {
   const text = `[${incident.severity.toUpperCase()}] ${incident.title} — ${incident.state}`;
   const blocks = [
-    { type: "header", text: { type: "plain_text", text: `Immune incident: ${incident.title}`.slice(0, 150) } },
+    { type: "header", text: { type: "plain_text", text: `Fence incident: ${incident.title}`.slice(0, 150) } },
     { type: "section", fields: [
       { type: "mrkdwn", text: `*Severity*\n${incident.severity}` },
       { type: "mrkdwn", text: `*State*\n${incident.state}` },

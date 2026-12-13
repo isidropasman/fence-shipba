@@ -1,4 +1,4 @@
-import type { Policy } from "@immune/policy-schema";
+import type { Policy } from "@fence/policy-schema";
 import { AgentDistributionTable, DistributionTrack } from "@/components/distribution";
 import { NeedApp } from "@/components/need-app";
 import { PolicyCard } from "@/components/policy-card";
@@ -16,7 +16,7 @@ type Tab = (typeof TABS)[number];
 const DRAFT_STATES = new Set<Policy["status"]>(["DRAFT", "VALIDATING", "VALIDATION_FAILED", "VALIDATED", "APPROVED", "REJECTED"]);
 
 const EMPTY: Record<Tab, { title: string; body: string }> = {
-  active: { title: "No policy is enforcing", body: "Nothing is being blocked, limited or quarantined by Immune right now. Approved policies appear here once they are moved from shadow to enforce." },
+  active: { title: "No policy is enforcing", body: "Nothing is being blocked, limited or quarantined by Fence right now. Approved policies appear here once they are moved from shadow to enforce." },
   shadow: { title: "No policy is in shadow mode", body: "Shadow policies evaluate real traffic and record what they would have done, without changing any response. Start an approved policy in shadow to measure its impact." },
   draft: { title: "No drafts", body: "Drafts come from the behavioral engine (Behavior → Propose policies from baseline), from vulnerability exposures (Propose mitigation), or from an exception you describe below." },
   queue: { title: "Nothing is waiting for approval", body: "Validated policies that need a human decision show up here, bound to an exact revision and action hash." },

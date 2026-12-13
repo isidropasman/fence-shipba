@@ -1,4 +1,4 @@
-# @immune/traffic-funnel
+# @fence/traffic-funnel
 
 Classifies HTTP requests in three floors, so that only what is neither obviously hostile nor obviously
 ordinary reaches a person. Pure and deterministic: no LLM, no database, no network, no clock (time comes
@@ -12,7 +12,7 @@ request ── 1. static signatures + per-IP ban ── 2. application profile �
 ## Input
 
 `FunnelRequest` (`src/request.ts`): `{ timestamp, ip, method, path, query?, status?, userAgent?,
-contentType?, bodySize?, country? }`. A `NormalizedLogEntry` from `@immune/log-drain/vercel` can be passed
+contentType?, bodySize?, country? }`. A `NormalizedLogEntry` from `@fence/log-drain/vercel` can be passed
 as is. A query string left inside `path` is split off. Without `status` (classifying before the response
 exists) the ban counter and the 404 rules do not apply.
 
@@ -91,8 +91,8 @@ Feed requests in time order. `snapshotFunnelState` / `restoreFunnelState` and `s
 `Result`.
 
 ```ts
-import { classifyRequest, createFunnelState, summarizeFunnel } from "@immune/traffic-funnel";
-import { buildProfile, compileProfile, createLearnerState, observeRequest } from "@immune/traffic-funnel/profile";
+import { classifyRequest, createFunnelState, summarizeFunnel } from "@fence/traffic-funnel";
+import { buildProfile, compileProfile, createLearnerState, observeRequest } from "@fence/traffic-funnel/profile";
 
 const learner = createLearnerState();
 for (const entry of baselineEntries) observeRequest(learner, entry);

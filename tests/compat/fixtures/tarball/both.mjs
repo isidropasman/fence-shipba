@@ -1,11 +1,11 @@
 import { createRequire } from "node:module";
-import { ImmuneBlockedError, immune } from "@immune/node";
+import { FenceBlockedError, fence } from "@fence/node";
 
-const fromRequire = createRequire(import.meta.url)("@immune/node");
+const fromRequire = createRequire(import.meta.url)("@fence/node");
 
 process.stdout.write(
   JSON.stringify({
-    sameAgent: fromRequire.immune === immune,
-    crossFormatInstanceof: new fromRequire.ImmuneBlockedError("request", 403) instanceof ImmuneBlockedError,
+    sameAgent: fromRequire.fence === fence,
+    crossFormatInstanceof: new fromRequire.FenceBlockedError("request", 403) instanceof FenceBlockedError,
   }),
 );

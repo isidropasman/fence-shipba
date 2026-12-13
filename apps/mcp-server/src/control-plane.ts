@@ -1,4 +1,4 @@
-import { ApiErrorSchema, type Result, TOKEN_SCOPES, type TokenScope, err, ok } from "@immune/shared-types";
+import { ApiErrorSchema, type Result, TOKEN_SCOPES, type TokenScope, err, ok } from "@fence/shared-types";
 import { z } from "zod";
 
 export type ControlPlaneError =

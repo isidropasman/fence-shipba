@@ -69,7 +69,7 @@ describe("Demo B — authenticated suspicious behavior (SPEC §31)", () => {
     if (blocked) return skipBecause(ctx, blocked);
     if (field((await api("GET", `/v1/policies/${state.policyId}`)).json, "status") === "APPROVED") expect((await api("POST", `/v1/policies/${state.policyId}/shadow`)).status).toBe(200);
     const traffic = await demo(PROTECTED, "/__demo/scenarios/legit-traffic", { sessions: 10 });
-    expect(field(traffic.json, "result.blockedByImmune")).toBe(0);
+    expect(field(traffic.json, "result.blockedByFence")).toBe(0);
   });
 
   it("7+8. the controlled anomalous session is detected and an authorized intervention happens", async (ctx) => {

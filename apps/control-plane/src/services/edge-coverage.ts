@@ -1,5 +1,5 @@
-import { BAN_RULE_ID, summarizeFunnel } from "@immune/traffic-funnel";
-import { STATIC_SIGNATURES } from "@immune/traffic-funnel/signatures";
+import { BAN_RULE_ID, summarizeFunnel } from "@fence/traffic-funnel";
+import { STATIC_SIGNATURES } from "@fence/traffic-funnel/signatures";
 import type { CodeProposalRow } from "./code-inventory";
 import { FUNNEL_CONFIG, type FunnelRuntime, type InactiveRule, inactiveRules, type ProfileInfo, type ReviewSample } from "./log-funnel";
 
@@ -158,7 +158,7 @@ export function edgeCoverage(provider: string, runtime: FunnelRuntime, codeRules
 
   return {
     applicable: true,
-    assumption: "Read as edge misses because this drain is the application's own access log: it only holds requests that already passed whatever edge is in front of the application. Immune does not verify that an edge is there, nor which rules it runs.",
+    assumption: "Read as edge misses because this drain is the application's own access log: it only holds requests that already passed whatever edge is in front of the application. Fence does not verify that an edge is there, nor which rules it runs.",
     totals: {
       requests: summary.total,
       misses,

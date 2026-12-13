@@ -2,10 +2,10 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { LocalNodeEnforcer } from "@immune/enforcer-sdk/local";
-import { inventory } from "@immune/instrumentation/inventory";
-import type { PolicyBundle } from "@immune/policy-schema";
-import { type BundleRejection, type Result, hashToken, safeEqual, verifyBundle } from "@immune/security";
+import { LocalNodeEnforcer } from "@fence/enforcer-sdk/local";
+import { inventory } from "@fence/instrumentation/inventory";
+import type { PolicyBundle } from "@fence/policy-schema";
+import { type BundleRejection, type Result, hashToken, safeEqual, verifyBundle } from "@fence/security";
 import {
   type AgentHeartbeat,
   type AgentRegisterRequest,
@@ -14,8 +14,8 @@ import {
   type BundleAck,
   type EnforcementRecord,
   type TelemetryBatch,
-} from "@immune/shared-types";
-import { BatchExporter } from "@immune/telemetry";
+} from "@fence/shared-types";
+import { BatchExporter } from "@fence/telemetry";
 import { riskEngine } from "./risk";
 
 import { version as agentVersion } from "../package.json";
@@ -80,17 +80,17 @@ export class Control {
   private syncing?: Promise<void>;
   scorer?: ReturnType<typeof riskEngine>;
   constructor(readonly opts: Options) {
-    this.apiKey = opts.apiKey ?? process.env.IMMUNE_API_KEY ?? "";
-    this.applicationId = opts.applicationId ?? process.env.IMMUNE_APP_ID ?? "";
+    this.apiKey = opts.apiKey ?? process.env.FENCE_API_KEY ?? "";
+    this.applicationId = opts.applicationId ?? process.env.FENCE_APP_ID ?? "";
     this.url = (
       opts.controlPlaneUrl ??
-      process.env.IMMUNE_CONTROL_PLANE_URL ??
+      process.env.FENCE_CONTROL_PLANE_URL ??
       "http://localhost:4100"
     ).replace(/\/$/, "");
-    this.deploymentId = opts.deploymentId ?? process.env.IMMUNE_DEPLOYMENT_ID;
-    this.appVersion = opts.appVersion ?? process.env.IMMUNE_APP_VERSION;
+    this.deploymentId = opts.deploymentId ?? process.env.FENCE_DEPLOYMENT_ID;
+    this.appVersion = opts.appVersion ?? process.env.FENCE_APP_VERSION;
     this.instanceId = opts.instanceId ?? randomUUID();
-    this.cacheDir = opts.cacheDir ?? process.env.IMMUNE_CACHE_DIR ?? ".immune";
+    this.cacheDir = opts.cacheDir ?? process.env.FENCE_CACHE_DIR ?? ".fence";
     this.file = join(this.cacheDir, `${hashToken(`${this.url}\0${this.applicationId}`)}.json`);
     this.exporter = new BatchExporter((items, dropped, signal) => this.exportBatch(items, dropped, signal), {
       capacity: opts.queueCapacity,
@@ -133,7 +133,7 @@ export class Control {
     };
   }
   private mac(data: string) {
-    return createHmac("sha256", this.apiKey).update("immune-cache-v1\0").update(data).digest("hex");
+    return createHmac("sha256", this.apiKey).update("fence-cache-v1\0").update(data).digest("hex");
   }
   private restore() {
     try {
@@ -300,8 +300,8 @@ export class Control {
       },
       deploymentId: this.deploymentId,
       appVersion: this.appVersion,
-      gitCommit: process.env.IMMUNE_GIT_COMMIT,
-      containerImage: process.env.IMMUNE_CONTAINER_IMAGE,
+      gitCommit: process.env.FENCE_GIT_COMMIT,
+      containerImage: process.env.FENCE_CONTAINER_IMAGE,
       capabilities: ["http", "https", "request", "identity", "operation", "request.bodyKeys", "session-risk", "origin-pseudosession", "auth-heuristics", "payload-signatures"],
       unsupported: ["websocket", "upgrade", "http2"],
     };

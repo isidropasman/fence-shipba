@@ -1,5 +1,5 @@
 {
-  "name": "@immune/db",
+  "name": "@fence/db",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -14,9 +14,9 @@
     "seed": "tsx src/cli-seed.ts"
   },
   "dependencies": {
-    "@immune/policy-schema": "workspace:*",
-    "@immune/security": "workspace:*",
-    "@immune/shared-types": "workspace:*",
+    "@fence/policy-schema": "workspace:*",
+    "@fence/security": "workspace:*",
+    "@fence/shared-types": "workspace:*",
     "drizzle-orm": "^0.38.3",
     "postgres": "^3.4.5"
   },

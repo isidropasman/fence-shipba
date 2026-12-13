@@ -1,13 +1,13 @@
-import type { Db, Queryable } from "@immune/db";
-import { newId } from "@immune/db";
-import { applications, auditEvents } from "@immune/db/schema";
-import type { AuditEvent, Result, Role, TokenScope } from "@immune/shared-types";
-import { err, TOKEN_SCOPES } from "@immune/shared-types";
+import type { Db, Queryable } from "@fence/db";
+import { newId } from "@fence/db";
+import { applications, auditEvents } from "@fence/db/schema";
+import type { AuditEvent, Result, Role, TokenScope } from "@fence/shared-types";
+import { err, TOKEN_SCOPES } from "@fence/shared-types";
 import { and, eq, isNull, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Logger } from "pino";
 import type { EventBus } from "./events";
-import type { GeoResolver } from "@immune/log-drain/geo";
+import type { GeoResolver } from "@fence/log-drain/geo";
 import type { SlackNotifier } from "./adapters/slack";
 
 export interface Config {
@@ -59,40 +59,40 @@ export interface Config {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) ? Number(v) : d);
   return {
-    databaseUrl: env.DATABASE_URL ?? "postgres://immune:immune@localhost:55480/immune",
+    databaseUrl: env.DATABASE_URL ?? "postgres://fence:fence@localhost:55480/fence",
     redisUrl: env.REDIS_URL === "" ? null : (env.REDIS_URL ?? "redis://localhost:56380"),
-    publicUrl: env.IMMUNE_CONTROL_PLANE_URL ?? "http://localhost:4100",
-    dashboardUrl: env.IMMUNE_DASHBOARD_URL ?? "http://localhost:4000",
-    bundleTtlSeconds: num(env.IMMUNE_BUNDLE_TTL_SECONDS, 86_400),
-    eventsRetentionDays: num(env.IMMUNE_RETENTION_EVENTS_DAYS, 30),
-    auditRetentionDays: num(env.IMMUNE_RETENTION_AUDIT_DAYS, 365),
-    agentLiveMs: num(env.IMMUNE_AGENT_LIVE_MS, 90_000),
+    publicUrl: env.FENCE_CONTROL_PLANE_URL ?? "http://localhost:4100",
+    dashboardUrl: env.FENCE_DASHBOARD_URL ?? "http://localhost:4000",
+    bundleTtlSeconds: num(env.FENCE_BUNDLE_TTL_SECONDS, 86_400),
+    eventsRetentionDays: num(env.FENCE_RETENTION_EVENTS_DAYS, 30),
+    auditRetentionDays: num(env.FENCE_RETENTION_AUDIT_DAYS, 365),
+    agentLiveMs: num(env.FENCE_AGENT_LIVE_MS, 90_000),
     agentStaleMs: 600_000,
     approvalTtlMs: 7 * 86_400_000,
-    rateLimitPerMinute: { user: num(env.IMMUNE_RATE_LIMIT_USER, 600), agent: num(env.IMMUNE_RATE_LIMIT_AGENT, 6000) },
+    rateLimitPerMinute: { user: num(env.FENCE_RATE_LIMIT_USER, 600), agent: num(env.FENCE_RATE_LIMIT_AGENT, 6000) },
     logLevel: env.LOG_LEVEL ?? "info",
-    platformOperators: (env.IMMUNE_PLATFORM_OPERATORS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-    externalSyncWaitMs: num(env.IMMUNE_EXTERNAL_SYNC_WAIT_MS, 8000),
-    githubApiUrl: env.IMMUNE_GITHUB_API_URL || "https://api.github.com",
-    npmRegistryUrl: env.IMMUNE_NPM_REGISTRY_URL || "https://registry.npmjs.org",
+    platformOperators: (env.FENCE_PLATFORM_OPERATORS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    externalSyncWaitMs: num(env.FENCE_EXTERNAL_SYNC_WAIT_MS, 8000),
+    githubApiUrl: env.FENCE_GITHUB_API_URL || "https://api.github.com",
+    npmRegistryUrl: env.FENCE_NPM_REGISTRY_URL || "https://registry.npmjs.org",
     logDrain: {
-      maxBodyBytes: num(env.IMMUNE_LOG_DRAIN_MAX_BODY_BYTES, 4 * 1024 * 1024),
-      maxBatchesPerMinute: num(env.IMMUNE_LOG_DRAIN_MAX_BATCHES_PER_MINUTE, 600),
-      idleCloseMs: num(env.IMMUNE_LOG_DRAIN_IDLE_CLOSE_MS, 120_000),
-      geoRanges: env.IMMUNE_GEO_RANGES || null,
-      geoRangesFile: env.IMMUNE_GEO_RANGES_FILE || null,
+      maxBodyBytes: num(env.FENCE_LOG_DRAIN_MAX_BODY_BYTES, 4 * 1024 * 1024),
+      maxBatchesPerMinute: num(env.FENCE_LOG_DRAIN_MAX_BATCHES_PER_MINUTE, 600),
+      idleCloseMs: num(env.FENCE_LOG_DRAIN_IDLE_CLOSE_MS, 120_000),
+      geoRanges: env.FENCE_GEO_RANGES || null,
+      geoRangesFile: env.FENCE_GEO_RANGES_FILE || null,
     },
     codeInventory: {
-      maxBodyBytes: num(env.IMMUNE_CODE_INVENTORY_MAX_BODY_BYTES, 2 * 1024 * 1024),
-      maxDraftsPerPublish: num(env.IMMUNE_CODE_INVENTORY_MAX_DRAFTS, 200),
+      maxBodyBytes: num(env.FENCE_CODE_INVENTORY_MAX_BODY_BYTES, 2 * 1024 * 1024),
+      maxDraftsPerPublish: num(env.FENCE_CODE_INVENTORY_MAX_DRAFTS, 200),
       historyKept: 20,
     },
     logSources: {
-      pullIntervalMs: num(env.IMMUNE_LOG_SOURCE_PULL_INTERVAL_MS, 60_000),
-      indexingMarginMs: num(env.IMMUNE_LOG_SOURCE_INDEXING_MARGIN_MS, 60_000),
-      overlapMs: num(env.IMMUNE_LOG_SOURCE_OVERLAP_MS, 120_000),
-      maxEventsPerRun: num(env.IMMUNE_LOG_SOURCE_MAX_EVENTS, 5000),
-      maxBackoffMs: num(env.IMMUNE_LOG_SOURCE_MAX_BACKOFF_MS, 15 * 60_000),
+      pullIntervalMs: num(env.FENCE_LOG_SOURCE_PULL_INTERVAL_MS, 60_000),
+      indexingMarginMs: num(env.FENCE_LOG_SOURCE_INDEXING_MARGIN_MS, 60_000),
+      overlapMs: num(env.FENCE_LOG_SOURCE_OVERLAP_MS, 120_000),
+      maxEventsPerRun: num(env.FENCE_LOG_SOURCE_MAX_EVENTS, 5000),
+      maxBackoffMs: num(env.FENCE_LOG_SOURCE_MAX_BACKOFF_MS, 15 * 60_000),
     },
   };
 }

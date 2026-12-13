@@ -6,7 +6,7 @@ export interface SeededRule {
   kind: "cidr-deny" | "user-agent-deny" | "header-deny";
   value: string;
   /**
-   * `derived-by-fence-on-day0`: Immune's loop produced it in the day-0 arm of this same run.
+   * `derived-by-fence-on-day0`: Fence's loop produced it in the day-0 arm of this same run.
    * `lab-edge-only-pending-integration`: written by hand for the lab edge; the product cannot propose it yet.
    */
   origin: "derived-by-fence-on-day0" | "lab-edge-only-pending-integration";
@@ -65,12 +65,12 @@ export function renderCompareReport(result: CompareResult): string {
     "# Fence vs. WAF genérico, y mejora con el uso",
     "",
     `Corrida del ${result.startedAt}. Aplicación: ${result.target.profile} (${result.target.image ?? "sin Docker"}). Semilla ${result.parameters.seed}, tope de ${result.parameters.ratePerSecond} req/s.`,
-    "Todos los números salen de esta corrida; nada está estimado. Generado por `pnpm --filter @immune/benchmark-real bench:compare`.",
+    "Todos los números salen de esta corrida; nada está estimado. Generado por `pnpm --filter @fence/benchmark-real bench:compare`.",
     "",
     "Tres brazos, la misma batería de requests (misma semilla), la aplicación recreada antes de cada uno:",
     "",
     `- **${MANAGED_WAF_SIMULATION_LABEL}**: firmas fijas de \`src/managed-waf.local-adapter.ts\`. Es una simulación local, no Cloudflare ni el OWASP CRS.`,
-    "- **Fence día 0** (arranque en frío): las mismas firmas más el loop de Immune recién conectado. Sin perfil aprendido, sin baseline del detector, sin reglas previas.",
+    "- **Fence día 0** (arranque en frío): las mismas firmas más el loop de Fence recién conectado. Sin perfil aprendido, sin baseline del detector, sin reglas previas.",
     "- **Fence día N**: las mismas firmas, el perfil de la aplicación aprendido del tráfico legítimo previo (allowlist de endpoints), el loop reaccionando en vivo, y las reglas acumuladas listadas abajo.",
     "",
     "En los brazos Fence las reglas se aplican solas; en el producto cada una es una propuesta con aprobación humana.",
@@ -137,7 +137,7 @@ export function renderCompareReport(result: CompareResult): string {
   if (result.seededIntoDayN.length === 0) out.push("- (ninguna regla acumulada)");
   for (const rule of result.seededIntoDayN) {
     out.push(
-      `- ${rule.kind} \`${rule.value}\` — ${rule.origin === "derived-by-fence-on-day0" ? "derivada por el loop de Immune en el brazo día 0 de esta corrida" : "regla del borde de laboratorio, pendiente de integración en el producto"}`,
+      `- ${rule.kind} \`${rule.value}\` — ${rule.origin === "derived-by-fence-on-day0" ? "derivada por el loop de Fence en el brazo día 0 de esta corrida" : "regla del borde de laboratorio, pendiente de integración en el producto"}`,
     );
   }
   out.push(

@@ -1,4 +1,4 @@
-name: immune-benchmark-real
+name: fence-benchmark-real
 services:
   juice-shop:
     # Deliberately vulnerable training application. Loopback only: never publish this port on another interface.

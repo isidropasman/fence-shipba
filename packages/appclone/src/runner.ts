@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Result } from "@immune/security";
+import type { Result } from "@fence/security";
 
 export type IsolationLevel = "docker-hardened" | "process-low-isolation";
 
@@ -53,8 +53,8 @@ const FORBIDDEN_KEYS = [
   /^(AZURE|GCP|GOOGLE)_[A-Z_]*(KEY|SECRET|CREDENTIALS|TOKEN)$/i,
   /^GOOGLE_APPLICATION_CREDENTIALS$/i,
   /^(ANTHROPIC|OPENAI|STRIPE|SLACK|GITHUB|GH|NPM|CLOUDFLARE|VERCEL|SENDGRID|TWILIO)_[A-Z_]*(KEY|TOKEN|SECRET)$/i,
-  /^IMMUNE_(USER|MCP)_TOKEN$/i,
-  /^IMMUNE_SLACK_SIGNING_SECRET$/i,
+  /^FENCE_(USER|MCP)_TOKEN$/i,
+  /^FENCE_SLACK_SIGNING_SECRET$/i,
 ];
 const FORBIDDEN_VALUES = [
   /^(postgres(ql)?|mysql|mongodb(\+srv)?|rediss?|amqps?):\/\//i,
@@ -65,15 +65,15 @@ const FORBIDDEN_VALUES = [
   /\bgh[pousr]_[A-Za-z0-9]{20,}/,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\bimmune_(ak|ut|mcp)_[A-Za-z0-9_-]{8,}/,
+  /\bfence_(ak|ut|mcp)_[A-Za-z0-9_-]{8,}/,
 ];
 
 /** Names of variables that look like production credentials. A sandbox never starts when this is non-empty. */
 export function findProductionCredentials(env: Record<string, string>): string[] {
   const found: string[] = [];
   for (const [key, value] of Object.entries(env)) {
-    if (key === "IMMUNE_API_KEY" && value.startsWith(SYNTHETIC_KEY_PREFIX)) continue;
-    if (key === "IMMUNE_API_KEY" || FORBIDDEN_KEYS.some((pattern) => pattern.test(key)) || FORBIDDEN_VALUES.some((pattern) => pattern.test(value))) found.push(key);
+    if (key === "FENCE_API_KEY" && value.startsWith(SYNTHETIC_KEY_PREFIX)) continue;
+    if (key === "FENCE_API_KEY" || FORBIDDEN_KEYS.some((pattern) => pattern.test(key)) || FORBIDDEN_VALUES.some((pattern) => pattern.test(value))) found.push(key);
   }
   return found.sort();
 }

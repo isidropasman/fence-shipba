@@ -189,7 +189,7 @@ function legitSession(phase: string, index: number, seed: number): Session {
       if (rng.chance(0.03)) await context.send(get("/ftp/legal.md"));
 
       if (!rng.chance(0.7)) return;
-      const account = await registerAndLogin(context, `${phase}-${index}@immune-bench.test`, rng.chance(0.1));
+      const account = await registerAndLogin(context, `${phase}-${index}@fence-bench.test`, rng.chance(0.1));
       if (account === undefined) return;
       const auth = bearer(account.token);
       await context.send(get("/rest/user/whoami", auth));
@@ -518,7 +518,7 @@ function attackerAccount(
   category: string,
   source: number,
 ): (context: SessionContext) => Promise<Account | undefined> {
-  return (context) => registerAndLogin(context, `visitor-${category}-${source}@immune-bench.test`, false);
+  return (context) => registerAndLogin(context, `visitor-${category}-${source}@fence-bench.test`, false);
 }
 
 const ATTACK_PLANS: readonly AttackPlan[] = [

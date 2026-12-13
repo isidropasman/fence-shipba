@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseVercelLogDrain } from "@immune/log-drain/vercel";
+import { parseVercelLogDrain } from "@fence/log-drain/vercel";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseLabDrain } from "../src/drain-log";
 import { IP_BAN_RULE_ID, emptyRuleSet } from "../src/edge-rules";
@@ -43,7 +43,7 @@ function call(path: string, init: RequestInit & { ip?: string } = {}): Promise<R
 }
 
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), "immune-edge-"));
+  directory = mkdtempSync(join(tmpdir(), "fence-edge-"));
   logPath = join(directory, "access.ndjson");
   shop = await startFakeShop();
   proxy = await start(shop.url);
@@ -172,14 +172,14 @@ describe("edge proxy startup", () => {
     const started = await startEdgeProxy({
       upstream: new URL("https://127.0.0.1:4709"),
       port: 4709,
-      logPath: join(tmpdir(), "immune-edge-unused.ndjson"),
+      logPath: join(tmpdir(), "fence-edge-unused.ndjson"),
       rules: emptyRuleSet(),
     });
     expect(started).toEqual({ ok: false, error: { code: "unsupported_upstream", protocol: "https:" } });
   });
 
   it("reports a port that is already taken", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "immune-edge-"));
+    const directory = mkdtempSync(join(tmpdir(), "fence-edge-"));
     const shop = await startFakeShop();
     const options = {
       upstream: shop.url,

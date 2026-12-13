@@ -1,5 +1,5 @@
 {
-  "name": "@immune/enforcer-cloudflare",
+  "name": "@fence/enforcer-cloudflare",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,10 +13,10 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@immune/shared-types": "workspace:*",
+    "@fence/shared-types": "workspace:*",
     "zod": "^3.25.76",
-    "@immune/policy-schema": "workspace:*",
-    "@immune/policy-engine": "workspace:*",
-    "@immune/enforcer-sdk": "workspace:*"
+    "@fence/policy-schema": "workspace:*",
+    "@fence/policy-engine": "workspace:*",
+    "@fence/enforcer-sdk": "workspace:*"
   }
 }

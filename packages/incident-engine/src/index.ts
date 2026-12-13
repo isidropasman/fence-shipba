@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { redact } from "@immune/security";
+import { redact } from "@fence/security";
 import {
   type AuditEvent,
   INCIDENT_TRANSITIONS,
@@ -18,7 +18,7 @@ import {
   type Vulnerability,
   err,
   ok,
-} from "@immune/shared-types";
+} from "@fence/shared-types";
 import { z } from "zod";
 
 /* ───────────── Actors ───────────── */
@@ -354,7 +354,7 @@ export const ContainmentScopeSchema = z
     sessionIds: z.array(z.string()).optional(),
   })
   .strict();
-/** Same shape as PolicyScope in @immune/policy-schema. */
+/** Same shape as PolicyScope in @fence/policy-schema. */
 export type ContainmentScope = z.infer<typeof ContainmentScopeSchema>;
 
 export interface ContainmentRequest {
@@ -938,7 +938,7 @@ const containmentSummary = (c: Containment): string => {
 
 const MAX_STRING = 500;
 const RAW_PAYLOAD_KEY = /^(body|raw|payload|headers|query|params|rawBody|requestBody|responseBody|stack)$/i;
-const TOKEN_LIKE = /\b(immune_(?:ak|ut|mcp)_[\w-]+|xox[abprs]-[\w-]+|gh[pousr]_\w{20,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}|Bearer\s+[\w.~+/-]{12,})/g;
+const TOKEN_LIKE = /\b(fence_(?:ak|ut|mcp)_[\w-]+|xox[abprs]-[\w-]+|gh[pousr]_\w{20,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}|Bearer\s+[\w.~+/-]{12,})/g;
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/g;
 
 const scrub = (value: unknown, depth: number, maxString: number = MAX_STRING): unknown => {
@@ -1047,9 +1047,9 @@ export function buildRemediationContext(incident: Incident, vulnerability: Vulne
   }
   for (const e of endpoints) acceptance.push(`The reproduction for this incident no longer succeeds against ${endpointKey(e)} under the tested conditions.`);
   if (incident.containmentStatus === "contained" || incident.containmentStatus === "partial" || incident.containmentStatus === "requested") {
-    acceptance.push("Containment stays in place until Immune verification passes; the fix must not depend on it being lifted first.");
+    acceptance.push("Containment stays in place until Fence verification passes; the fix must not depend on it being lifted first.");
   }
-  acceptance.push("Immune verification (request_patch_verification) reports the mitigation verified under tested conditions.");
+  acceptance.push("Fence verification (request_patch_verification) reports the mitigation verified under tested conditions.");
 
   const regression = endpoints.map((e) => `Legitimate requests to ${endpointKey(e)} by the roles that normally use it still succeed after the fix.`);
   regression.push("A test that fails on the vulnerable revision and passes on the fixed revision is added to the repository.");

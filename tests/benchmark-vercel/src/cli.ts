@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { VercelEnforcer } from "@immune/enforcer-vercel";
+import { VercelEnforcer } from "@fence/enforcer-vercel";
 import { APP_MANIFEST } from "./app-manifest";
 import { parseConfig } from "./config";
 import { writeResults } from "./report";

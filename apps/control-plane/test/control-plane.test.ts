@@ -1,4 +1,4 @@
-import { verifyBundle } from "@immune/security";
+import { verifyBundle } from "@fence/security";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ack, approvedPolicy, createHarness, type Harness, proposal, registerAgent, registerBody } from "./harness";
 
@@ -10,23 +10,23 @@ afterAll(async () => {
   await h.close();
 });
 
-const user = () => h.a.IMMUNE_USER_TOKEN;
-const app = () => h.a.IMMUNE_APP_ID;
+const user = () => h.a.FENCE_USER_TOKEN;
+const app = () => h.a.FENCE_APP_ID;
 
 describe("agent register → bundle → ack", () => {
   it("serves a signed bundle that verifies with the trusted keys from register, then 204 when nothing is newer", async () => {
-    const reg = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/agents/register", registerBody(app(), "i-1"));
+    const reg = await h.call(h.a.FENCE_API_KEY, "POST", "/v1/agents/register", registerBody(app(), "i-1"));
     expect(reg.status).toBe(200);
-    expect(reg.body.tenantId).toBe(h.a.IMMUNE_TENANT_ID);
+    expect(reg.body.tenantId).toBe(h.a.FENCE_TENANT_ID);
     expect(Object.keys(reg.body.trustedKeys).length).toBeGreaterThan(0);
 
     const policy = await approvedPolicy(h);
     const enforced = await h.call(user(), "POST", `/v1/policies/${policy.id}/enforce`);
     expect(enforced.status).toBe(200);
 
-    const bundle = await h.call(h.a.IMMUNE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=0&agentId=${reg.body.agentId}`);
+    const bundle = await h.call(h.a.FENCE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=0&agentId=${reg.body.agentId}`);
     expect(bundle.status).toBe(200);
-    const verified = verifyBundle(bundle.body, { trustedKeys: reg.body.trustedKeys, tenantId: h.a.IMMUNE_TENANT_ID, applicationId: app(), activeRevision: 0, now: Date.now(), agentVersion: "0.1.0" });
+    const verified = verifyBundle(bundle.body, { trustedKeys: reg.body.trustedKeys, tenantId: h.a.FENCE_TENANT_ID, applicationId: app(), activeRevision: 0, now: Date.now(), agentVersion: "0.1.0" });
     expect(verified.ok).toBe(true);
     if (!verified.ok) return;
     expect(verified.value.revision).toBe(enforced.body.bundleRevision);
@@ -48,7 +48,7 @@ describe("agent register → bundle → ack", () => {
     expect(final.distribution.state).toBe("enforcement-verified");
     expect(final.agents[0].status).toBe("enforcement-verified");
 
-    const none = await h.call(h.a.IMMUNE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=${rev}`);
+    const none = await h.call(h.a.FENCE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=${rev}`);
     expect(none.status).toBe(204);
 
     const second = await registerAgent(h, "i-lagging");
@@ -67,25 +67,25 @@ describe("agent register → bundle → ack", () => {
   });
 
   it("refuses an agent key on another application and on user routes; user tokens cannot reach agent routes", async () => {
-    expect((await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/agents/register", registerBody(h.b.IMMUNE_APP_ID, "x"))).status).toBe(404);
-    expect((await h.call(h.a.IMMUNE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${h.b.IMMUNE_APP_ID}`)).status).toBe(404);
-    expect((await h.call(h.a.IMMUNE_API_KEY, "GET", "/v1/policies")).status).toBe(404);
+    expect((await h.call(h.a.FENCE_API_KEY, "POST", "/v1/agents/register", registerBody(h.b.FENCE_APP_ID, "x"))).status).toBe(404);
+    expect((await h.call(h.a.FENCE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${h.b.FENCE_APP_ID}`)).status).toBe(404);
+    expect((await h.call(h.a.FENCE_API_KEY, "GET", "/v1/policies")).status).toBe(404);
     expect((await h.call(user(), "POST", "/v1/telemetry", {})).status).toBe(404);
     expect((await h.call(null, "GET", "/v1/policies")).status).toBe(401);
-    expect((await h.call("immune_ut_not-a-real-token", "GET", "/v1/policies")).status).toBe(401);
+    expect((await h.call("fence_ut_not-a-real-token", "GET", "/v1/policies")).status).toBe(401);
   });
 
   it("rotates signing keys without ever signing with a key agents were not told about", async () => {
-    const before = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/agents/register", registerBody(app(), "i-1"));
+    const before = await h.call(h.a.FENCE_API_KEY, "POST", "/v1/agents/register", registerBody(app(), "i-1"));
     const first = await h.call(user(), "POST", "/v1/policy-bundles/keys/rotate");
     expect(first.body.activated).toBeNull();
-    const during = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/agents/register", registerBody(app(), "i-1"));
+    const during = await h.call(h.a.FENCE_API_KEY, "POST", "/v1/agents/register", registerBody(app(), "i-1"));
     expect(Object.keys(during.body.trustedKeys)).toContain(first.body.published);
     expect(Object.keys(during.body.trustedKeys)).toEqual(expect.arrayContaining(Object.keys(before.body.trustedKeys)));
     const second = await h.call(user(), "POST", "/v1/policy-bundles/keys/rotate");
     expect(second.body.activated).toBe(first.body.published);
     const paused = await h.call(user(), "POST", `/v1/applications/${app()}/pause`, {});
-    const bundle = await h.call(h.a.IMMUNE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=0`);
+    const bundle = await h.call(h.a.FENCE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=0`);
     expect(bundle.body.keyId).toBe(first.body.published);
     const verified = verifyBundle(bundle.body, { trustedKeys: during.body.trustedKeys, applicationId: app(), activeRevision: 0, now: Date.now() });
     expect(verified.ok && verified.value.protectionPaused).toBe(true);
@@ -186,7 +186,7 @@ describe("policy lifecycle", () => {
   });
 
   it("rejects unauthorized policy deployment: missing scope, read-only MCP token, other roles, and no approval", async () => {
-    const mcp = h.a.IMMUNE_MCP_TOKEN;
+    const mcp = h.a.FENCE_MCP_TOKEN;
     expect((await h.call(mcp, "GET", "/v1/policies")).status).toBe(200);
     expect((await h.call(mcp, "POST", "/v1/policies", { applicationId: app(), proposal: proposal() })).status).toBe(403);
     const { id } = await approvedPolicy(h, { title: "Deploy authz" });
@@ -262,7 +262,7 @@ describe("authority", () => {
 
     const grants = await h.call(user(), "GET", `/v1/authority/grants?applicationId=${app()}`);
     const live = grants.body.items.find((g: { revokedAt: number | null }) => g.revokedAt === null);
-    expect((await h.call(h.a.IMMUNE_MCP_TOKEN, "POST", `/v1/authority/grants/${live.id}/revoke`)).status).toBe(403);
+    expect((await h.call(h.a.FENCE_MCP_TOKEN, "POST", `/v1/authority/grants/${live.id}/revoke`)).status).toBe(403);
     expect((await h.call(user(), "POST", `/v1/authority/grants/${live.id}/revoke`)).status).toBe(200);
     expect((await check("block-endpoints")).body.decision).toBe("needs-approval");
     const audited = await h.call(user(), "GET", "/v1/audit?action=authority.authorize&limit=200");
@@ -278,7 +278,7 @@ describe("quarantine", () => {
     expect(requested.status).toBe(202);
     const qid = requested.body.quarantine.id;
     expect(requested.body.policy.status).toBe("PENDING_APPROVAL");
-    const pendingBundle = await h.call(h.a.IMMUNE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=0`);
+    const pendingBundle = await h.call(h.a.FENCE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=0`);
     expect(JSON.parse(Buffer.from(pendingBundle.body.payload, "base64url").toString()).policies.some((p: { id: string }) => p.id === requested.body.policy.id)).toBe(false);
 
     const approved = await h.call(user(), "POST", `/v1/approvals/${requested.body.approval.id}/approve`, { actionHash: requested.body.approval.actionHash });
@@ -287,7 +287,7 @@ describe("quarantine", () => {
     expect(approved.body.policy.status).toBe("ENFORCING");
     const get = async () => (await h.call(user(), "GET", `/v1/quarantines/${qid}`)).body;
     const rev = (await get()).bundleRevision as number;
-    const bundle = await h.call(h.a.IMMUNE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=0`);
+    const bundle = await h.call(h.a.FENCE_API_KEY, "GET", `/v1/policy-bundles/current?applicationId=${app()}&after=0`);
     const shipped = JSON.parse(Buffer.from(bundle.body.payload, "base64url").toString()).policies.find((p: { id: string }) => p.id === approved.body.policy.id);
     expect(shipped).toMatchObject({ category: "endpoint-quarantine", mode: "enforce", action: { type: "quarantine" }, priority: 1000 });
 
@@ -312,7 +312,7 @@ describe("quarantine", () => {
     expect(early.body.error.code).toBe("checklist_incomplete");
     expect(early.body.error.details.missing).toHaveLength(6);
 
-    const mcp = h.a.IMMUNE_MCP_TOKEN;
+    const mcp = h.a.FENCE_MCP_TOKEN;
     expect((await h.call(mcp, "POST", `/v1/quarantines/${qid}/restore`)).status).toBe(403);
     expect((await h.call(mcp, "PATCH", `/v1/quarantines/${qid}/checklist`, { fixImplemented: true })).status).toBe(403);
     expect((await h.call(user(), "PATCH", `/v1/quarantines/${qid}/checklist`, { restorationAuthorized: true })).status).toBe(400);
@@ -347,7 +347,7 @@ describe("telemetry and detection", () => {
   it("rejects malformed telemetry with 4xx and never 500", async () => {
     const agentId = await registerAgent(h, "i-1");
     const base = { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0 };
-    const key = h.a.IMMUNE_API_KEY;
+    const key = h.a.FENCE_API_KEY;
     const cases: unknown[] = [
       {},
       [],
@@ -370,7 +370,7 @@ describe("telemetry and detection", () => {
     const raw = await h.cp.app.inject({ method: "POST", url: "/v1/telemetry", payload: '{"agentId": ', headers: { authorization: `Bearer ${key}`, "content-type": "application/json" } });
     expect(raw.statusCode).toBe(400);
     expect((await h.call(key, "POST", "/v1/telemetry", { ...base, agentId: "agt_does_not_exist" })).status).toBe(404);
-    expect((await h.call(key, "POST", "/v1/telemetry", { ...base, applicationId: h.b.IMMUNE_APP_ID })).status).toBe(404);
+    expect((await h.call(key, "POST", "/v1/telemetry", { ...base, applicationId: h.b.FENCE_APP_ID })).status).toBe(404);
     expect((await h.call(key, "POST", "/v1/agents/heartbeat", { agentId })).status).toBe(400);
     expect((await h.call(key, "POST", "/v1/policy-bundles/ack", { agentId, applicationId: app(), revision: 999_999, status: "active", at: 1 })).status).toBe(404);
   });
@@ -380,7 +380,7 @@ describe("telemetry and detection", () => {
     const route = "/api/content-type-cap";
     for (let batch = 0; batch < 4; batch++) {
       const contentTypes = Array.from({ length: 8 }, (_, i) => `application/x-batch-${batch}-${i}`);
-      const res = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0, endpoints: [{ method: "POST", route, count: 1, contentTypes }, { method: "POST", route, count: 1, contentTypes: contentTypes.map((t) => `${t}-again`) }] });
+      const res = await h.call(h.a.FENCE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0, endpoints: [{ method: "POST", route, count: 1, contentTypes }, { method: "POST", route, count: 1, contentTypes: contentTypes.map((t) => `${t}-again`) }] });
       expect(res.body).toMatchObject({ accepted: { endpoints: 1 } });
       expect(res.status).toBe(202);
     }
@@ -389,7 +389,7 @@ describe("telemetry and detection", () => {
     expect(stored.contentTypes).toHaveLength(8);
     expect(stored.contentTypes[0]).toBe("application/x-batch-0-0");
 
-    const late = await h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0, endpoints: [{ method: "POST", route, count: 1, contentTypes: ["Application/JSON; charset=utf-8", "multipart/form-data; boundary=x1", "multipart/form-data; boundary=x2", "not a media type"] }] });
+    const late = await h.call(h.a.FENCE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events: [], enforcement: [], droppedEvents: 0, endpoints: [{ method: "POST", route, count: 1, contentTypes: ["Application/JSON; charset=utf-8", "multipart/form-data; boundary=x1", "multipart/form-data; boundary=x2", "not a media type"] }] });
     expect(late.status).toBe(202);
     const after = (await h.call(user(), "GET", `/v1/endpoints?applicationId=${app()}&limit=200`)).body.items.find((e: { route: string }) => e.route === route);
     expect(after.contentTypes).toHaveLength(8);
@@ -399,7 +399,7 @@ describe("telemetry and detection", () => {
   it("stores events and endpoints, and folds repeated enforcement into one incident with one Slack message", async () => {
     const agentId = await registerAgent(h, "i-1");
     const event = (i: number) => ({ timestamp: Date.now() + i, requestId: `e-${i}`, method: "GET", normalizedRoute: "/api/projects/:id", sessionId: "s-1", userId: "u-1", role: "member", statusCode: 200 });
-    const send = (enforcement: unknown[], events: unknown[] = []) => h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events, enforcement, droppedEvents: 3, endpoints: [{ method: "GET", route: "/api/projects/:id", count: 5 }] });
+    const send = (enforcement: unknown[], events: unknown[] = []) => h.call(h.a.FENCE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events, enforcement, droppedEvents: 3, endpoints: [{ method: "GET", route: "/api/projects/:id", count: 5 }] });
     const first = await send(Array.from({ length: 40 }, () => record({ policyId: "pol_detect" })), Array.from({ length: 10 }, (_, i) => event(i)));
     expect(first.status).toBe(202);
     expect(first.body.accepted).toEqual({ events: 10, enforcement: 40, endpoints: 1 });
@@ -447,7 +447,7 @@ describe("telemetry and detection", () => {
       riskScore: 75,
       riskSignals: ["auth-failure-streak"],
     });
-    const send = (events: unknown[]) => h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events, enforcement: [], droppedEvents: 0 });
+    const send = (events: unknown[]) => h.call(h.a.FENCE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events, enforcement: [], droppedEvents: 0 });
     expect((await send(Array.from({ length: 12 }, (_, i) => event(i)))).status).toBe(202);
     await send([event(12)]);
 
@@ -466,7 +466,7 @@ describe("telemetry and detection", () => {
 
   it("folds an event risk reading into an existing session without resetting a batch that carries none", async () => {
     const agentId = await registerAgent(h, "i-risk-then-plain");
-    const send = (events: unknown[]) => h.call(h.a.IMMUNE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events, enforcement: [], droppedEvents: 0 });
+    const send = (events: unknown[]) => h.call(h.a.FENCE_API_KEY, "POST", "/v1/telemetry", { agentId, applicationId: app(), sentAt: Date.now(), events, enforcement: [], droppedEvents: 0 });
     const plain = (i: number) => ({ timestamp: Date.now() + i, requestId: `pe2-${i}`, method: "GET", normalizedRoute: "/api/browse", sessionId: "s-plain", statusCode: 200 });
     await send([{ ...plain(0), riskLevel: "elevated", riskScore: 40, riskSignals: ["unseen-origin"] }]);
     await send([plain(1), plain(2)]);
@@ -487,7 +487,7 @@ describe("tenant isolation", () => {
     const deployments = await h.call(user(), "GET", `/v1/deployments?applicationId=${app()}`);
     const grants = await h.call(user(), "GET", `/v1/authority/grants?applicationId=${app()}`);
     const qid = quarantine.body.quarantine.id;
-    const other = h.b.IMMUNE_USER_TOKEN;
+    const other = h.b.FENCE_USER_TOKEN;
 
     const attempts: [string, string, unknown?][] = [
       ["GET", `/v1/applications/${app()}`],
@@ -544,8 +544,8 @@ describe("tenant isolation", () => {
       const res = await h.call(other, "GET", `/v1/${list}?limit=200`);
       expect(res.status, list).toBe(200);
       for (const item of res.body.items) {
-        expect(item.tenantId ?? h.b.IMMUNE_TENANT_ID, list).toBe(h.b.IMMUNE_TENANT_ID);
-        expect(item.applicationId ?? h.b.IMMUNE_APP_ID, list).not.toBe(app());
+        expect(item.tenantId ?? h.b.FENCE_TENANT_ID, list).toBe(h.b.FENCE_TENANT_ID);
+        expect(item.applicationId ?? h.b.FENCE_APP_ID, list).not.toBe(app());
       }
       if (list === "applications") continue;
       const filtered = await h.call(other, "GET", `/v1/${list}?applicationId=${app()}`);
@@ -558,8 +558,8 @@ describe("tenant isolation", () => {
 
     const second = await h.call(user(), "POST", "/v1/applications", { name: "Second app" });
     expect(second.status).toBe(201);
-    expect(second.body.agentKey).toMatch(/^immune_ak_/);
-    const mcp = h.a.IMMUNE_MCP_TOKEN;
+    expect(second.body.agentKey).toMatch(/^fence_ak_/);
+    const mcp = h.a.FENCE_MCP_TOKEN;
     expect((await h.call(mcp, "GET", `/v1/applications/${second.body.application.id}`)).status).toBe(404);
     expect((await h.call(mcp, "GET", `/v1/policies?applicationId=${second.body.application.id}`)).status).toBe(404);
     expect((await h.call(mcp, "GET", "/v1/applications")).body.items.map((a: { id: string }) => a.id)).toEqual([app()]);
@@ -598,14 +598,14 @@ describe("edge behaviour", () => {
 
     expect((await h.call(null, "GET", "/healthz")).body.status).toBe("ok");
     expect((await h.call(null, "GET", "/readyz")).body.checks.postgres).toBe("ok");
-    expect((await h.cp.app.inject({ method: "GET", url: "/metrics" })).body).toContain("immune_http_responses_total");
+    expect((await h.cp.app.inject({ method: "GET", url: "/metrics" })).body).toContain("fence_http_responses_total");
     const openapi = await h.call(null, "GET", "/v1/openapi.json");
     expect(Object.keys(openapi.body.paths)).toEqual(expect.arrayContaining(["/v1/agents/register", "/v1/policies/{id}/enforce", "/v1/quarantines/{id}/restore", "/v1/events/stream"]));
     const missing = await h.call(user(), "GET", "/v1/nope", undefined, { "x-request-id": "req-test-1" });
     expect(missing.status).toBe(404);
     expect(missing.body.error.requestId).toBe("req-test-1");
     expect(missing.headers["x-request-id"]).toBe("req-test-1");
-    const me = await h.call(h.a.IMMUNE_MCP_TOKEN, "GET", "/v1/me");
+    const me = await h.call(h.a.FENCE_MCP_TOKEN, "GET", "/v1/me");
     expect(me.body).toMatchObject({ kind: "mcp", applicationIds: [app()] });
     expect(me.body.scopes.sort()).toEqual(["read", "restoration:request", "verification:request"]);
   });

@@ -57,15 +57,15 @@ export function getEnv(): DashboardEnv {
   const { file, values } = generated();
   const pick = (key: string): string | null => process.env[key] ?? values[key] ?? null;
   return {
-    controlPlaneUrl: (pick("IMMUNE_CONTROL_PLANE_URL") ?? "http://localhost:4100").replace(/\/+$/, ""),
-    userToken: pick("IMMUNE_USER_TOKEN"),
-    defaultApplicationId: pick("IMMUNE_APP_ID"),
-    tenantId: pick("IMMUNE_TENANT_ID"),
+    controlPlaneUrl: (pick("FENCE_CONTROL_PLANE_URL") ?? "http://localhost:4100").replace(/\/+$/, ""),
+    userToken: pick("FENCE_USER_TOKEN"),
+    defaultApplicationId: pick("FENCE_APP_ID"),
+    tenantId: pick("FENCE_TENANT_ID"),
     envFile: file,
-    demoUnprotectedUrl: (pick("IMMUNE_DEMO_UNPROTECTED_URL") ?? "http://localhost:4201").replace(/\/+$/, ""),
-    demoProtectedUrl: (pick("IMMUNE_DEMO_PROTECTED_URL") ?? "http://localhost:4202").replace(/\/+$/, ""),
-    demoUnprotectedControlUrl: (pick("IMMUNE_DEMO_UNPROTECTED_CONTROL_URL") ?? "http://localhost:4211").replace(/\/+$/, ""),
-    demoProtectedControlUrl: (pick("IMMUNE_DEMO_PROTECTED_CONTROL_URL") ?? "http://localhost:4212").replace(/\/+$/, ""),
-    demoTargetUrl: pick("IMMUNE_DEMO_TARGET_URL"),
+    demoUnprotectedUrl: (pick("FENCE_DEMO_UNPROTECTED_URL") ?? "http://localhost:4201").replace(/\/+$/, ""),
+    demoProtectedUrl: (pick("FENCE_DEMO_PROTECTED_URL") ?? "http://localhost:4202").replace(/\/+$/, ""),
+    demoUnprotectedControlUrl: (pick("FENCE_DEMO_UNPROTECTED_CONTROL_URL") ?? "http://localhost:4211").replace(/\/+$/, ""),
+    demoProtectedControlUrl: (pick("FENCE_DEMO_PROTECTED_CONTROL_URL") ?? "http://localhost:4212").replace(/\/+$/, ""),
+    demoTargetUrl: pick("FENCE_DEMO_TARGET_URL"),
   };
 }

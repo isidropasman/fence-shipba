@@ -1,10 +1,10 @@
 import { createHash, createHmac } from "node:crypto";
-import type { Queryable } from "@immune/db";
-import { newId } from "@immune/db";
-import { enforcementRecords, exposures, organizations, policies, ruleTemplates, vulnerabilities } from "@immune/db/schema";
-import { type Policy, type PolicyProposal, PolicyProposalSchema } from "@immune/policy-schema";
-import { canonicalJson } from "@immune/security";
-import { ok } from "@immune/shared-types";
+import type { Queryable } from "@fence/db";
+import { newId } from "@fence/db";
+import { enforcementRecords, exposures, organizations, policies, ruleTemplates, vulnerabilities } from "@fence/db/schema";
+import { type Policy, type PolicyProposal, PolicyProposalSchema } from "@fence/policy-schema";
+import { canonicalJson } from "@fence/security";
+import { ok } from "@fence/shared-types";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { type Ctx, fail, notFound, type R } from "../core";
 import { type FeedbackOutcome, negativeFeedbackForPolicy, ruleClassOf } from "./rule-feedback";

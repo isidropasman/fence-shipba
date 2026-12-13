@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { NormalizedLogEntry } from "@immune/log-drain/vercel";
+import type { NormalizedLogEntry } from "@fence/log-drain/vercel";
 import { describe, expect, it } from "vitest";
 import { runDatadogCanary } from "../contract/canary";
 import { DATADOG_SEARCH_FIELDS, isFullyAccepted, parseDatadogSearchResponse } from "../contract/datadog-contract";
@@ -109,7 +109,7 @@ describe("Datadog Logs Search v2 response contract", () => {
 
 describe("Datadog HTTP intake response contract (lab seeder)", () => {
   const entry: NormalizedLogEntry = { timestamp: NOW - 1000, ip: "192.0.2.17", method: "GET", path: "/", status: 200 };
-  const meta = { service: "immune-lab", ddsource: "immune-lab" };
+  const meta = { service: "fence-lab", ddsource: "fence-lab" };
   const seed = (body: string, status: number) =>
     labSeedDatadogLogs(
       { site: "datadoghq.com", apiKey: API_KEY, now: NOW, fetch: fakeFetch([() => new Response(body, { status })]).fetch },

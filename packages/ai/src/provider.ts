@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { Result } from "@immune/shared-types";
+import type { Result } from "@fence/shared-types";
 import { z } from "zod";
 
 export const recommendation = z

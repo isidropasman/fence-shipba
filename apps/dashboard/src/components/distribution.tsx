@@ -1,4 +1,4 @@
-import type { DistributionState } from "@immune/shared-types";
+import type { DistributionState } from "@fence/shared-types";
 import type { BundleDetail, BundleSummary } from "@/lib/types";
 import { Badge, Mono, Time, agentTone, distributionTone } from "./ui";
 

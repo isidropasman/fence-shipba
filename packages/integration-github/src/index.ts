@@ -1,6 +1,6 @@
-import type { RemediationContext } from "@immune/incident-engine";
-import type { Integration, IntegrationStatus, RequestedPermission, SecretValue } from "@immune/integration-sdk";
-import { type Result, err, ok } from "@immune/shared-types";
+import type { RemediationContext } from "@fence/incident-engine";
+import type { Integration, IntegrationStatus, RequestedPermission, SecretValue } from "@fence/integration-sdk";
+import { type Result, err, ok } from "@fence/shared-types";
 import { App, Octokit } from "octokit";
 
 /* ───────────── Permission manifest ───────────── */
@@ -8,7 +8,7 @@ import { App, Octokit } from "octokit";
 /**
  * GitHub App repository permissions, by the names used in the App manifest (`default_permissions`).
  * Deliberately absent: administration, actions, workflows, secrets, members, checks, statuses, merge queues.
- * `contents` stays read-only: Immune reads manifests and commits, it never pushes code. A remediation PR is opened
+ * `contents` stays read-only: Fence reads manifests and commits, it never pushes code. A remediation PR is opened
  * from a branch someone else pushed (the developer or their coding agent).
  */
 export const GITHUB_APP_PERMISSIONS = { metadata: "read", contents: "read", deployments: "read", issues: "write", pull_requests: "write" } as const;
@@ -18,7 +18,7 @@ export const GITHUB_REQUESTED_PERMISSIONS: readonly RequestedPermission[] = [
   { name: "contents", access: "read", reason: "Read dependency manifests and lockfiles, and resolve the commit a deployment runs." },
   { name: "deployments", access: "read", reason: "Match a running deployment to the commit that produced it." },
   { name: "issues", access: "write", reason: "Open a remediation issue for an incident." },
-  { name: "pull_requests", access: "write", reason: "Open a draft remediation pull request from an existing branch. Immune never merges.", optional: true },
+  { name: "pull_requests", access: "write", reason: "Open a draft remediation pull request from an existing branch. Fence never merges.", optional: true },
 ];
 
 /* ───────────── Contract ───────────── */
@@ -62,7 +62,7 @@ export interface CreatedRef {
 export interface PullRequestInput {
   title: string;
   body: string;
-  /** Existing branch that already contains the fix. Immune does not create or push it. */
+  /** Existing branch that already contains the fix. Fence does not create or push it. */
   head: string;
   base: string;
 }
@@ -351,7 +351,7 @@ export interface RemediationDocumentInput {
 }
 
 const verificationLine = (context: RemediationContext): string => {
-  if (context.verificationStatus.length === 0) return "**Not verified.** No Immune verification has run for this incident yet.";
+  if (context.verificationStatus.length === 0) return "**Not verified.** No Fence verification has run for this incident yet.";
   return context.verificationStatus
     .map((v) => `- \`${v.jobId}\` (${v.kind}): **${v.status}**${v.result ? ` — ${v.result}` : ""}${v.limitations.length > 0 ? `\n  - Limitations: ${v.limitations.map(neutralizeMarkdown).join("; ")}` : ""}`)
     .join("\n");
@@ -415,17 +415,17 @@ function sections(input: RemediationDocumentInput, kind: "issue" | "pull-request
     "",
     "---",
     kind === "pull-request"
-      ? "_Opened by Immune as a draft. Immune does not merge or deploy: a maintainer reviews and merges, then Immune verifies the deployed fix before any containment is lifted._"
-      : "_Opened by Immune. Full remediation context is available to coding agents through the Immune MCP server (`get_remediation_plan`)._",
+      ? "_Opened by Fence as a draft. Fence does not merge or deploy: a maintainer reviews and merges, then Fence verifies the deployed fix before any containment is lifted._"
+      : "_Opened by Fence. Full remediation context is available to coding agents through the Fence MCP server (`get_remediation_plan`)._",
   ]
     .filter((line, i, all) => !(line === "" && all[i - 1] === ""))
     .join("\n");
 }
 
-const title = (context: RemediationContext): string => `[Immune] ${context.summary.severity.toUpperCase()}: ${neutralizeMarkdown(context.summary.title).replace(/\s+/g, " ").slice(0, 180)}`;
+const title = (context: RemediationContext): string => `[Fence] ${context.summary.severity.toUpperCase()}: ${neutralizeMarkdown(context.summary.title).replace(/\s+/g, " ").slice(0, 180)}`;
 
 export function buildRemediationIssue(input: RemediationDocumentInput): { title: string; body: string; labels: string[] } {
-  return { title: title(input.context), body: sections(input, "issue"), labels: ["security", "immune"] };
+  return { title: title(input.context), body: sections(input, "issue"), labels: ["security", "fence"] };
 }
 
 export function buildRemediationPullRequest(input: RemediationDocumentInput & { proposedFix: NonNullable<RemediationDocumentInput["proposedFix"]> }): { title: string; body: string } {

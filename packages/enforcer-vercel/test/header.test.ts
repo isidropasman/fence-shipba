@@ -1,4 +1,4 @@
-import type { SecurityPolicy } from "@immune/enforcer-sdk";
+import type { SecurityPolicy } from "@fence/enforcer-sdk";
 import { expect, it } from "vitest";
 import { VercelEnforcer, translateVercel } from "../src/index";
 

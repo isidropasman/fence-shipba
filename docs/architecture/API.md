@@ -1,6 +1,6 @@
-# Immune control plane — HTTP API
+# Fence control plane — HTTP API
 
-Base URL `http://localhost:4100`. Served by `apps/control-plane` (stream D). Types named in `code` without a definition here are exported by `@immune/shared-types` or `@immune/policy-schema`. Timestamps are epoch milliseconds (numbers). All bodies are JSON unless stated.
+Base URL `http://localhost:4100`. Served by `apps/control-plane` (stream D). Types named in `code` without a definition here are exported by `@fence/shared-types` or `@fence/policy-schema`. Timestamps are epoch milliseconds (numbers). All bodies are JSON unless stated.
 
 ## Conventions
 
@@ -8,13 +8,13 @@ Base URL `http://localhost:4100`. Served by `apps/control-plane` (stream D). Typ
 
 | Prefix | Principal | May call |
 |---|---|---|
-| `immune_ak_` | agent key, bound to one application | only the "Agent-facing" routes |
-| `immune_ut_` | user token: role + scopes | everything under "User-facing"; effective scopes = token scopes ∩ role scopes |
-| `immune_mcp_` | MCP token: scopes + application allow-list | same routes as a user token, limited to its scopes and allow-listed applications (others → 404) |
+| `fence_ak_` | agent key, bound to one application | only the "Agent-facing" routes |
+| `fence_ut_` | user token: role + scopes | everything under "User-facing"; effective scopes = token scopes ∩ role scopes |
+| `fence_mcp_` | MCP token: scopes + application allow-list | same routes as a user token, limited to its scopes and allow-listed applications (others → 404) |
 
 Role → max scopes: `owner`,`admin` all; `security` all except `authority:write`,`integrations:write`; `developer` `read`,`verification:request`,`restoration:request`; `viewer` `read`. `verification:report` is never effective on an MCP token, whatever scopes the token was issued with.
 
-**Platform operators** — signing keys and the advisory catalogue are shared by every tenant. Actions that write them (`POST /v1/policy-bundles/keys/rotate`, inline `advisories` on `POST /v1/vulnerabilities/ingest`) require a user token whose user id is listed in the control plane's `IMMUNE_PLATFORM_OPERATORS` (comma-separated); a tenant `owner` is not enough → 403 `forbidden`. The seed script lists the seeded demo owner in `.env.generated` for local development.
+**Platform operators** — signing keys and the advisory catalogue are shared by every tenant. Actions that write them (`POST /v1/policy-bundles/keys/rotate`, inline `advisories` on `POST /v1/vulnerabilities/ingest`) require a user token whose user id is listed in the control plane's `FENCE_PLATFORM_OPERATORS` (comma-separated); a tenant `owner` is not enough → 403 `forbidden`. The seed script lists the seeded demo owner in `.env.generated` for local development.
 
 Every route below lists the scope it needs. Missing/invalid token → 401. Valid token without the scope → 403. A resource of another tenant (or outside an MCP allow-list) → **404**, never 403.
 
@@ -62,7 +62,7 @@ Every route below lists the scope it needs. Missing/invalid token → 401. Valid
 | `POST /v1/policy-bundles/ack` | `BundleAck` | `204` |
 | `POST /v1/telemetry` | `TelemetryBatch` | `202 { accepted: { events, enforcement, endpoints }, droppedEvents }` |
 | `POST /v1/agents/heartbeat` | `AgentHeartbeat` | `204` |
-| `POST /v1/applications/:id/code-inventory` | `CodeInventoryPublishSchema` of `@immune/repo-inventory/contract`: the endpoint manifest of a commit, sent by CI (`immune-inventory publish`, `integrations/github-action`). Unknown top-level keys refused; at most `IMMUNE_CODE_INVENTORY_MAX_BODY_BYTES` (2 MB). The key must belong to `:id`; any other application answers 404 | `201 { publishId, applied, commit, endpoints, unresolved, diff, proposals }`. See "Code inventory". |
+| `POST /v1/applications/:id/code-inventory` | `CodeInventoryPublishSchema` of `@fence/repo-inventory/contract`: the endpoint manifest of a commit, sent by CI (`fence-inventory publish`, `integrations/github-action`). Unknown top-level keys refused; at most `FENCE_CODE_INVENTORY_MAX_BODY_BYTES` (2 MB). The key must belong to `:id`; any other application answers 404 | `201 { publishId, applied, commit, endpoints, unresolved, diff, proposals }`. See "Code inventory". |
 
 `applicationId` must equal the key's application, and `agentId` must be an agent of that application, else 404. Body limit 8 MiB.
 
@@ -84,7 +84,7 @@ Application = { id, tenantId, name, slug, environment: string, protectionPaused:
 | `PATCH /v1/applications/:id` | `{ name?, environment? }` | `Application` |
 | `DELETE /v1/applications/:id` | | `204` |
 | `GET /v1/applications/:id/status` | | `ProtectionStatus & { applicationId, protectionPaused, agents: { live, stale, offline }, activeBundleRevision: number\|null, enforcingPolicies, shadowPolicies, activeQuarantines, openIncidents }` |
-| `GET /v1/applications/:id/install` | | `{ applicationId, controlPlaneUrl, packageName: "@immune/node", env: Record<string,string>, commands: { install, commonjs, esm }, snippet: string }` (`IMMUNE_API_KEY` is a placeholder; use `/agent-keys`) |
+| `GET /v1/applications/:id/install` | | `{ applicationId, controlPlaneUrl, packageName: "@fence/node", env: Record<string,string>, commands: { install, commonjs, esm }, snippet: string }` (`FENCE_API_KEY` is a placeholder; use `/agent-keys`) |
 | `POST /v1/applications/:id/agent-keys` | `{ label? }` | `201 { id, key, label, createdAt }` |
 | `POST /v1/applications/:id/pause` | `{ reason? }` | `{ application, bundleRevision }` (authority: none; scope `policies:write`; ships `protectionPaused: true`) |
 | `POST /v1/applications/:id/resume` | | `{ application, bundleRevision }` |
@@ -152,7 +152,7 @@ Baseline builds exclude events from sessions linked to an incident, quarantined 
 
 ### Policies
 
-`Policy` as in `@immune/policy-schema`. Server-assigned: `id`, `revision`, `tenantId`, `status`, `mode`, `requiresApproval`, `createdAt`, `validation`.
+`Policy` as in `@fence/policy-schema`. Server-assigned: `id`, `revision`, `tenantId`, `status`, `mode`, `requiresApproval`, `createdAt`, `validation`.
 
 | Route | Scope | Request | Response |
 |---|---|---|---|
@@ -175,7 +175,7 @@ Illegal status change → 409 `illegal_transition`. `supersedes`: when the new p
 
 #### External firewall enforcement (Vercel Firewall, Cloudflare custom rules)
 
-Immune sits on top of the firewall the customer already has: when a policy is ENFORCING and a firewall is connected for its application (see Integrations), the control plane creates the equivalent rule there through the provider's API, and removes it when the policy stops enforcing (revoked, rolled back to shadow, superseded, quarantine restored). The agent bundle is cut and committed first; the provider is called afterwards, so a provider failure never blocks or fails the local path — it is recorded and shown.
+Fence sits on top of the firewall the customer already has: when a policy is ENFORCING and a firewall is connected for its application (see Integrations), the control plane creates the equivalent rule there through the provider's API, and removes it when the policy stops enforcing (revoked, rolled back to shadow, superseded, quarantine restored). The agent bundle is cut and committed first; the provider is called afterwards, so a provider failure never blocks or fails the local path — it is recorded and shown.
 
 ```ts
 ExternalState = { provider: "vercel"|"cloudflare", status: ExternalStatus, resourceId: string|null /* the provider's rule id */, revision: number /* policy revision */, at: number,
@@ -186,13 +186,13 @@ ExternalStatus = "active" | "pending"                    // deployed and confirm
                | "failed"                                // the provider refused or was unreachable; retry with /external/reconcile
                | "cancelled"                             // the policy stopped enforcing before anything was deployed
                | "rolled-back" | "rollback-failed"       // rule removed / removal failed (a rule may still exist; retry with /external/reconcile)
-               | "drifted" | "absent" | "unknown"        // set by /external/reconcile: rule changed outside Immune / missing / provider unreachable
+               | "drifted" | "absent" | "unknown"        // set by /external/reconcile: rule changed outside Fence / missing / provider unreachable
 ```
 
 - **Exact or nothing.** Each enforcer's `validatePolicy` decides. What a provider can express is whatever its enforcer accepts (see `capabilities` on `GET /v1/integrations`): an enforced `deny` / `quarantine` without expiry, scoped by what the edge can see of a request. Anything that needs application context (roles, sessions, operations, body keys), other actions (rate limits, step-up) or shadow mode is recorded as `unsupported` with `reasons[0] = "not representable at the edge"`; it is never weakened or approximated. SHADOW policies are never sent.
 - **Authority.** Deploying runs `authorize()` for `apply-external-waf-policies` (default `ask-first`). `needs-approval` → one `Approval` of `kind: "external-deployment"` is created (`resourceType: "policy"`, `actionHash = "external:" + <policy action hash>`), the state is `pending-approval` with its `approvalId`, and approving it through `POST /v1/approvals/:id/approve` deploys. `forbidden` → `forbidden`. A local activation approval can never be used for the edge, nor the other way round.
 - **Audit and events.** Audit actions `external.deploy`, `external.rollback`, `external.unsupported`, `external.request-approval`, `external.approve`, `external.reject`, `external.cancel`, `external.reconcile` (resource = the policy; detail `{ provider, status, revision, resourceId, reasons }`; outcome `failed` on provider errors). Every state change also emits the `policy.external` stream event.
-- **Latency.** The request waits up to `IMMUNE_EXTERNAL_SYNC_WAIT_MS` (default 8000) for the provider so the response can show the outcome; a slower provider finishes in the background and reports through the event stream.
+- **Latency.** The request waits up to `FENCE_EXTERNAL_SYNC_WAIT_MS` (default 8000) for the provider so the response can show the outcome; a slower provider finishes in the background and reports through the event stream.
 - **Not covered.** `POST /v1/applications/:id/pause` does not remove edge rules; disconnecting an integration does not remove rules already deployed (they become `rollback-failed` when their policy stops enforcing). Runs are serialized per application inside one control-plane process only.
 
 ### Policy bundles — `read`
@@ -297,7 +297,7 @@ ExternalIntegration = { connected: boolean, applicationId?: string|null /* appli
 
 ### Log drains (Vercel) — traffic by origin → rule proposals
 
-A drain delivers the customer's request logs; a deterministic detector (`@immune/log-drain`) keeps a baseline per origin (country, `/24` or `/48` network, user-agent family) and reports the origins that deviate from it when a 5-minute window closes. Each reported origin becomes one **DRAFT** policy through the ordinary proposal pipeline; nothing is enforced or sent to a firewall until a person walks it through validate → submit → approve → enforce.
+A drain delivers the customer's request logs; a deterministic detector (`@fence/log-drain`) keeps a baseline per origin (country, `/24` or `/48` network, user-agent family) and reports the origins that deviate from it when a 5-minute window closes. Each reported origin becomes one **DRAFT** policy through the ordinary proposal pipeline; nothing is enforced or sent to a firewall until a person walks it through validate → submit → approve → enforce.
 
 ```ts
 LogDrain = { id, applicationId, provider: "vercel", label, ingestUrl, createdAt, lastReceivedAt: number|null,
@@ -322,23 +322,23 @@ DrainProposal = { id, applicationId, drainId, kind: "country"|"cidr"|"user-agent
 | `DELETE /v1/integrations/vercel/log-drains/:id` | `integrations:write` | | `204`; the secret and the learned baseline are erased, deliveries answer 404 |
 | `GET /v1/integrations/vercel/log-drains/proposals?applicationId=&limit=` | `read` | | `{ items: DrainProposal[] }` (most recently seen first) |
 
-**Ingest** (`POST /v1/integrations/vercel/log-drain/:drainId`, listed under Unauthenticated): 404 unknown or deleted drain · 403 `forbidden` "invalid drain signature" for a missing, malformed or wrong signature alike · 413 body over `IMMUNE_LOG_DRAIN_MAX_BODY_BYTES` (default 4 MiB) · 429 + `Retry-After` over `IMMUNE_LOG_DRAIN_MAX_BATCHES_PER_MINUTE` (default 600, counted per drain after the signature is verified, per process) · 400 a body that starts with `[` and is not a JSON array · 202 otherwise. At most 20 000 records per batch are read; records without `proxy` (build output) or without `proxy.clientIp` are counted in `skipped`. Batches of one drain are serialized with a row lock and the detector state is stored with each batch.
+**Ingest** (`POST /v1/integrations/vercel/log-drain/:drainId`, listed under Unauthenticated): 404 unknown or deleted drain · 403 `forbidden` "invalid drain signature" for a missing, malformed or wrong signature alike · 413 body over `FENCE_LOG_DRAIN_MAX_BODY_BYTES` (default 4 MiB) · 429 + `Retry-After` over `FENCE_LOG_DRAIN_MAX_BATCHES_PER_MINUTE` (default 600, counted per drain after the signature is verified, per process) · 400 a body that starts with `[` and is not a JSON array · 202 otherwise. At most 20 000 records per batch are read; records without `proxy` (build output) or without `proxy.clientIp` are counted in `skipped`. Batches of one drain are serialized with a row lock and the detector state is stored with each batch.
 
 **Finding → policy.** `country` → `request.country in [value]`; `cidr` → `request.ip in-cidr [value]`; `user-agent` → `request.userAgent contains value`. Category `application`, action always `deny` (there is no challenge action), `source = { kind: "behavioral-learning", generatedBy: "deterministic", ref: "log-drain:<drainId>" }`, the evidence line and the detector's rationale are copied into the policy, and `scope.routes` is `<prefix>*` for each sensitive prefix when the proposal came from the sensitive-path rule. When several detector rules fire for one origin in one window, the one with the strongest suggestion decides scope and wording. `suggestedAction: "challenge"` or `"log"` sets `requiresReview: true` and says so in the policy's explanation; `"log"` also proposes `mode: "shadow"`. `confidence` is an ordinal restatement of the suggestion (deny 0.8, challenge 0.6, log 0.3), not a measured probability. The candidate passes `validatePolicyStatic` before it is stored; a finding the policy language cannot express (requests without a user agent) is dropped and counted in the batch event.
 
-**Per-drain detector settings.** `detector.windowSeconds` changes the window length for that drain only; every threshold stays the `@immune/log-drain` default. `detector.proposeKinds` limits which origin kinds become proposals: findings of the other kinds are still detected (and kept out of the baseline) but are only counted in `suppressed`. Use `["user-agent"]` when the traffic a drain carries shares one origin address, so that a network or country rule could only describe the sender. Settings are fixed at registration (delete and register again to change them).
+**Per-drain detector settings.** `detector.windowSeconds` changes the window length for that drain only; every threshold stays the `@fence/log-drain` default. `detector.proposeKinds` limits which origin kinds become proposals: findings of the other kinds are still detected (and kept out of the baseline) but are only counted in `suppressed`. Use `["user-agent"]` when the traffic a drain carries shares one origin address, so that a network or country rule could only describe the sender. Settings are fixed at registration (delete and register again to change them).
 
 **Deduplication.** One `DrainProposal` per `(application, kind, value)`. While its policy is in any status other than `REVOKED` / `SUPERSEDED`, a new finding for that origin only updates `evidence`, `rules`, `occurrences` and `lastSeenAt`; the policy is not touched. After that a new DRAFT is created and the row points at it.
 
-**Country.** Vercel's drain carries no client country. It is resolved from a local range table (`IMMUNE_GEO_RANGES` inline JSON or `IMMUNE_GEO_RANGES_FILE`, an array of `{ cidr, country?, asn? }`) — a local adapter, not a geolocation database. Without a table there are no country findings, only network and user-agent ones.
+**Country.** Vercel's drain carries no client country. It is resolved from a local range table (`FENCE_GEO_RANGES` inline JSON or `FENCE_GEO_RANGES_FILE`, an array of `{ cidr, country?, asn? }`) — a local adapter, not a geolocation database. Without a table there are no country findings, only network and user-agent ones.
 
-**Quiet drains.** A window is evaluated when a later entry arrives. The worker job `log-drain-window-close` (every minute) closes the window of a drain whose window is over and that received nothing for `IMMUNE_LOG_DRAIN_IDLE_CLOSE_MS` (default 120 000).
+**Quiet drains.** A window is evaluated when a later entry arrives. The worker job `log-drain-window-close` (every minute) closes the window of a drain whose window is over and that received nothing for `FENCE_LOG_DRAIN_IDLE_CLOSE_MS` (default 120 000).
 
 **Limitations.** The drain secret is stored as given, like the other integration credentials (`integrations.config`): verifying the HMAC needs the raw value. There is no secret rotation (delete and register again). Revoking a DRAFT proposal does not silence its origin: if the anomaly persists it is proposed again.
 
 ### Log funnel — `read`
 
-Every batch a log source delivers is also classified by `@immune/traffic-funnel` (floor 1 signatures and bans, floor 2 application profile, floor 3 review). The funnel counts; it blocks nothing and creates no policy. Its state is stored with the detector's, under the same lock. The profile is the code manifest in force for the application when there is one (`complete`, or `partial` when the scan was truncated), otherwise the profile learned from the same logs (`partial`).
+Every batch a log source delivers is also classified by `@fence/traffic-funnel` (floor 1 signatures and bans, floor 2 application profile, floor 3 review). The funnel counts; it blocks nothing and creates no policy. Its state is stored with the detector's, under the same lock. The profile is the code manifest in force for the application when there is one (`complete`, or `partial` when the scan was truncated), otherwise the profile learned from the same logs (`partial`).
 
 | Route | Response |
 |---|---|
@@ -371,7 +371,7 @@ LogSource = LogDrain without ingestUrl & { mode: "pull", datadog: { site, query,
                     lastRun: { from, to, events, accepted, duplicates, lateWithoutId, truncated } | null } }
 ```
 
-The worker job `log-source-pull` (a 15 s tick; each source has its own `nextPullAt`) searches `[cursor − IMMUNE_LOG_SOURCE_OVERLAP_MS, now − IMMUNE_LOG_SOURCE_INDEXING_MARGIN_MS]`, drops events already seen in the overlap by id, takes at most `IMMUNE_LOG_SOURCE_MAX_EVENTS` per run (the cursor then stops at the last event received) and feeds the entries to the same detector and funnel as a drain; proposals appear in `GET /v1/integrations/vercel/log-drains/proposals`. On 429 or 5xx the cursor does not move and the next pull is delayed (the provider's reset time, or exponential backoff up to `IMMUNE_LOG_SOURCE_MAX_BACKOFF_MS`); the error is in `pull.lastError`.
+The worker job `log-source-pull` (a 15 s tick; each source has its own `nextPullAt`) searches `[cursor − FENCE_LOG_SOURCE_OVERLAP_MS, now − FENCE_LOG_SOURCE_INDEXING_MARGIN_MS]`, drops events already seen in the overlap by id, takes at most `FENCE_LOG_SOURCE_MAX_EVENTS` per run (the cursor then stops at the last event received) and feeds the entries to the same detector and funnel as a drain; proposals appear in `GET /v1/integrations/vercel/log-drains/proposals`. On 429 or 5xx the cursor does not move and the next pull is delayed (the provider's reset time, or exponential backoff up to `FENCE_LOG_SOURCE_MAX_BACKOFF_MS`); the error is in `pull.lastError`.
 
 **Credentials.** `apiKey` and `applicationKey` are stored unencrypted in `log_drains.credentials`, like the Vercel token today (known limitation). No route returns them, and they are not written to logs, audit entries or events.
 
@@ -399,7 +399,7 @@ CodeProposal = { id, applicationId, kind: "method-allowlist" | "content-type-all
 - **No block** for rules with low confidence, rules the scanner suggested only logging for, or a truncated scan: they are stored as recommendations with `reason`, and an open draft for that route is revoked.
 - **`content-type-allowlist`, `require-credentials`, `unlisted-route`** are always recommendations: the firewall translators have no content-type condition, the policy language refuses conditions on `authorization` and `cookie`, and a scope cannot say "every route except".
 - **An approved or enforcing policy the code no longer agrees with is not modified.** The proposal gets `stale: true` with `staleReason`, and `revisionPolicyId` points to a replacement DRAFT that supersedes it when enforced. A route that left the code is flagged the same way, without a replacement.
-- At most `IMMUNE_CODE_INVENTORY_MAX_DRAFTS` (200) drafts are created per publish; the rest are stored with `reason` and drafted by a later publish.
+- At most `FENCE_CODE_INVENTORY_MAX_DRAFTS` (200) drafts are created per publish; the rest are stored with `reason` and drafted by a later publish.
 - Audit `code-inventory.publish`; event `code-inventory.received`.
 
 ### Authority

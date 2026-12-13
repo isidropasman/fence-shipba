@@ -1,5 +1,5 @@
 {
-  "name": "@immune/demo-app",
+  "name": "@fence/demo-app",
   "version": "2.3.0",
   "private": true,
   "type": "module",
@@ -14,16 +14,16 @@
     "start:protected": "tsx src/launch.ts protected",
     "start:fixed": "tsx src/launch.ts protected --fixed",
     "build": "esbuild src/server.ts --bundle --platform=node --target=node20 --format=cjs --external:express --external:lodash --outfile=dist/server.cjs",
-    "docker:build": "pnpm build && pnpm --filter @immune/node build && docker build -f Dockerfile -t ledgerly-demo:2.3.0 ../.."
+    "docker:build": "pnpm build && pnpm --filter @fence/node build && docker build -f Dockerfile -t ledgerly-demo:2.3.0 ../.."
   },
   "dependencies": {
-    "@immune/node": "workspace:*",
+    "@fence/node": "workspace:*",
     "express": "^5.1.0",
     "lodash": "4.17.11"
   },
   "devDependencies": {
-    "@immune/appclone": "workspace:*",
-    "@immune/log-drain": "workspace:*",
+    "@fence/appclone": "workspace:*",
+    "@fence/log-drain": "workspace:*",
     "@types/express": "^5.0.0",
     "@types/lodash": "^4.17.13",
     "esbuild": "^0.25.0"

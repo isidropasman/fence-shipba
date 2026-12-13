@@ -1,9 +1,9 @@
-import type { Queryable } from "@immune/db";
-import { newId } from "@immune/db";
-import { agents, applications, baselineRevisions, baselines, deploymentReceipts, policies, policyBundles, signingKeys } from "@immune/db/schema";
-import { type BehaviorProfile, BehaviorProfileSchema, BUNDLE_SCHEMA_VERSION, type BundledPolicy, BundledPolicySchema, type Policy, type PolicyBundle, type SignedBundle, SignedBundleSchema } from "@immune/policy-schema";
-import { generateSigningKey, newNonce, signBundle, type TrustedKey } from "@immune/security";
-import type { DistributionState } from "@immune/shared-types";
+import type { Queryable } from "@fence/db";
+import { newId } from "@fence/db";
+import { agents, applications, baselineRevisions, baselines, deploymentReceipts, policies, policyBundles, signingKeys } from "@fence/db/schema";
+import { type BehaviorProfile, BehaviorProfileSchema, BUNDLE_SCHEMA_VERSION, type BundledPolicy, BundledPolicySchema, type Policy, type PolicyBundle, type SignedBundle, SignedBundleSchema } from "@fence/policy-schema";
+import { generateSigningKey, newNonce, signBundle, type TrustedKey } from "@fence/security";
+import type { DistributionState } from "@fence/shared-types";
 import { and, desc, eq, gt, inArray, ne } from "drizzle-orm";
 import { type Ctx, lockApp } from "../core";
 

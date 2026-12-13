@@ -1,4 +1,4 @@
-# Immune architecture
+# Fence architecture
 
 The four planes describe responsibilities. Several are libraries in the same process. The diagram shows intended connections. Use the [implementation inventory](IMPLEMENTATION_PLAN.md) to distinguish available components from pending wiring and the [HTTP contract](docs/architecture/API.md) for DTOs.
 

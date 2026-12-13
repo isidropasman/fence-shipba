@@ -11,7 +11,7 @@ import {
   OPERATORS,
   POLICY_CATEGORIES,
   type PolicyCategory,
-} from "@immune/policy-schema";
+} from "@fence/policy-schema";
 import { describe, expect, it } from "vitest";
 import { compilePolicies, createRateLimiter, evaluate, validatePolicyStatic } from "../src/index";
 

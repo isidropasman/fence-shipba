@@ -69,7 +69,7 @@ describe("fetchNpmVersion", () => {
         license: "MIT",
       },
     });
-    expect(requests).toEqual([{ method: "GET", url: "/lodash/4.17.21", userAgent: "immune-control-plane" }]);
+    expect(requests).toEqual([{ method: "GET", url: "/lodash/4.17.21", userAgent: "fence-control-plane" }]);
   });
 
   it("encodes the slash of a scoped name and keeps dependency sets and engines", async () => {

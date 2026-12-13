@@ -1,11 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_FUNNEL_CONFIG } from "@immune/traffic-funnel";
+import { DEFAULT_FUNNEL_CONFIG } from "@fence/traffic-funnel";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type ArmRun, runArm } from "../src/arm";
 import { IP_BAN_RULE_ID } from "../src/edge-rules";
-import { ALLOWLIST_RULE_ID } from "../src/immune-loop";
+import { ALLOWLIST_RULE_ID } from "../src/fence-loop";
 import { type BenchResult, renderReport } from "../src/report";
 import { ENUMERATED_PATHS, type FakeShop, WRONG_GUESSES, fakeShopProfile, startFakeShop } from "./fake-shop";
 
@@ -35,7 +35,7 @@ async function arm(name: "before" | "after"): Promise<ArmRun> {
 }
 
 beforeAll(async () => {
-  directory = mkdtempSync(join(tmpdir(), "immune-arm-"));
+  directory = mkdtempSync(join(tmpdir(), "fence-arm-"));
   shop = await startFakeShop();
   before = await arm("before");
   after = await arm("after");

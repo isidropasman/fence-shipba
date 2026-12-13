@@ -1,4 +1,4 @@
-import { SecretValue } from "@immune/integration-sdk";
+import { SecretValue } from "@fence/integration-sdk";
 import { describe, expect, it } from "vitest";
 import {
   type ApprovalBinding,
@@ -90,9 +90,9 @@ const incidentInput = (over: Partial<IncidentNotificationInput> = {}): IncidentN
   operation: "File processing",
   detectionReason: "Verified vulnerability affecting the deployed component",
   operationalImpact: "File uploads are unavailable until the fix is verified.",
-  nextAction: "Retrieve the remediation plan through Immune MCP.",
-  incidentUrl: "https://immune.example/incidents/inc_1",
-  remediationUrl: "https://immune.example/incidents/inc_1/remediation",
+  nextAction: "Retrieve the remediation plan through Fence MCP.",
+  incidentUrl: "https://fence.example/incidents/inc_1",
+  remediationUrl: "https://fence.example/incidents/inc_1/remediation",
   ...over,
 });
 
@@ -100,10 +100,10 @@ describe("message builders", () => {
   it("incident notification carries the nine required facts and both links", () => {
     const msg = buildIncidentNotification(incidentInput());
     const text = JSON.stringify(msg.blocks);
-    for (const fact of ["Critical", "Production API", "File processing", "Verified vulnerability affecting the deployed component", "Temporarily quarantined", "File uploads are unavailable", "Retrieve the remediation plan through Immune MCP."]) {
+    for (const fact of ["Critical", "Production API", "File processing", "Verified vulnerability affecting the deployed component", "Temporarily quarantined", "File uploads are unavailable", "Retrieve the remediation plan through Fence MCP."]) {
       expect(text).toContain(fact);
     }
-    expect(buttons(msg.blocks).map((b) => b.url)).toEqual(["https://immune.example/incidents/inc_1", "https://immune.example/incidents/inc_1/remediation"]);
+    expect(buttons(msg.blocks).map((b) => b.url)).toEqual(["https://fence.example/incidents/inc_1", "https://fence.example/incidents/inc_1/remediation"]);
     expect(msg.text).toContain("critical incident on Production API");
     expect(msg.blocks.length).toBeLessThanOrEqual(50);
   });
@@ -128,8 +128,8 @@ describe("message builders", () => {
       operationalImpact: "File processing unavailable",
       severity: "critical",
       expiresAt: NOW_MS + 3_600_000,
-      viewUrl: "https://immune.example/approvals/apr_1",
-      requestedBy: "Immune (automatic detection)",
+      viewUrl: "https://fence.example/approvals/apr_1",
+      requestedBy: "Fence (automatic detection)",
     });
     const bs = buttons(msg.blocks);
     expect(bs.map((b) => b.text.text)).toEqual(["Approve", "Reject", "Simulate", "View"]);
@@ -145,7 +145,7 @@ describe("message builders", () => {
   });
 
   it("behavioral rule review reports backtest facts or says none ran, and offers a business exception", () => {
-    const base = { binding, applicationName: "Production API", ruleTitle: "Refunds follow an order lookup", learnedBehavior: "Support agents open an order before refunding it.", proposedEffect: "Step-up auth when a refund has no prior lookup.", viewUrl: "https://immune.example/policies/pol_9" };
+    const base = { binding, applicationName: "Production API", ruleTitle: "Refunds follow an order lookup", learnedBehavior: "Support agents open an order before refunding it.", proposedEffect: "Step-up auth when a refund has no prior lookup.", viewUrl: "https://fence.example/policies/pol_9" };
     const without = buildBehavioralRuleReview(base);
     expect(JSON.stringify(without.blocks)).toContain("No backtest has been run");
     const withBacktest = buildBehavioralRuleReview({ ...base, backtest: { windowDays: 30, evaluatedEvents: 12000, wouldMatch: 7, wouldBlock: 0 } });
@@ -157,7 +157,7 @@ describe("message builders", () => {
   });
 
   it("restoration request only offers the button once verification items are done, and never treats an overdue review as permission", () => {
-    const base = { quarantineId: "q_1", incidentId: "inc_1", applicationName: "Production API", scopeSummary: "POST /files/process", reviewAt: NOW_MS, viewUrl: "https://immune.example/incidents/inc_1" };
+    const base = { quarantineId: "q_1", incidentId: "inc_1", applicationName: "Production API", scopeSummary: "POST /files/process", reviewAt: NOW_MS, viewUrl: "https://fence.example/incidents/inc_1" };
     const blocked = buildRestorationRequest({
       ...base,
       reviewOverdue: true,
@@ -183,9 +183,9 @@ describe("message builders", () => {
       behavioralChanges: [],
       newVulnerabilities: [{ id: "CVE-2025-0001", summary: "Path traversal in file-proc", severity: "high" }],
       candidatePolicyChanges: ["Tighten rate limit on export"],
-      rulesRequiringReview: [{ title: "Refunds follow an order lookup", url: "https://immune.example/policies/pol_9" }],
+      rulesRequiringReview: [{ title: "Refunds follow an order lookup", url: "https://fence.example/policies/pol_9" }],
       protection: { installed: true, observing: true, learning: true, globalRulesActive: true, behavioralRulesApproved: false, behavioralEnforcementActive: false, externalEnforcementConnected: false, degraded: ["1 agent stale"] },
-      dashboardUrl: "https://immune.example",
+      dashboardUrl: "https://fence.example",
     });
     const text = JSON.stringify(msg.blocks);
     for (const title of ["New learned workflows", "Behavioral changes", "Newly relevant vulnerabilities", "Candidate policy changes", "Rules requiring review", "Current protection status"]) expect(text).toContain(title);

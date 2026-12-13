@@ -8,7 +8,7 @@ const next = (major: number, react: number): Target => ({
   packages: [`next@${major}`, `react@${react}`, `react-dom@${react}`],
   build: [NEXT_BIN, "build"],
   commands: {
-    "preload-cjs": ["--require", "@immune/node/register", NEXT_BIN, "start", "-H", "127.0.0.1"],
+    "preload-cjs": ["--require", "@fence/node/register", NEXT_BIN, "start", "-H", "127.0.0.1"],
     "esm-initialize": ["server.mjs"],
   },
   // The agent has no source of route templates for Next: it reports the normalized path.

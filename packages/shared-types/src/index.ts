@@ -25,7 +25,7 @@ export const BehavioralEventSchema = z.object({
   sessionId: z.string().optional(),
   role: z.string().optional(),
   actorType: ActorTypeSchema.optional(),
-  /** End-customer tenant inside the protected app (not the Immune tenant). */
+  /** End-customer tenant inside the protected app (not the Fence tenant). */
   appTenantId: z.string().optional(),
   method: z.string(),
   normalizedRoute: z.string(),
@@ -74,7 +74,7 @@ export const EnforcementRecordSchema = z.object({
 });
 export type EnforcementRecord = z.infer<typeof EnforcementRecordSchema>;
 
-/* ───────────── Agent <-> control plane (Authorization: Bearer <IMMUNE_API_KEY>) ───────────── */
+/* ───────────── Agent <-> control plane (Authorization: Bearer <FENCE_API_KEY>) ───────────── */
 
 export const DependencySchema = z.object({
   name: z.string().max(214),
@@ -286,7 +286,7 @@ export const QuarantineSchema = z.object({
   applicationId: z.string(),
   incidentId: z.string(),
   state: QuarantineStateSchema,
-  /** Same shape as PolicyScope in @immune/policy-schema. */
+  /** Same shape as PolicyScope in @fence/policy-schema. */
   scope: z.record(z.array(z.string())),
   reason: z.string(),
   policyId: z.string(),

@@ -1,5 +1,5 @@
 {
-  "name": "@immune/verification",
+  "name": "@fence/verification",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,9 +13,9 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@immune/policy-schema": "workspace:*",
-    "@immune/policy-engine": "workspace:*",
-    "@immune/shared-types": "workspace:*",
-    "@immune/behavioral-engine": "workspace:*"
+    "@fence/policy-schema": "workspace:*",
+    "@fence/policy-engine": "workspace:*",
+    "@fence/shared-types": "workspace:*",
+    "@fence/behavioral-engine": "workspace:*"
   }
 }

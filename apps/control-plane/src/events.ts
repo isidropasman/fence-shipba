@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { newId } from "@immune/db";
+import { newId } from "@fence/db";
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 import { z } from "zod";
@@ -38,7 +38,7 @@ export interface EventBus {
   close(): Promise<void>;
 }
 
-const CHANNEL = "immune:security-events";
+const CHANNEL = "fence:security-events";
 
 /**
  * Redis pub/sub when available so several control-plane instances share one stream; in-process otherwise.

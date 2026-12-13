@@ -1,5 +1,5 @@
 {
-  "name": "@immune/example-fastify",
+  "name": "@fence/example-fastify",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,10 +11,10 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "start": "node --import @immune/node/register --import tsx src/index.ts"
+    "start": "node --import @fence/node/register --import tsx src/index.ts"
   },
   "dependencies": {
-    "@immune/node": "workspace:*",
+    "@fence/node": "workspace:*",
     "fastify": "^5.2.0"
   }
 }

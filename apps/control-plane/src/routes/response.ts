@@ -1,7 +1,7 @@
-import { newId } from "@immune/db";
-import { exposures, quarantines, verificationJobs, verificationResults, vulnerabilities } from "@immune/db/schema";
-import { PolicyScopeSchema } from "@immune/policy-schema";
-import { INCIDENT_STATES, IncidentStateSchema, ok, QUARANTINE_STATES, type Quarantine, SeveritySchema, VERIFICATION_RESULTS, type VerificationJob, VerificationJobSchema } from "@immune/shared-types";
+import { newId } from "@fence/db";
+import { exposures, quarantines, verificationJobs, verificationResults, vulnerabilities } from "@fence/db/schema";
+import { PolicyScopeSchema } from "@fence/policy-schema";
+import { INCIDENT_STATES, IncidentStateSchema, ok, QUARANTINE_STATES, type Quarantine, SeveritySchema, VERIFICATION_RESULTS, type VerificationJob, VerificationJobSchema } from "@fence/shared-types";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { type Actor, appScope, audit, auditDenied, canSeeApp, type Ctx, cursorWhere, getApp, lockApp, notFound, type R, toPage, txResult, type UserPrincipal } from "../core";

@@ -1,5 +1,5 @@
 {
-  "name": "@immune/worker",
+  "name": "@fence/worker",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,9 +13,9 @@
     "start": "tsx src/main.ts"
   },
   "dependencies": {
-    "@immune/control-plane": "workspace:*",
-    "@immune/db": "workspace:*",
-    "@immune/shared-types": "workspace:*",
+    "@fence/control-plane": "workspace:*",
+    "@fence/db": "workspace:*",
+    "@fence/shared-types": "workspace:*",
     "bullmq": "^5.34.0",
     "drizzle-orm": "^0.38.3",
     "ioredis": "^5.4.2",

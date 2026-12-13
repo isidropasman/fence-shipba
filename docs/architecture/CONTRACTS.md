@@ -1,4 +1,4 @@
-# Immune — cross-package contracts
+# Fence — cross-package contracts
 
 Source of truth for types is code, not this file:
 - `packages/policy-schema/src/index.ts` — Policy, BundledPolicy, PolicyProposal, PolicyBundle, SignedBundle, BehaviorProfile, EvaluationContext, Decision, field catalog, operators, lifecycle transitions.
@@ -23,25 +23,25 @@ These four packages are done and tested. Extend them only additively (new option
 
 Root `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `biome.json`, `CLAUDE.md`: orchestrator only. Do not `git commit`, `git add`, `git stash` or `git checkout` — the orchestrator commits. Add dependencies to your own package.json and run `pnpm install` from the repo root (retry once if it races another install). Never delete `node_modules` or `pnpm-lock.yaml`.
 
-Every package: `name: @immune/<dir>`, `type: module`, `main/types/exports: ./src/index.ts`, scripts `typecheck: tsc -p tsconfig.json`, `test: vitest run --passWithNoTests`, tsconfig extends `../../tsconfig.base.json`. Copy `packages/security/package.json` as the template.
+Every package: `name: @fence/<dir>`, `type: module`, `main/types/exports: ./src/index.ts`, scripts `typecheck: tsc -p tsconfig.json`, `test: vitest run --passWithNoTests`, tsconfig extends `../../tsconfig.base.json`. Copy `packages/security/package.json` as the template.
 
 ## Ports and local identities
 
 | Thing | Value |
 |---|---|
-| Postgres | `postgres://immune:immune@localhost:55480/immune` (`DATABASE_URL`) |
+| Postgres | `postgres://fence:fence@localhost:55480/fence` (`DATABASE_URL`) |
 | Redis | `redis://localhost:56380` (`REDIS_URL`) |
-| Control plane | `http://localhost:4100` (`IMMUNE_CONTROL_PLANE_URL`) |
+| Control plane | `http://localhost:4100` (`FENCE_CONTROL_PLANE_URL`) |
 | Dashboard | `http://localhost:4000` |
 | Demo app unprotected / protected | `:4201` / `:4202` |
 | MCP server (streamable HTTP) | `:4300` (also stdio) |
 | Local Slack test adapter (captures outgoing messages) | control plane exposes `GET /v1/integrations/slack/local-outbox` |
 
-`pnpm seed` (stream D) creates org `demo`, a user, an application `demo-saas`, and writes `.env.generated` at the repo root with `IMMUNE_TENANT_ID`, `IMMUNE_APP_ID`, `IMMUNE_API_KEY` (agent key), `IMMUNE_USER_TOKEN` (owner, all scopes), `IMMUNE_MCP_TOKEN` (read + verification:request + restoration:request), `IMMUNE_SLACK_SIGNING_SECRET`. Everything else reads that file.
+`pnpm seed` (stream D) creates org `demo`, a user, an application `demo-saas`, and writes `.env.generated` at the repo root with `FENCE_TENANT_ID`, `FENCE_APP_ID`, `FENCE_API_KEY` (agent key), `FENCE_USER_TOKEN` (owner, all scopes), `FENCE_MCP_TOKEN` (read + verification:request + restoration:request), `FENCE_SLACK_SIGNING_SECRET`. Everything else reads that file.
 
 ## Auth
 
-`Authorization: Bearer <token>`. Prefix decides the principal: `immune_ak_` agent key (bound to one application; only the agent endpoints), `immune_ut_` user token (role + scopes), `immune_mcp_` MCP token (scopes; read-only unless write scopes granted; bound to tenant and an application allow-list). Stored as `hashToken()`; never the raw value. Cross-tenant lookups return 404.
+`Authorization: Bearer <token>`. Prefix decides the principal: `fence_ak_` agent key (bound to one application; only the agent endpoints), `fence_ut_` user token (role + scopes), `fence_mcp_` MCP token (scopes; read-only unless write scopes granted; bound to tenant and an application allow-list). Stored as `hashToken()`; never the raw value. Cross-tenant lookups return 404.
 
 ## Agent-facing API (stream A consumes, stream D serves) — DTOs in shared-types
 
@@ -55,13 +55,13 @@ The agent never calls the control plane on the request path. Bundle = full desir
 
 ## Runtime agent behaviour (stream A)
 
-- `@immune/node/register` (CJS `--require`) and `--import @immune/node/register` (ESM) patch `http.Server.prototype.emit('request')`; explicit `immune.initialize()`, `immune.wrapListener(fn)`, `immune.expressMiddleware()` fallbacks.
-- Hooks: `request` at the listener (before the app sees it); `identity` when `immune.setIdentity()` is called; `operation` when `immune.recordBusinessEvent()` / `immune.protect(action, meta)` is called. `evaluate()` once per hook. Blocking at `identity`/`operation` throws an `ImmuneBlockedError` that the agent's error path turns into the generic response (and `protect()` returns a Result for apps that prefer not to throw).
+- `@fence/node/register` (CJS `--require`) and `--import @fence/node/register` (ESM) patch `http.Server.prototype.emit('request')`; explicit `fence.initialize()`, `fence.wrapListener(fn)`, `fence.expressMiddleware()` fallbacks.
+- Hooks: `request` at the listener (before the app sees it); `identity` when `fence.setIdentity()` is called; `operation` when `fence.recordBusinessEvent()` / `fence.protect(action, meta)` is called. `evaluate()` once per hook. Blocking at `identity`/`operation` throws an `FenceBlockedError` that the agent's error path turns into the generic response (and `protect()` returns a Result for apps that prefer not to throw).
 - Blocked response: generic JSON `{"error":"request_blocked","requestId":...}`; 403 deny, 503 + `Retry-After` quarantine, 429 rate-limit, 401 + `WWW-Authenticate: StepUp` step-up. Never names the policy, CVE or reason.
-- Session risk: `createSessionRiskScorer(profile)` from `@immune/behavioral-engine/runtime` (stream B) fed on every event; its `{level, score, signals}` fills `ctx.session`. No profile in the bundle → `session.*` fields are absent (policies needing them do not match).
+- Session risk: `createSessionRiskScorer(profile)` from `@fence/behavioral-engine/runtime` (stream B) fed on every event; its `{level, score, signals}` fills `ctx.session`. No profile in the bundle → `session.*` fields are absent (policies needing them do not match).
 - Body inspection: only if an active policy references `request.bodyKeys`; bounded tee (default 64 KiB, JSON only, key names only — never values), the app still receives the full untouched stream.
 - Telemetry: bounded ring buffer, drop-oldest + counter, flush on interval with timeout + circuit breaker; identities pseudonymized in-process with `pseudonymKey`.
-- Bundle cache persisted to `IMMUNE_CACHE_DIR` (default `.immune/`), verified again on load; last-known-good kept on any rejection.
+- Bundle cache persisted to `FENCE_CACHE_DIR` (default `.fence/`), verified again on load; last-known-good kept on any rejection.
 - Failure modes (documented + configurable): telemetry fail-open always; policy evaluation error → fail-open + counter, except categories `endpoint-quarantine`/`incident-containment`, which fail-closed for their scope only.
 
 ## Behavioral engine (stream B)
@@ -71,7 +71,7 @@ Exports (pure, deterministic, no I/O besides parsers):
 - `discoverWorkflows(events) → WorkflowModel` (DFG nodes/edges with counts + probabilities, frequent sequences, entry points, per-role variants, durations)
 - `buildBaseline(events, opts) → BehaviorProfile` (shape in policy-schema) + `compareBaselines(a, b)` + drift report
 - `proposePolicies(model, profile, events) → PolicyProposal[]` (deterministic; evidence filled from the data)
-- `@immune/behavioral-engine/runtime`: `createSessionRiskScorer(profile, opts) → { observe(event): SessionRisk, get(sessionId), size() }`, bounded LRU, time-decayed, `SessionRisk = { level: RiskLevel, score: 0..100, signals: {code, weight, detail}[], baselineConfidence }`. Must be dependency-light: it is bundled into the customer process.
+- `@fence/behavioral-engine/runtime`: `createSessionRiskScorer(profile, opts) → { observe(event): SessionRisk, get(sessionId), size() }`, bounded LRU, time-decayed, `SessionRisk = { level: RiskLevel, score: 0..100, signals: {code, weight, detail}[], baselineConfidence }`. Must be dependency-light: it is bundled into the customer process.
 - `packages/verification`: `backtest(policy, events, profile, labels?) → BacktestReport`, `summarizeShadow(enforcementRecords) → shadow report`.
 
 ## Vulnerability intelligence (stream C)
@@ -79,7 +79,7 @@ Exports (pure, deterministic, no I/O besides parsers):
 - `OsvSource`, `GhsaSource`, `NvdSource`, `KevSource`, `EpssSource` behind `AdvisorySource { name; fetchSince(cursor) → { advisories, nextCursor } }`; plus `FixtureSource` (replayed advisories, flagged `replayed: true`).
 - `normalizeAdvisory`, `mergeVulnerability(existing, incoming)` (dedup by alias set, revision history), `matchInventory(vuln, dependencies) → match[]` (semver ranges), `assessExposure(vuln, match, appContext) → Exposure-ish`, `classifyMitigation(vuln, appContext) → { class, proposal?: PolicyProposal, limitations }` backed by a curated, reviewable mitigation-knowledge table (CWE/package → mitigation template). No template ⇒ `dependency-upgrade-required` / `no-reliable-mitigation`; never invent a rule.
 - `packages/ai`: `LlmProvider { complete(req) → Result<…> }`, `AnthropicProvider` (env `ANTHROPIC_API_KEY`, model configurable, default `claude-opus-5-5`), `DeterministicLocalProvider` (clearly labelled test adapter), role prompts (threat research, behavioral analysis, policy synthesis, incident investigation, verification assistant), structured output validated with zod, untrusted-content fencing, token/cost budget. Everything must work with AI unavailable.
-- `packages/enforcer-sdk` (stream A) defines `SecurityEnforcer`; stream C implements Cloudflare (Rulesets API custom rules, Immune-owned entrypoint rules tagged by ref prefix `immune:`) and Vercel (Firewall REST API) with capability discovery, translation that refuses unrepresentable policies, reconciliation, rollback, injected `fetch` for tests.
+- `packages/enforcer-sdk` (stream A) defines `SecurityEnforcer`; stream C implements Cloudflare (Rulesets API custom rules, Fence-owned entrypoint rules tagged by ref prefix `fence:`) and Vercel (Firewall REST API) with capability discovery, translation that refuses unrepresentable policies, reconciliation, rollback, injected `fetch` for tests.
 
 ## Control plane (stream D) — user-facing API, all under `/v1`, cursor pagination `?limit=&cursor=` → `Page<T>`
 

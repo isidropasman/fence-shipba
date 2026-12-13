@@ -1,4 +1,4 @@
-import type { PolicyBundle } from "@immune/policy-schema";
+import type { PolicyBundle } from "@fence/policy-schema";
 import { describe, expect, it } from "vitest";
 import { generateSigningKey, newNonce, pseudonymize, redact, signBundle, verifyBundle } from "../src/index";
 

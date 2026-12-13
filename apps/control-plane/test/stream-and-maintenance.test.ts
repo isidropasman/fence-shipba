@@ -1,4 +1,4 @@
-import { behavioralEvents, auditEvents } from "@immune/db/schema";
+import { behavioralEvents, auditEvents } from "@fence/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { escalateStaleIncidents, runRetention, timeOutVerifications } from "../src/services/maintenance";
@@ -46,26 +46,26 @@ const until = async (predicate: () => boolean, ms = 5000) => {
 
 describe("event stream", () => {
   it("delivers security events to the owning tenant only", async () => {
-    const mine = await openStream(h.a.IMMUNE_USER_TOKEN);
-    const theirs = await openStream(h.b.IMMUNE_USER_TOKEN);
+    const mine = await openStream(h.a.FENCE_USER_TOKEN);
+    const theirs = await openStream(h.b.FENCE_USER_TOKEN);
     expect([mine.status, theirs.status]).toEqual([200, 200]);
     // Give the Redis subscription (when Redis is up) time to become the delivery path.
     await new Promise((r) => setTimeout(r, 300));
-    const incident = await h.call(h.a.IMMUNE_USER_TOKEN, "POST", "/v1/incidents", { applicationId: h.a.IMMUNE_APP_ID, title: "Stream me", severity: "low" });
-    const policy = await h.call(h.a.IMMUNE_USER_TOKEN, "POST", "/v1/policies", { applicationId: h.a.IMMUNE_APP_ID, proposal: { category: "application", title: "Stream", explanation: "x", scope: { routes: ["/s"] }, action: { type: "observe" }, evidence: [], confidence: 1 } });
+    const incident = await h.call(h.a.FENCE_USER_TOKEN, "POST", "/v1/incidents", { applicationId: h.a.FENCE_APP_ID, title: "Stream me", severity: "low" });
+    const policy = await h.call(h.a.FENCE_USER_TOKEN, "POST", "/v1/policies", { applicationId: h.a.FENCE_APP_ID, proposal: { category: "application", title: "Stream", explanation: "x", scope: { routes: ["/s"] }, action: { type: "observe" }, evidence: [], confidence: 1 } });
     expect([incident.status, policy.status]).toEqual([201, 201]);
     await until(() => mine.events.length >= 2);
     expect(mine.events.map((e) => e.type).sort()).toEqual(["incident.created", "policy.updated"]);
-    expect(mine.events.every((e) => e.tenantId === h.a.IMMUNE_TENANT_ID)).toBe(true);
+    expect(mine.events.every((e) => e.tenantId === h.a.FENCE_TENANT_ID)).toBe(true);
     await new Promise((r) => setTimeout(r, 200));
     expect(theirs.events).toEqual([]);
     mine.close();
     theirs.close();
 
-    expect((await openStream("immune_ut_bogus")).status).toBe(401);
-    expect((await openStream(h.a.IMMUNE_API_KEY)).status).toBe(401);
-    expect((await openStream(h.b.IMMUNE_USER_TOKEN, `?applicationId=${h.a.IMMUNE_APP_ID}`)).status).toBe(200);
-    const viaQuery = await fetch(`${base}/v1/events/stream?access_token=${h.a.IMMUNE_USER_TOKEN}`, { signal: AbortSignal.timeout(2000) }).then((r) => r.status);
+    expect((await openStream("fence_ut_bogus")).status).toBe(401);
+    expect((await openStream(h.a.FENCE_API_KEY)).status).toBe(401);
+    expect((await openStream(h.b.FENCE_USER_TOKEN, `?applicationId=${h.a.FENCE_APP_ID}`)).status).toBe(200);
+    const viaQuery = await fetch(`${base}/v1/events/stream?access_token=${h.a.FENCE_USER_TOKEN}`, { signal: AbortSignal.timeout(2000) }).then((r) => r.status);
     expect(viaQuery).toBe(401);
   });
 });
@@ -73,22 +73,22 @@ describe("event stream", () => {
 describe("maintenance jobs", () => {
   it("retention removes only rows past their retention and is safe to re-run", async () => {
     const now = h.clock.now;
-    const row = (expiresAt: number, requestId: string) => ({ tenantId: h.a.IMMUNE_TENANT_ID, applicationId: h.a.IMMUNE_APP_ID, ts: now, origin: "runtime" as const, event: { requestId }, expiresAt });
+    const row = (expiresAt: number, requestId: string) => ({ tenantId: h.a.FENCE_TENANT_ID, applicationId: h.a.FENCE_APP_ID, ts: now, origin: "runtime" as const, event: { requestId }, expiresAt });
     await h.db.db.insert(behavioralEvents).values([row(now - 1, "expired-1"), row(now - 1000, "expired-2"), row(now + 60_000, "fresh")]);
     const auditBefore = (await h.db.db.select().from(auditEvents)).length;
     const first = await runRetention(h.cp.ctx);
     expect(first.behavioral_events).toBe(2);
     expect(first.audit_events).toBe(0);
-    const left = await h.db.db.select().from(behavioralEvents).where(eq(behavioralEvents.applicationId, h.a.IMMUNE_APP_ID));
+    const left = await h.db.db.select().from(behavioralEvents).where(eq(behavioralEvents.applicationId, h.a.FENCE_APP_ID));
     expect(left.map((r) => r.event.requestId)).toEqual(["fresh"]);
     expect((await h.db.db.select().from(auditEvents)).length).toBe(auditBefore);
     expect((await runRetention(h.cp.ctx)).behavioral_events).toBe(0);
   });
 
   it("times out abandoned verification jobs and escalates an unacknowledged incident exactly once", async () => {
-    const t = h.a.IMMUNE_USER_TOKEN;
-    const job = await h.call(t, "POST", "/v1/verifications", { applicationId: h.a.IMMUNE_APP_ID, kind: "remediation-verification" });
-    const incident = await h.call(t, "POST", "/v1/incidents", { applicationId: h.a.IMMUNE_APP_ID, title: "Nobody looked", severity: "critical" });
+    const t = h.a.FENCE_USER_TOKEN;
+    const job = await h.call(t, "POST", "/v1/verifications", { applicationId: h.a.FENCE_APP_ID, kind: "remediation-verification" });
+    const incident = await h.call(t, "POST", "/v1/incidents", { applicationId: h.a.FENCE_APP_ID, title: "Nobody looked", severity: "critical" });
     expect(await timeOutVerifications(h.cp.ctx)).toBe(0);
     expect(await escalateStaleIncidents(h.cp.ctx)).toBe(0);
     h.clock.now += 31 * 60_000;

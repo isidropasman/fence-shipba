@@ -9,7 +9,7 @@ import {
   createServer,
   request as httpRequest,
 } from "node:http";
-import { parseIp } from "@immune/log-drain/ip";
+import { parseIp } from "@fence/log-drain/ip";
 import { type EdgeDecision, type EdgeRuleSet, evaluateEdge } from "./edge-rules";
 import type { Result } from "./result";
 
@@ -19,7 +19,7 @@ import type { Result } from "./result";
  *
  * It does the two things the benchmark needs from an edge: apply a rule set (deny → 403) and emit one
  * access record per request in the Vercel Log Drain NDJSON format, so the records go through the same
- * `@immune/log-drain` parser a real drain would.
+ * `@fence/log-drain` parser a real drain would.
  *
  * Client IP: every request of the benchmark leaves from this machine, so the socket address is always
  * 127.0.0.1 and per-origin behaviour could not be exercised. The traffic generator therefore declares a

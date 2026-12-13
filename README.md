@@ -1,4 +1,4 @@
-# Immune
+# Fence
 
 Seguridad de aplicaciones adaptativa: un control plane que ingiere advisories y comportamiento, propone políticas, las pasa por validación + aprobación y las distribuye firmadas a un agente Node in-process. Hay adapters para firewalls externos (Vercel, Cloudflare) que todavía no están conectados al control plane.
 
@@ -20,23 +20,23 @@ pnpm install
 ./scripts/dev.sh                 # flags: --no-worker, --no-seed (conserva los tokens existentes)
 
 # Terminal 2: MCP por HTTP en :4300
-pnpm --filter @immune/mcp-server start
+pnpm --filter @fence/mcp-server start
 
-# Terminal 3: Ledgerly, la app demo. :4201 sin Immune, :4202 con el agente precargado.
+# Terminal 3: Ledgerly, la app demo. :4201 sin Fence, :4202 con el agente precargado.
 # Arrancarla después del control plane para que el agente se registre.
-pnpm --filter @immune/demo-app start
+pnpm --filter @fence/demo-app start
 
 # Terminal 4: dashboard en :4000 (sin login: usa el token owner del seed, no exponer)
-pnpm --filter @immune/dashboard dev
+pnpm --filter @fence/dashboard dev
 ```
 
-Paso a paso equivalente a `dev.sh`: `pnpm infra:up` · `pnpm migrate` · `pnpm seed` · `pnpm --filter @immune/control-plane start` · `pnpm --filter @immune/worker start`.
+Paso a paso equivalente a `dev.sh`: `pnpm infra:up` · `pnpm migrate` · `pnpm seed` · `pnpm --filter @fence/control-plane start` · `pnpm --filter @fence/worker start`.
 
 Chequeos rápidos:
 
 ```bash
 curl localhost:4100/healthz
-curl localhost:4212/__demo/status     # immune.agent.registered debe ser true
+curl localhost:4212/__demo/status     # fence.agent.registered debe ser true
 ```
 
 Variables opcionales (`.env`, ver `.env.example`): `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `SLACK_CHANNEL` (sin token, Slack va a un outbox local: `GET /v1/integrations/slack/local-outbox`), `ANTHROPIC_API_KEY` (sin key se usa el adapter determinístico local).
@@ -46,7 +46,7 @@ Variables opcionales (`.env`, ver `.env.example`): `SLACK_BOT_TOKEN`, `SLACK_SIG
 ```bash
 pnpm typecheck                         # pasa
 pnpm lint                              # hoy falla con 5 errores
-pnpm --filter @immune/<paquete> test   # por paquete; control-plane y worker usan Postgres/Redis reales
+pnpm --filter @fence/<paquete> test   # por paquete; control-plane y worker usan Postgres/Redis reales
 ```
 
 ## Demos (SPEC §31)
@@ -55,13 +55,13 @@ Necesitan el stack completo de arriba. El estado del control plane se acumula en
 
 ```bash
 # Sólo para Demo C paso 8 (verificación en sandbox):
-pnpm --filter @immune/demo-app docker:build
-pnpm --filter @immune/appclone build:harness
+pnpm --filter @fence/demo-app docker:build
+pnpm --filter @fence/appclone build:harness
 
-pnpm --filter @immune/tests-e2e exec vitest run demo-a.test.ts   # CVE → protección
-pnpm --filter @immune/tests-e2e exec vitest run demo-b.test.ts   # comportamiento autenticado sospechoso
-pnpm --filter @immune/tests-e2e exec vitest run demo-c.test.ts   # cuarentena de endpoint y recuperación
-pnpm --filter @immune/tests-security test                        # tests de seguridad SPEC §32
+pnpm --filter @fence/tests-e2e exec vitest run demo-a.test.ts   # CVE → protección
+pnpm --filter @fence/tests-e2e exec vitest run demo-b.test.ts   # comportamiento autenticado sospechoso
+pnpm --filter @fence/tests-e2e exec vitest run demo-c.test.ts   # cuarentena de endpoint y recuperación
+pnpm --filter @fence/tests-security test                        # tests de seguridad SPEC §32
 ```
 
 Resultado en la última revisión: Demo A 8/10, Demo B 4/9, Demo C sin correr (mata y relanza el proceso de :4202, no usar sobre un stack que comparte otra persona). Detalle por paso en TEST_REPORT.md.
@@ -74,7 +74,7 @@ Modifica el firewall de un proyecto real. Usar un proyecto de prueba dedicado (`
 
 ```bash
 VERCEL_TOKEN=… VERCEL_PROJECT_ID=… VERCEL_TEAM_ID=… VERCEL_TEST_URL=https://<deploy> \
-  pnpm --filter @immune/enforcer-vercel exec tsx scripts/live-verify.ts
+  pnpm --filter @fence/enforcer-vercel exec tsx scripts/live-verify.ts
 ```
 
 Crea una cuarentena de `GET /api/invoices/export`, espera el 403, prueba bypasses, reconcilia, hace rollback y espera el 200.
@@ -82,13 +82,13 @@ Crea una cuarentena de `GET /api/invoices/export`, espera el 403, prueba bypasse
 ## Benchmarks
 
 ```bash
-pnpm --filter @immune/performance bench      # regenera tests/performance/RESULTS.md
-pnpm --filter @immune/behavioral evaluate    # regenera tests/behavioral/RESULTS.md
+pnpm --filter @fence/performance bench      # regenera tests/performance/RESULTS.md
+pnpm --filter @fence/behavioral evaluate    # regenera tests/behavioral/RESULTS.md
 ```
 
 ## Estructura
 
 - `apps/` — `control-plane` (Fastify), `worker` (BullMQ), `dashboard` (Next.js), `mcp-server`, `demo-app` (Ledgerly)
-- `packages/` — `node-agent` (`@immune/node`), `policy-schema`, `policy-engine`, `security`, `behavioral-engine`, `verification`, `vulnerability-intelligence`, `incident-engine`, `enforcer-sdk`, `enforcer-vercel`, `enforcer-cloudflare`, `appclone`, `ai`, integraciones
+- `packages/` — `node-agent` (`@fence/node`), `policy-schema`, `policy-engine`, `security`, `behavioral-engine`, `verification`, `vulnerability-intelligence`, `incident-engine`, `enforcer-sdk`, `enforcer-vercel`, `enforcer-cloudflare`, `appclone`, `ai`, integraciones
 - `tests/` — `e2e`, `security`, `behavioral`, `performance`
 - `infrastructure/migrations` — SQL de Drizzle

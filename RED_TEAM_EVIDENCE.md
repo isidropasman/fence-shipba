@@ -92,7 +92,7 @@ conditionGroup: [[
 ]]
 ```
 
-6. **Ownership y anti-drift verificados**: el digest del marker (`immune-1-8d8ecebc08ef1e3668fe923e`) coincide con el calculado por el adapter; `external status: active` con `resourceId` bound.
+6. **Ownership y anti-drift verificados**: el digest del marker (`fence-1-8d8ecebc08ef1e3668fe923e`) coincide con el calculado por el adapter; `external status: active` con `resourceId` bound.
 7. **Ataque final con el mismo PoC**:
 
 ```

@@ -1,4 +1,4 @@
-# @immune/log-drain
+# @fence/log-drain
 
 Turns a customer's Vercel Log Drain into firewall rule proposals when traffic by origin deviates from its
 own baseline. Deterministic: no LLM, no database, no network.
@@ -8,7 +8,7 @@ raw body ── verifyDrainSignature ── parseVercelLogDrain ── enrichWit
 ```
 
 `ingestVercelDrain` (package root) runs that whole chain for one batch. The pieces are importable on
-their own: `@immune/log-drain/signature`, `/vercel`, `/geo`, `/geo-local`, `/detector`, `/ip`.
+their own: `@fence/log-drain/signature`, `/vercel`, `/geo`, `/geo-local`, `/detector`, `/ip`.
 
 ## Vercel Log Drain format
 
