@@ -108,7 +108,7 @@ Endpoint = { id, applicationId, method, route, hits: number, contentTypes: strin
 | `GET /v1/agents?applicationId=&status=` | `Page<Agent>` |
 | `GET /v1/agents/:id` | `Agent` |
 | `GET /v1/inventory?applicationId=&source=&q=` | `Page<InventoryItem>` |
-| `POST /v1/inventory/import` (`integrations:write`) `{ applicationId, format: "package-lock"\|"cyclonedx"\|"dependencies", data: object\|string }` | `201 { imported: number, source: "lockfile"\|"sbom", exposuresCreated: number }` |
+| `POST /v1/inventory/import` (`integrations:write`) `{ applicationId, format: "package-lock"\|"cyclonedx"\|"dependencies", data: object\|string }` | `201 { imported: number, source: "lockfile"\|"sbom", exposuresCreated: number }`. CycloneDX purls (`pkg:nuget/...`, `pkg:composer/...`, …) set the dependency ecosystem, so platform components match platform advisories; npm everywhere else |
 | `GET /v1/endpoints?applicationId=` | `Page<Endpoint>` (most hits first) |
 
 ### Vulnerabilities and exposures
@@ -120,7 +120,7 @@ Endpoint = { id, applicationId, method, route, hits: number, contentTypes: strin
 | `POST /v1/vulnerabilities/ingest` | `integrations:write` (+ platform operator when `advisories` is present) | `{ source: "osv"\|"ghsa"\|"nvd"\|"kev"\|"epss"\|"fixture", advisories?: unknown[] }` (`advisories` = inline raw advisories, normalized by the source's parser) | `{ source, ingested, updated, exposuresCreated, replayed: boolean, engine: "vulnerability-intelligence"\|"unavailable" }` |
 | `GET /v1/exposures?applicationId=&status=&vulnerabilityId=` | `read` | | `Page<Exposure>` |
 | `GET /v1/exposures/:id` | `read` | | `Exposure` |
-| `POST /v1/exposures/:id/propose-mitigation` | `policies:write` | | `{ exposure: Exposure, class: MitigationClass, policy: Policy\|null (DRAFT), limitations: string[] }` |
+| `POST /v1/exposures/:id/propose-mitigation` | `policies:write` | | `{ exposure: Exposure, class: MitigationClass, policy: Policy\|null (DRAFT), limitations: string[] }`. Curated knowledge first; with `ANTHROPIC_API_KEY` configured, an advisory outside the curated table gets an LLM-drafted shadow policy (`policy.source.generatedBy: "llm-proposal"`) or an evidence-backed refusal |
 | `PATCH /v1/exposures/:id` | `incidents:write` | `{ status: "open"\|"mitigated"\|"accepted"\|"fixed" }` | `Exposure` |
 
 Vulnerabilities are global (not tenant-scoped); exposures are tenant-scoped.

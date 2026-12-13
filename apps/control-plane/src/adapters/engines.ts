@@ -1,5 +1,7 @@
 import { BacktestReportSchema, type BacktestReport, BehaviorProfileSchema, type BehaviorProfile, type BundledPolicy, PolicyProposalSchema, type PolicyProposal } from "@immune/policy-schema";
+import { FIELD_CATALOG, OPERATORS_BY_TYPE } from "@immune/policy-schema";
 import { translateExceptionToProposal } from "@immune/ai";
+import { mitigationWorkflow } from "./ai";
 import { BehavioralEventSchema, type BehavioralEvent, type Dependency, type Result, VulnerabilitySchema, type Vulnerability } from "@immune/shared-types";
 import { err, ok } from "@immune/shared-types";
 import {
@@ -198,4 +200,40 @@ export function translateException(text: string, context: { policies: { id: stri
   const out = translateExceptionToProposal(text, context);
   const proposal = PolicyProposalSchema.safeParse(out.proposal);
   return { provider: out.provider, proposal: proposal.success ? proposal.data : null, limitations: out.limitations };
+}
+
+export interface AiMitigation {
+  provider: string;
+  proposal: PolicyProposal | null;
+  limitations: string[];
+  requiredVerification: string[];
+}
+
+const fieldCatalog = Object.entries(FIELD_CATALOG).map(([field, spec]) => ({ field, type: spec.type, hook: spec.hook, edge: spec.edge }));
+/** Trusted instructions (ours): the exact conditions grammar the policy engine can evaluate. Never attacker-owned. */
+const catalogAppendix = `The policy engine knows exactly these fields: ${JSON.stringify(fieldCatalog)}. Operators per type: ${JSON.stringify(OPERATORS_BY_TYPE)}. Conditions outside this catalog are refused; prefer the narrowest field that expresses the documented exploit vector.`;
+
+/**
+ * LLM-generated mitigation draft for advisories the curated table cannot cover (platform CVEs, novel patterns). The
+ * proposal arrives shadow-forced and statically validated inside the ai package; the advisory is untrusted data, the
+ * catalog is trusted system content.
+ */
+export async function proposeAiMitigation(
+  tenantId: string,
+  vuln: Vulnerability,
+  exposure: { package: string; installedVersion: string; fixedVersion: string | null },
+  appContext: AppContext,
+): Promise<Result<AiMitigation, EngineError>> {
+  if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN)
+    return ok({ provider: "none", proposal: null, limitations: [], requiredVerification: [] });
+  try {
+    const r = await mitigationWorkflow(tenantId).proposeMitigation({
+      vulnerability: { id: vuln.id, summary: vuln.summary, details: vuln.details, cwes: vuln.cwes, affected: vuln.affected, severity: vuln.severity, knownExploited: vuln.knownExploited, epss: vuln.epss },
+      exposure,
+      observed: { endpoints: appContext.endpoints ?? [], frameworks: appContext.frameworks ?? [] },
+    }, catalogAppendix);
+    return ok({ provider: r.provenance, proposal: r.proposal ?? null, limitations: r.limitations, requiredVerification: r.requiredVerification });
+  } catch (e) {
+    return failed("proposeAiMitigation", e);
+  }
 }

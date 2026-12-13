@@ -77,22 +77,42 @@ export function intelRoutes(route: RouteFn, ctx: Ctx): void {
     await audit(ctx, ctx.db, { tenantId: p.tenantId, actor, action: "exposure.status", resourceType: "exposure", resourceId: e.id, applicationId: e.applicationId, requestId, detail: { from: e.status, to: body.status } });
     return ok({ body: next });
   } });
-  route({ method: "POST", path: "/v1/exposures/:id/propose-mitigation", auth: "user", scope: "policies:write", summary: "Propose a mitigation as a DRAFT policy (curated knowledge only)", params: Id, handler: async ({ p, params, actor, requestId }) => {
+  route({ method: "POST", path: "/v1/exposures/:id/propose-mitigation", auth: "user", scope: "policies:write", summary: "Propose a mitigation as a DRAFT policy (curated knowledge first, AI draft as fallback)", params: Id, handler: async ({ p, params, actor, requestId }) => {
     const e = await exposureFor(p, params.id);
     if (!e) return notFound("exposure");
     const [vulnRow] = await ctx.db.select().from(vulnerabilities).where(eq(vulnerabilities.id, e.vulnerabilityId)).limit(1);
     if (!vulnRow) return notFound("vulnerability");
-    const m = engines.classifyMitigation(affectedBy(vulnOf(vulnRow), e.package), await mitigationContext(ctx, p.tenantId, e.applicationId));
+    const context = await mitigationContext(ctx, p.tenantId, e.applicationId);
+    const m = engines.classifyMitigation(affectedBy(vulnOf(vulnRow), e.package), context);
     if (!m.ok) return engineDown(m.error);
     let policy = null;
+    let cls = m.value.class;
+    let limitations = [...m.value.limitations];
     if (m.value.proposal) {
       const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: e.applicationId, proposal: m.value.proposal, source: { kind: "global-intelligence", generatedBy: "deterministic", ref: e.vulnerabilityId }, provenance: {}, origin: "vulnerability-mitigation", actor, requestId });
       if (!created.ok) return created;
       policy = created.value;
+    } else if (m.value.class !== "no-reliable-mitigation") {
+      // No reviewed template: the AI path may draft one for the same approval flow. A reviewed "no reliable mitigation"
+      // verdict is not second-guessed by the model. Without a provider key this is a no-op and the response keeps the
+      // deterministic class and limitations.
+      const ai = await engines.proposeAiMitigation(p.tenantId, vulnOf(vulnRow), { package: e.package, installedVersion: e.installedVersion, fixedVersion: e.fixedVersion }, context);
+      if (!ai.ok) return engineDown(ai.error);
+      if (ai.value.proposal) {
+        // The title is ours: advisory text is untrusted, and "Approved by security team" is not a title.
+        const proposal = { ...ai.value.proposal, title: `AI mitigation draft for ${e.vulnerabilityId}`.slice(0, 200) };
+        const created = await createDraft(ctx, ctx.db, { tenantId: p.tenantId, applicationId: e.applicationId, proposal, source: { kind: "global-intelligence", generatedBy: "llm-proposal", ref: e.vulnerabilityId }, origin: "vulnerability-mitigation-ai", actor, requestId });
+        if (!created.ok) return created;
+        policy = created.value;
+        cls = "partial-mitigation-available";
+        limitations = [...limitations, `Draft proposed by ${ai.value.provider}; shadow mode forced, independent approval required.`, ...ai.value.requiredVerification];
+      } else {
+        limitations = [...limitations, ...ai.value.limitations];
+      }
     }
     const next = { ...e, proposedPolicyId: policy?.id ?? e.proposedPolicyId, updatedAt: ctx.now() };
     await saveExposure(next);
-    return ok({ body: { exposure: next, class: m.value.class, policy, limitations: m.value.limitations } });
+    return ok({ body: { exposure: next, class: cls, policy, limitations } });
   } });
 
   /* ── behavior ── */
