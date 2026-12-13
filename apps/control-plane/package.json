@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@fence/ai": "workspace:*",
+    "@fence/alarms": "workspace:*",
     "@fence/behavioral-engine": "workspace:*",
     "@fence/db": "workspace:*",
     "@fence/enforcer-cloudflare": "workspace:*",

@@ -19,6 +19,8 @@ export const SECURITY_EVENT_TYPES = [
   "log-drain.batch",
   "log-drain.finding",
   "code-inventory.received",
+  "alarm.fired",
+  "alarm.agent",
 ] as const;
 
 export const SecurityEventSchema = z.object({

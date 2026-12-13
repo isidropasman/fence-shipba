@@ -12,7 +12,9 @@ import { type ConditionLeaf, type PolicyProposal, PolicyProposalSchema, type Pol
 import { ok } from "@fence/shared-types";
 import { and, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { type Actor, audit, type Ctx, fail, lockApp, notFound, type R } from "../core";
-import { currentManifest, emptyFunnel, type FunnelBatch, type FunnelRuntime, restoreFunnel, runFunnel, snapshotFunnel } from "./log-funnel";
+import type { FunnelMark } from "@fence/alarms/types";
+import { type AlarmBatchSummary, evaluateDrainAlarms, markOf } from "./alarms";
+import { alarmCapabilities, baselineWindows, currentManifest, emptyFunnel, type FunnelBatch, type FunnelRuntime, restoreFunnel, runFunnel, snapshotFunnel } from "./log-funnel";
 import { createDraft, loadPolicy } from "./policies";
 import { requestDrainProposalReviews } from "./slack-reviews";
 
@@ -277,6 +279,8 @@ export interface IngestSummary {
   proposals: ProposalOutcome[];
   /** How the traffic funnel classified this batch. A classification only: nothing is blocked from here. */
   funnel: FunnelBatch;
+  /** Alarm triggers evaluated over this batch and the raw buffer; null when alarms are disabled or evaluation failed. */
+  alarms: AlarmBatchSummary | null;
 }
 
 function reportable(row: DrainRow, findings: readonly Finding[]): Finding[] {
@@ -318,7 +322,10 @@ export async function processBatch(ctx: Ctx, drain: DrainRef, prepare: (row: Dra
     const findings = reportable(row, detected);
     const applied = await applyFindings(ctx, tx, drain, findings);
     const funnelRuntime = restoreFunnelRuntime(ctx, row);
-    const funnel = runFunnel(funnelRuntime, entries, await currentManifest(tx, drain.tenantId, drain.applicationId));
+    const marks: (FunnelMark | undefined)[] = new Array(entries.length);
+    const funnel = runFunnel(funnelRuntime, entries, await currentManifest(tx, drain.tenantId, drain.applicationId), (index, decision) => {
+      marks[index] = markOf(decision);
+    });
     await tx
       .update(logDrains)
       .set({
@@ -334,22 +341,35 @@ export async function processBatch(ctx: Ctx, drain: DrainRef, prepare: (row: Dra
         lastReceivedAt: ctx.now(),
       })
       .where(and(eq(logDrains.id, drain.id), eq(logDrains.tenantId, drain.tenantId)));
-    return { provider: row.provider, batch, entries, skipped, findings: findings.length, suppressed: detected.length - findings.length, late: state.droppedLate - lateBefore, applied, openWindowStart: state.windowStart, funnel, autoSubmit: row.settings.autoSubmit === true };
+    const alarmInput = { provider: row.provider, entries, marks, baseline: baselineWindows(funnelRuntime, Number.POSITIVE_INFINITY), capabilities: alarmCapabilities(row.provider, funnelRuntime.profile) };
+    return { provider: row.provider, batch, entries, skipped, findings: findings.length, suppressed: detected.length - findings.length, late: state.droppedLate - lateBefore, applied, openWindowStart: state.windowStart, funnel, autoSubmit: row.settings.autoSubmit === true, alarmInput };
   });
   // Deleted between the caller's lookup and the lock.
   if (result === "gone") return notFound("log drain");
   if (!result) return ok(null);
 
   const { batch, entries } = result;
-  const summary: IngestSummary = { drainId: drain.id, format: batch.format, received: batch.received, accepted: entries.length, skipped: result.skipped, late: result.late, findings: result.findings, suppressed: result.suppressed, proposals: result.applied.outcomes, funnel: result.funnel };
+  const alarms = await runAlarms(ctx, drain, result.alarmInput);
+  const summary: IngestSummary = { drainId: drain.id, format: batch.format, received: batch.received, accepted: entries.length, skipped: result.skipped, late: result.late, findings: result.findings, suppressed: result.suppressed, proposals: result.applied.outcomes, funnel: result.funnel, alarms };
   ctx.events.publish({
     type: "log-drain.batch",
     tenantId: drain.tenantId,
     applicationId: drain.applicationId,
-    data: { drainId: drain.id, provider: result.provider, format: batch.format, received: batch.received, accepted: entries.length, skipped: result.skipped, skippedByReason: batch.skippedByReason, late: result.late, findings: result.findings, suppressed: result.suppressed, unrepresentable: result.applied.unrepresentable, openWindowStart: result.openWindowStart, funnel: result.funnel, sample: entries.slice(-SAMPLE_LINES).map(sampleLine), sampleOmitted: Math.max(0, entries.length - SAMPLE_LINES) },
+    data: { drainId: drain.id, provider: result.provider, format: batch.format, received: batch.received, accepted: entries.length, skipped: result.skipped, skippedByReason: batch.skippedByReason, late: result.late, findings: result.findings, suppressed: result.suppressed, unrepresentable: result.applied.unrepresentable, openWindowStart: result.openWindowStart, funnel: result.funnel, alarms: alarms ? { fired: alarms.fired, suppressed: alarms.suppressed, dropped: alarms.dropped, buffered: alarms.buffered } : null, sample: entries.slice(-SAMPLE_LINES).map(sampleLine), sampleOmitted: Math.max(0, entries.length - SAMPLE_LINES) },
   });
   if (result.autoSubmit) await requestDrainProposalReviews(ctx, drain, result.applied.outcomes);
   return ok(summary);
+}
+
+/** After the batch is committed and outside its transaction: an alarm failure must never fail or roll back the ingest. */
+async function runAlarms(ctx: Ctx, drain: DrainRef, input: Parameters<typeof evaluateDrainAlarms>[2]): Promise<AlarmBatchSummary | null> {
+  if (!ctx.config.alarms.enabled || input.entries.length === 0) return null;
+  try {
+    return await evaluateDrainAlarms(ctx, drain, input);
+  } catch (e) {
+    ctx.log.error({ err: e, drainId: drain.id }, "alarm evaluation failed; the batch itself was recorded");
+    return null;
+  }
 }
 
 export async function ingestVercelBatch(ctx: Ctx, drain: DrainRef, rawBody: Buffer): Promise<R<IngestSummary>> {

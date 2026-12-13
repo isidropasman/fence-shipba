@@ -924,3 +924,54 @@ export const ruleTemplates = pgTable(
   },
   (t) => [uniqueIndex("rule_templates_condition").on(t.vulnerabilityId, t.conditionHash), index("rule_templates_class").on(t.ruleClass)],
 );
+
+/**
+ * One row per alarm firing: a deterministic trigger over drained request logs (`@fence/alarms`), its window of
+ * redacted evidence, and what the off-path agent made of it. Suppressed repeats inside the cooldown only bump
+ * `suppressed` on the firing they repeat. `agentStatus` doubles as the work queue the worker drains.
+ */
+export const alarmFirings = pgTable(
+  "alarm_firings",
+  {
+    id: id(),
+    tenantId: tenant(),
+    applicationId: app(),
+    drainId: text("drain_id").notNull(),
+    alarm: text("alarm").notNull(),
+    key: text("key").notNull(),
+    keyKind: text("key_kind").notNull(),
+    severity: text("severity").notNull(),
+    /** Event time of the triggering log entry. */
+    triggerAt: ms("trigger_at").notNull(),
+    reason: text("reason").notNull(),
+    goal: text("goal").notNull(),
+    metrics: json<Record<string, number | string>>("metrics").notNull(),
+    windowFrom: ms("window_from").notNull(),
+    windowTo: ms("window_to").notNull(),
+    windowTruncated: integer("window_truncated").notNull().default(0),
+    /** Redacted entries (`RedactedEntry` of `@fence/alarms/redact`): no raw address, no query values but attack payloads. */
+    window: json<unknown[]>("window").notNull(),
+    /** Validated candidate proposals the agent chooses from (`Candidate` of `@fence/alarms/candidates`). */
+    candidates: json<unknown[]>("candidates").notNull(),
+    suppressed: integer("suppressed").notNull().default(0),
+    lastSuppressedAt: ms("last_suppressed_at"),
+    incidentId: text("incident_id"),
+    /** pending | running | proposed | no-action | ai-unavailable | budget-exceeded | failed */
+    agentStatus: text("agent_status").notNull(),
+    agentAttempts: integer("agent_attempts").notNull().default(0),
+    agentStartedAt: ms("agent_started_at"),
+    /** Whether a model was actually called for this firing; what the per-tenant budget counts. */
+    agentCalledModel: boolean("agent_called_model").notNull().default(false),
+    agentTokens: integer("agent_tokens").notNull().default(0),
+    agent: json<Record<string, unknown>>("agent"),
+    policyId: text("policy_id"),
+    createdAt: ms("created_at").notNull(),
+    updatedAt: ms("updated_at").notNull(),
+  },
+  (t) => [
+    index("alarm_firings_tenant_created").on(t.tenantId, t.createdAt, t.id),
+    index("alarm_firings_cooldown").on(t.tenantId, t.applicationId, t.alarm, t.key, t.createdAt),
+    index("alarm_firings_queue").on(t.agentStatus, t.createdAt),
+    index("alarm_firings_budget").on(t.tenantId, t.agentStartedAt),
+  ],
+);

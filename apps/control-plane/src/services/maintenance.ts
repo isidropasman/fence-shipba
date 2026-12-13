@@ -1,4 +1,4 @@
-import { applications, approvals, auditEvents, authorityUses, behavioralEvents, enforcementRecords, idempotencyKeys, incidents, slackOutbox, verificationJobs } from "@fence/db/schema";
+import { alarmFirings, applications, approvals, auditEvents, authorityUses, behavioralEvents, enforcementRecords, idempotencyKeys, incidents, slackOutbox, verificationJobs } from "@fence/db/schema";
 import type { Incident, VerificationJob } from "@fence/shared-types";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { audit, type Ctx, SYSTEM } from "../core";
@@ -26,6 +26,7 @@ export async function runRetention(ctx: Ctx): Promise<Record<string, number>> {
   await sweep("enforcement_records", "enforcement_records", sql`${enforcementRecords.expiresAt} < ${now}`);
   await sweep("audit_events", "audit_events", sql`${auditEvents.expiresAt} < ${now}`);
   await sweep("authority_uses", "authority_uses", sql`${authorityUses.at} < ${now - 7 * 86_400_000}`);
+  await sweep("alarm_firings", "alarm_firings", sql`${alarmFirings.createdAt} < ${now - ctx.config.eventsRetentionDays * 86_400_000}`);
   await sweep("slack_outbox", "slack_outbox", sql`${slackOutbox.at} < ${now - ctx.config.eventsRetentionDays * 86_400_000}`);
   const idem = await ctx.db.delete(idempotencyKeys).where(lt(idempotencyKeys.expiresAt, now)).returning({ key: idempotencyKeys.key });
   deleted.idempotency_keys = idem.length;

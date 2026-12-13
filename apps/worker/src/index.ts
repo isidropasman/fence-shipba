@@ -1,4 +1,4 @@
-import { buildCandidate, closeIdleDrainWindows, type Ctx, escalateStaleIncidents, ingestAdvisories, isAdvisorySource, listApplications, matchTenantExposures, postShadowReports, pullLogSources, runRetention, timeOutVerifications } from "@fence/control-plane";
+import { buildCandidate, closeIdleDrainWindows, type Ctx, escalateStaleIncidents, ingestAdvisories, isAdvisorySource, listApplications, matchTenantExposures, postShadowReports, pullLogSources, runAlarmAgents, runRetention, timeOutVerifications } from "@fence/control-plane";
 import { type Job, Queue, Worker } from "bullmq";
 
 export const QUEUE = "fence-maintenance";
@@ -13,6 +13,8 @@ export const SCHEDULES = [
   // A tick, not the pull interval: each source carries its own next pull time and is skipped until it is due.
   { name: "log-source-pull", everyMs: 15_000, data: {} },
   { name: "shadow-reports", everyMs: 10 * 60_000, data: {} },
+  // Alarm agents run here, never in the drain request: each tick drains a bounded batch of pending firings.
+  { name: "alarm-agent", everyMs: 5_000, data: {} },
 ] as const;
 
 export type JobName = (typeof SCHEDULES)[number]["name"];
@@ -50,6 +52,8 @@ export async function runJob(ctx: Ctx, name: string, data: Record<string, unknow
       return pullLogSources(ctx);
     case "shadow-reports":
       return { posted: await postShadowReports(ctx) };
+    case "alarm-agent":
+      return runAlarmAgents(ctx);
     default:
       throw new Error(`unknown job ${name}`);
   }
