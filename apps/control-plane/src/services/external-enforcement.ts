@@ -76,7 +76,8 @@ const stateOf = (r: Row): ExternalState => ({
 const Common = { token: z.string().min(1).max(4000), applicationId: z.string().min(1).max(128).optional() };
 const CONFIG = {
   vercel: z.object({ ...Common, projectId: z.string().min(1).max(200), teamId: z.string().min(1).max(200).optional() }).strict(),
-  cloudflare: z.object({ ...Common, zoneId: z.string().min(1).max(200) }).strict(),
+  // `hostnames`: comma-separated host names every rule is confined to, for a zone that also serves other applications.
+  cloudflare: z.object({ ...Common, zoneId: z.string().min(1).max(200), hostnames: z.string().min(1).max(2000).optional() }).strict(),
 } as const;
 
 /** Connect-time validation. `applicationId` binds the firewall to one application; without it every application of the tenant uses it. */
@@ -92,7 +93,7 @@ function build(ctx: Ctx, provider: ExternalProvider, config: Record<string, stri
     return c.success ? new VercelEnforcer({ token: c.data.token, projectId: c.data.projectId, teamId: c.data.teamId, fetch: ctx.externalFetch }) : null;
   }
   const c = CONFIG.cloudflare.safeParse(config);
-  return c.success ? new CloudflareEnforcer({ token: c.data.token, zoneId: c.data.zoneId, fetch: ctx.externalFetch }) : null;
+  return c.success ? new CloudflareEnforcer({ token: c.data.token, zoneId: c.data.zoneId, fetch: ctx.externalFetch, ...(c.data.hostnames ? { hostnames: c.data.hostnames.split(",").map((h) => h.trim()).filter(Boolean) } : {}) }) : null;
 }
 
 async function connectedRows(q: Queryable, tenantId: string) {

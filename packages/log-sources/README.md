@@ -164,43 +164,29 @@ DD_API_KEY=... DD_APP_KEY=... DD_SITE=datadoghq.com pnpm datadog:pull --run <id>
   falten eventos (`--attempts`, default 8; `--wait-ms`, default 15000), normaliza, pasa todo por el
   detector con su configuración default y lista los hallazgos. Sale con 0 si hubo al menos uno.
 
-## Cómo sumarlo al control plane (propuesta, no implementado)
+## En el control plane
 
-Hoy existe `POST /v1/integrations/vercel/log-drain/:drainId` y las tablas `log_drains` y
-`log_drain_proposals` (`apps/control-plane/src/services/log-drains.ts`). Todo lo que viene después del
-parseo en `ingestVercelBatch` — lock del drain, `restoreState`, `ingestEntries`, `applyFindings`,
-contadores, evento — no depende de Vercel. Datadog entra como una fuente *pull* sobre esa misma mitad:
+Implementado sobre las tablas de los drains (`log_drains` con `provider = "datadog"`; las propuestas se
+deduplican por origen en `log_drain_proposals`, sin importar la fuente). Contrato en
+`docs/architecture/API.md`, "Log sources (Datadog)".
 
-1. **Extraer la mitad común** de `ingestVercelBatch` a `ingestEntriesForDrain(ctx, drain, entries,
-   reportMeta)`. Vercel y Datadog la llaman con sus `NormalizedLogEntry[]`.
-2. **Tabla**: reusar `log_drains` con `provider = "datadog"` (las propuestas ya se deduplican por origen
-   en `log_drain_proposals`, sin importar la fuente). Migración:
-   - `mode text not null default 'push'` (`'push' | 'pull'`).
-   - `credentials jsonb`: `{ apiKey, applicationKey }` cifradas en reposo. Hoy `secret` guarda en claro el
-     secreto de firma del drain; dos keys con lectura de logs del cliente no deberían seguir ese camino.
-     Para filas pull, `secret` queda vacío (o pasa a nullable).
-   - `pull_cursor bigint`: `to` de la última búsqueda completa.
-   - `next_pull_at bigint` + índice `(mode, next_pull_at)` para que el job encuentre lo que vence.
-   - En `settings`: `datadog: { site, query, indexes?, mapping? }`, validado al registrar con
-     `parseDatadogSite` y `datadogFieldMappingSchema`.
-3. **Endpoints** (`auth: "user"`, `scope: "integrations:write"`, con `tenant_id` en toda query):
-   - `POST /v1/integrations/datadog/log-sources`: registra y hace una búsqueda de prueba de 1 evento
-     antes de guardar, para devolver el 403 de Datadog en el momento y no en el primer job.
-   - `GET /v1/integrations/datadog/log-sources`: lista con contadores; nunca devuelve las keys.
-   - `DELETE …/:id`: soft delete, igual que los drains.
-   No hay endpoint público de ingesta: Immune es quien llama a Datadog.
-4. **Job del worker** `log-source-pull` en `SCHEDULES` (`everyMs: 60_000`), mismo criterio que los demás:
-   re-deriva su trabajo de la base. Por cada fila `mode = 'pull'` con `next_pull_at <= now`, bajo lock:
-   `from = pull_cursor`, `to = now − 60 s` (margen de indexación), `pullDatadogLogs`, geo si hay
-   resolver, `ingestEntriesForDrain`, y avanza `pull_cursor = to` **sólo si la búsqueda terminó sin
-   `truncated`**. Si truncó, el cursor avanza hasta el timestamp de la última entrada recibida. En
-   `rate_limited` reprograma `next_pull_at = now + retryAfterMs`; en `http 403` marca la fuente en error
-   y deja de reintentar hasta que se actualicen las keys.
-5. `log-drain-window-close` ya cierra las ventanas de una fuente que queda en silencio; sirve igual.
-
-Punto abierto: el detector descarta entradas más viejas que una ventana respecto de la abierta. Si la
-indexación de Datadog atrasa más que el margen de 60 s, esas entradas se pierden; la alternativa es
-solapar la ventana de búsqueda y deduplicar por `id` de evento entre corridas.
+- `POST /v1/integrations/datadog/log-sources` registra la fuente y hace una búsqueda de prueba de un
+  evento antes de guardar: un 400/401/403 de Datadog se devuelve en el momento. `GET` lista con contadores
+  y estado del pull; `DELETE …/:id` borra credenciales, cursor y estado. No hay endpoint público de
+  ingesta: Immune es quien llama a Datadog.
+- El job `log-source-pull` del worker corre cada 15 s y toma las fuentes con `next_pull_at` vencido, bajo
+  el lock del drain. Busca `[cursor − solape, ahora − margen de indexación]` (120 s y 60 s por default),
+  descarta por `id` los eventos ya vistos en el solape, y pasa las entradas al mismo detector y al mismo
+  funnel que un drain. Con el tope de eventos por corrida alcanzado, el cursor queda en el último evento
+  recibido. En 429 o 5xx el cursor no avanza y el próximo pull se posterga (reset del proveedor o backoff
+  exponencial); el error queda visible en `pull.lastError`.
+- Un evento sin `id` que cae en el solape no se puede deduplicar: se descarta y se cuenta en
+  `pull.lastRun.lateWithoutId`.
+- **Limitación conocida**: `apiKey` y `applicationKey` se guardan en claro en `log_drains.credentials`,
+  igual que el token de Vercel hoy. Ninguna ruta las devuelve y no van a logs, audit ni eventos. Cifrado
+  en reposo pendiente.
+- `settings.datadog` guarda `{ site, query, indexes? }`. El mapeo de atributos es el default del paquete;
+  un mapeo por fuente no está expuesto.
 
 ## Sin verificar contra el servicio real
 

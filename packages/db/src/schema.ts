@@ -528,8 +528,18 @@ export const logDrains = pgTable(
     label: text("label").notNull(),
     secret: text("secret").notNull(),
     /** Per-drain overrides, validated when the drain is registered. Empty = the detector's defaults and every origin kind. */
-    settings: json<{ windowSeconds?: number; proposeKinds?: ("country" | "cidr" | "user-agent")[] }>("settings").notNull().default({}),
+    settings: json<{ windowSeconds?: number; proposeKinds?: ("country" | "cidr" | "user-agent")[]; autoSubmit?: boolean; datadog?: { site: string; query: string; indexes?: string[] }; pullIntervalSeconds?: number }>("settings").notNull().default({}),
     detectorState: json<unknown>("detector_state"),
+    /** Traffic funnel counters, ban state and learned profile; written under the same row lock as `detectorState`. */
+    funnelState: json<unknown>("funnel_state"),
+    /**
+     * Pull sources only (`provider = 'datadog'`): the provider keys, stored as given like `secret` and the firewall
+     * tokens in `integrations.config`. Never selected into an API response, an audit entry or an event.
+     */
+    credentials: json<Record<string, string>>("credentials"),
+    /** Pull sources only: time cursor, event ids seen in the overlap, last outcome. */
+    pullState: json<unknown>("pull_state"),
+    nextPullAt: ms("next_pull_at"),
     windowStart: ms("window_start"),
     batches: integer("batches").notNull().default(0),
     entriesReceived: ms("entries_received").notNull().default(0),
@@ -541,7 +551,7 @@ export const logDrains = pgTable(
     createdAt: ms("created_at").notNull(),
     deletedAt: ms("deleted_at"),
   },
-  (t) => [index("log_drains_tenant_app").on(t.tenantId, t.applicationId), index("log_drains_open_window").on(t.windowStart, t.lastReceivedAt)],
+  (t) => [index("log_drains_tenant_app").on(t.tenantId, t.applicationId), index("log_drains_open_window").on(t.windowStart, t.lastReceivedAt), index("log_drains_next_pull").on(t.nextPullAt)],
 );
 
 /**
@@ -569,6 +579,79 @@ export const logDrainProposals = pgTable(
     lastSeenAt: ms("last_seen_at").notNull(),
   },
   (t) => [uniqueIndex("log_drain_proposals_origin").on(t.tenantId, t.applicationId, t.kind, t.value), index("log_drain_proposals_policy").on(t.tenantId, t.policyId)],
+);
+
+/** The endpoint manifest in force for an application: the last one a CI pipeline published that was not older than the stored one. */
+export const codeInventories = pgTable(
+  "code_inventories",
+  {
+    applicationId: text("application_id").primaryKey(),
+    tenantId: tenant(),
+    publishId: text("publish_id").notNull(),
+    commit: text("commit").notNull(),
+    ref: text("ref").notNull(),
+    repository: text("repository").notNull(),
+    generatedAt: ms("generated_at").notNull(),
+    receivedAt: ms("received_at").notNull(),
+    /** `Manifest` of `@immune/repo-inventory/contract`, validated when it was received. */
+    manifest: json<unknown>("manifest").notNull(),
+  },
+  (t) => [index("code_inventories_tenant").on(t.tenantId)],
+);
+
+/** Short history of publishes per application (the manifest itself is kept only for the one in force). */
+export const codeInventoryPublishes = pgTable(
+  "code_inventory_publishes",
+  {
+    id: id(),
+    tenantId: tenant(),
+    applicationId: app(),
+    commit: text("commit").notNull(),
+    ref: text("ref").notNull(),
+    repository: text("repository").notNull(),
+    generatedAt: ms("generated_at").notNull(),
+    receivedAt: ms("received_at").notNull(),
+    /** False when the manifest was older than the one in force and changed nothing. */
+    applied: boolean("applied").notNull(),
+    endpoints: integer("endpoints").notNull(),
+    unresolved: integer("unresolved").notNull(),
+    /** Against the manifest previously in force, computed here; each list is cut to a bounded length. */
+    diff: json<Json>("diff").notNull(),
+    summary: json<Json>("summary").notNull(),
+  },
+  (t) => [index("code_inventory_publishes_app").on(t.tenantId, t.applicationId, t.receivedAt)],
+);
+
+/**
+ * One row per rule the manifest in force justifies, keyed by (application, kind, route, variant). `policyId` is the
+ * DRAFT (or later) policy created for it; null means a recommendation that cannot be deployed, with `reason`.
+ * `staleSince` marks an active policy the code no longer agrees with: it is never changed here, only flagged.
+ */
+export const codeInventoryProposals = pgTable(
+  "code_inventory_proposals",
+  {
+    id: id(),
+    tenantId: tenant(),
+    applicationId: app(),
+    kind: text("kind").$type<"method-allowlist" | "content-type-allowlist" | "require-credentials" | "unlisted-route">().notNull(),
+    route: text("route").notNull(),
+    /** Distinguishes several rules of one kind on one route (the content types of a content-type allowlist); empty otherwise. */
+    variant: text("variant").notNull().default(""),
+    policyId: text("policy_id"),
+    /** The DRAFT proposed to replace a stale active policy. */
+    revisionPolicyId: text("revision_policy_id"),
+    reason: text("reason"),
+    edge: json<{ vercel: boolean; cloudflare: boolean; reasons: string[] }>("edge"),
+    /** The `RuleProposal` of `@immune/repo-inventory/rules` this row was derived from. */
+    rule: json<Json>("rule").notNull(),
+    deniedMethods: json<string[]>("denied_methods").notNull().default([]),
+    staleSince: ms("stale_since"),
+    staleReason: text("stale_reason"),
+    commit: text("commit").notNull(),
+    firstSeenAt: ms("first_seen_at").notNull(),
+    lastSeenAt: ms("last_seen_at").notNull(),
+  },
+  (t) => [uniqueIndex("code_inventory_proposals_rule").on(t.tenantId, t.applicationId, t.kind, t.route, t.variant), index("code_inventory_proposals_policy").on(t.tenantId, t.policyId)],
 );
 
 /** Bundle signing keys. Global: agents receive every non-retired public key as trustedKeys. */

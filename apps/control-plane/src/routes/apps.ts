@@ -20,7 +20,7 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").repla
 
 const LimitsSchema = z.object({ minSeverity: SeveritySchema.optional(), minConfidence: z.number().min(0).max(1).optional(), maxEndpoints: z.number().int().min(0).optional(), maxSessions: z.number().int().min(0).optional(), maxActionsPerHour: z.number().int().min(0).optional(), maxDurationSeconds: z.number().int().min(0).optional() }).strict();
 
-function parseInventory(format: string, data: unknown): { deps: { name: string; version: string; direct: boolean | null }[]; source: "lockfile" | "sbom" } | null {
+export function parseInventory(format: string, data: unknown): { deps: { name: string; version: string; direct: boolean | null }[]; source: "lockfile" | "sbom" } | null {
   let doc: unknown = data;
   if (typeof data === "string") {
     try {

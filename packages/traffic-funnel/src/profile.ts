@@ -22,6 +22,12 @@ export interface AppProfile {
   coverage: "complete" | "partial";
   /** Routes that only ever answered 404, from learning. */
   notFoundRoutes?: string[];
+  /**
+   * The routes are declarations, as in a code manifest: a `:param` segment stands for any one segment and a
+   * trailing `*` for the rest of the path. Absent for a learned profile, where `:id` only stands for the id
+   * shapes `normalizeRoute` folds and anything else under that prefix is still unknown.
+   */
+  parameterized?: boolean;
 }
 
 const MAX_ROUTE_SEGMENTS = 12;
@@ -82,6 +88,7 @@ export function profileFromManifest(
 ): AppProfile {
   return {
     coverage,
+    parameterized: true,
     endpoints: endpoints.map((endpoint) => ({
       method: endpoint.method.toUpperCase(),
       route: normalizeRoute(endpoint.route),
@@ -89,12 +96,23 @@ export function profileFromManifest(
   };
 }
 
+export interface RoutePattern {
+  route: string;
+  segments: string[];
+  /** Number of literal segments; the most specific declaration wins when several match. */
+  literals: number;
+}
+
 export interface CompiledProfile {
   coverage: AppProfile["coverage"];
   /** route → method → endpoint */
   routes: Map<string, Map<string, ProfileEndpoint>>;
   notFoundRoutes: Set<string>;
+  /** Declared routes with `:param` or a trailing `*`, most specific first. Empty unless the profile is parameterized. */
+  patterns: RoutePattern[];
 }
+
+const isParam = (segment: string): boolean => segment.startsWith(":");
 
 export function compileProfile(profile: AppProfile): CompiledProfile {
   const routes = new Map<string, Map<string, ProfileEndpoint>>();
@@ -103,7 +121,41 @@ export function compileProfile(profile: AppProfile): CompiledProfile {
     methods.set(endpoint.method.toUpperCase(), endpoint);
     routes.set(endpoint.route, methods);
   }
-  return { coverage: profile.coverage, routes, notFoundRoutes: new Set(profile.notFoundRoutes ?? []) };
+  const patterns: RoutePattern[] = [];
+  if (profile.parameterized === true) {
+    for (const route of routes.keys()) {
+      const segments = route.split("/").filter((segment) => segment.length > 0);
+      if (!segments.some(isParam) && segments[segments.length - 1] !== "*") continue;
+      patterns.push({ route, segments, literals: segments.filter((s) => !isParam(s) && s !== "*").length });
+    }
+    patterns.sort((a, b) => b.literals - a.literals || b.segments.length - a.segments.length || a.route.localeCompare(b.route));
+  }
+  return { coverage: profile.coverage, routes, notFoundRoutes: new Set(profile.notFoundRoutes ?? []), patterns };
+}
+
+function matchesPattern(pattern: RoutePattern, segments: readonly string[]): boolean {
+  const last = pattern.segments.length - 1;
+  const wildcard = pattern.segments[last] === "*";
+  if (wildcard ? segments.length < last : segments.length !== pattern.segments.length) return false;
+  for (let index = 0; index < (wildcard ? last : pattern.segments.length); index++) {
+    const declared = pattern.segments[index];
+    if (declared === undefined || (!isParam(declared) && declared !== segments[index])) return false;
+  }
+  return true;
+}
+
+/**
+ * The profile route a request path belongs to: its normalized form when the profile knows it, otherwise the
+ * most specific declared pattern that matches the path as sent, otherwise the normalized form.
+ */
+export function resolveRoute(profile: CompiledProfile, path: string): string {
+  const normalized = normalizeRoute(path);
+  if (profile.patterns.length === 0 || profile.routes.has(normalized)) return normalized;
+  const segments = splitTarget({ path })
+    .path.split("/")
+    .filter((segment) => segment.length > 0);
+  if (segments.length > MAX_ROUTE_SEGMENTS) return normalized;
+  return profile.patterns.find((pattern) => matchesPattern(pattern, segments))?.route ?? normalized;
 }
 
 export interface LearnerConfig {

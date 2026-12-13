@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import express, { type ErrorRequestHandler, type Express, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import lodash from "lodash";
+import { type AccessLogOptions, accessLog } from "./access-log";
 import { type Invoice, type Role, type Store, TEST_PASSWORD, USERS, type User, createStore } from "./data";
 import { immune, isImmuneBlock } from "./immune";
 import { renderHome } from "./ui";
@@ -14,6 +15,8 @@ export interface AppConfig {
   fixed: boolean;
   appVersion: string;
   deploymentId: string;
+  /** Emits one access log record per request when set. */
+  accessLog?: AccessLogOptions;
 }
 
 export interface Counters {
@@ -75,6 +78,7 @@ export function createApp(config: AppConfig): { app: Express; state: AppState } 
   const state: AppState = { config, store: createStore(), sessions: new Map(), counters: emptyCounters() };
   const app = express();
   app.disable("x-powered-by");
+  if (config.accessLog) app.use(accessLog(config.accessLog));
   app.use(express.json({ limit: "64kb" }));
   app.use((_req, _res, next) => {
     state.counters.requests++;

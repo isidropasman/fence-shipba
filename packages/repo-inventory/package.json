@@ -11,7 +11,8 @@
     "./diff": "./src/diff.ts",
     "./rules": "./src/rules.ts",
     "./publish": "./src/publish.ts",
-    "./markdown": "./src/markdown.ts"
+    "./markdown": "./src/markdown.ts",
+    "./usage": "./src/usage.ts"
   },
   "bin": {
     "immune-inventory": "./dist/cli.cjs"

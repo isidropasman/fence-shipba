@@ -8,7 +8,7 @@ import {
   isFailureStatus,
   recordFailure,
 } from "./ban";
-import { type CompiledProfile, normalizeRoute } from "./profile";
+import { type CompiledProfile, resolveRoute } from "./profile";
 import { type FunnelRequest, mediaType } from "./request";
 import type { Result } from "./result";
 import { STATIC_SIGNATURES, type StaticSignature, matchSignatures } from "./signatures";
@@ -102,7 +102,7 @@ function classifyAgainstProfile(
   config: FunnelConfig,
 ): FunnelDecision {
   const method = request.method.toUpperCase();
-  const route = normalizeRoute(request.path);
+  const route = resolveRoute(profile, request.path);
   const methods = profile.routes.get(route);
   if (methods === undefined) {
     if (profile.coverage === "complete") {
