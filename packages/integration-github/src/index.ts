@@ -361,6 +361,7 @@ function sections(input: RemediationDocumentInput, kind: "issue" | "pull-request
   const { context } = input;
   const vuln = context.vulnerabilityReferences;
   // Inside a code span nothing is linked or mentioned; a backtick in the value is the only way out of it.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters and line breaks end a code span
   const code = (value: string): string => `\`${value.replace(/`/g, "'").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ")}\``;
   const endpoints = context.affectedComponents.endpoints.map((e) => code(`${e.method} ${e.route}`));
   const packages = context.affectedComponents.packages.map((p) => `${code(`${p.package}@${p.installedVersion}`)}${p.fixedVersion ? ` → fixed in ${code(p.fixedVersion)}` : " (no fixed version known)"}`);

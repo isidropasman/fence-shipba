@@ -283,7 +283,8 @@ export function validatePolicyStatic(input: unknown): StaticValidation {
       if (needsList !== Array.isArray(v)) return err("value-shape", `Operator "${leaf.operator}" expects ${needsList ? "a list" : "a scalar"}`, leaf.field);
       if (!needsList) {
         const expected = spec.type === "string-set" ? "string" : spec.type;
-        if (typeof v !== expected) err("value-type", `Field "${leaf.field}" expects a ${expected} value`, leaf.field);
+        const actual: string = typeof v;
+        if (actual !== expected) err("value-type", `Field "${leaf.field}" expects a ${expected} value`, leaf.field);
       }
     });
     if (depth > MAX_CONDITION_DEPTH) err("complexity", `Condition depth ${depth} exceeds ${MAX_CONDITION_DEPTH}`);
