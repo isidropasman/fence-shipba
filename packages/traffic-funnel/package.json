@@ -10,6 +10,7 @@
     "./canonical": "./src/canonical.ts",
     "./signatures": "./src/signatures.ts",
     "./ban": "./src/ban.ts",
+    "./header-anomaly": "./src/header-anomaly.ts",
     "./profile": "./src/profile.ts",
     "./request": "./src/request.ts"
   },
