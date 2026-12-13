@@ -35,10 +35,52 @@ export function patchServers(dispatch: Dispatch) {
   };
 }
 
+const MAX_KEY_DEPTH = 32;
+const MAX_KEYS = 10_000;
+
+/** Every key name at any depth. Undefined when the caps are exceeded, so the body counts as uninspected. */
+export function collectKeys(body: unknown): string[] | undefined {
+  const keys = new Set<string>();
+  const stack: { value: unknown; depth: number }[] = [{ value: body, depth: 0 }];
+  let visited = 0;
+  for (let item = stack.pop(); item; item = stack.pop()) {
+    if (item.value === null || typeof item.value !== "object") continue;
+    if (item.depth > MAX_KEY_DEPTH || ++visited > MAX_KEYS) return undefined;
+    if (Array.isArray(item.value)) {
+      for (const v of item.value) stack.push({ value: v, depth: item.depth + 1 });
+      continue;
+    }
+    for (const [k, v] of Object.entries(item.value)) {
+      keys.add(k);
+      if (keys.size > MAX_KEYS) return undefined;
+      stack.push({ value: v, depth: item.depth + 1 });
+    }
+  }
+  return [...keys];
+}
+
+export function parseBodyKeys(raw: Buffer): string[] | undefined {
+  const text = raw.toString("utf8");
+  try {
+    return collectKeys(JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `done([])` = there is no body to inspect. `done(undefined)` = a body exists that we could not inspect
+ * (not JSON, compressed, non-UTF-8, over the limit, unparsable): callers must surface that as missing
+ * context so a policy with onMissingContext "match" fails closed instead of being silently skipped.
+ */
 export function inspectJson(req: IncomingMessage, limit: number, done: (keys?: string[]) => void) {
+  const contentType = req.headers["content-type"] ?? "";
+  const hasBody = Boolean(req.headers["transfer-encoding"]) || Number(req.headers["content-length"]) > 0;
+  if (!hasBody) return done([]);
+  const charset = /charset\s*=\s*"?([^";\s]+)/i.exec(contentType)?.[1]?.toLowerCase();
   if (
-    !/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i.test(req.headers["content-type"] ?? "") ||
-    (!req.headers["transfer-encoding"] && !Number(req.headers["content-length"])) ||
+    !/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i.test(contentType) ||
+    (charset !== undefined && charset !== "utf-8" && charset !== "utf8") ||
     req.headers["content-encoding"] ||
     Number(req.headers["content-length"]) > limit ||
     req.readableLength ||
@@ -59,12 +101,7 @@ export function inspectJson(req: IncomingMessage, limit: number, done: (keys?: s
   // Keep bytes in IncomingMessage's own buffer. Defer backpressure only up to the inspection limit.
   req.push = function (chunk: unknown, encoding?: BufferEncoding) {
     if (chunk === null) {
-      let keys: string[] | undefined;
-      try {
-        const body: unknown = JSON.parse(Buffer.concat(chunks, size).toString());
-        if (body && typeof body === "object" && !Array.isArray(body)) keys = Object.keys(body);
-      } catch {}
-      finish(keys);
+      finish(parseBodyKeys(Buffer.concat(chunks, size)));
       return push.call(this, null);
     }
     const accepted = push.call(this, chunk, encoding);
