@@ -1,0 +1,26 @@
+{
+  "name": "@immune/performance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "bench": "pnpm --filter @immune/node build && tsx src/index.ts"
+  },
+  "dependencies": {
+    "@immune/node": "workspace:*",
+    "express": "^5.1.0",
+    "@immune/policy-engine": "workspace:*",
+    "@immune/policy-schema": "workspace:*",
+    "@immune/security": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0"
+  }
+}

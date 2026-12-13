@@ -1,0 +1,40 @@
+{
+  "name": "@immune/node",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./register": {
+      "types": "./dist/register.d.ts",
+      "import": "./dist/register.js",
+      "require": "./dist/register.cjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "pnpm build && vitest run",
+    "build": "tsup",
+    "prepack": "pnpm build"
+  },
+  "files": ["dist"],
+  "module": "./dist/index.js",
+  "devDependencies": {
+    "@immune/telemetry": "workspace:*",
+    "@immune/instrumentation": "workspace:*",
+    "@immune/security": "workspace:*",
+    "@immune/shared-types": "workspace:*",
+    "@immune/policy-schema": "workspace:*",
+    "@immune/policy-engine": "workspace:*",
+    "@immune/enforcer-sdk": "workspace:*",
+    "tsup": "^8.5.0",
+    "express": "^5.1.0",
+    "@types/express": "^5.0.0",
+    "@immune/behavioral-engine": "workspace:*"
+  }
+}
