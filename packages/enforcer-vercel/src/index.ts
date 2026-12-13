@@ -22,8 +22,13 @@ const rule = z.object({
 });
 type Rule = z.infer<typeof rule>;
 const config = z.object({ firewallEnabled: z.boolean(), rules: z.array(rule) });
-// Vercel rejects ":" in rule names.
-const name = (id: string) => `immune-${id.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+/**
+ * Vercel rejects ":" in rule names, so the readable part is lossy; the hash of the full policy id keeps the
+ * mapping injective, otherwise "a.b" and "a:b" would claim ownership of each other's rule.
+ */
+export const ruleName = (id: string) =>
+  `immune-${id.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 40)}-${createHash("sha256").update(id).digest("hex").slice(0, 12)}`;
+const name = ruleName;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 const EDGE_SCOPE = new Set(["methods", "routes"]);
 const SAFE_ROUTE = /^\/[A-Za-z0-9\-._~/:%]*\*?$/;

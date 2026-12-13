@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { expect, it } from "vitest";
 import type { SecurityPolicy } from "@immune/enforcer-sdk";
-import { VercelEnforcer, translateVercel } from "../src/index";
+import { VercelEnforcer, ruleName, translateVercel } from "../src/index";
 
 it("translates endpoint quarantines to path and method conditions without widening to the project", () => {
   const quarantine: SecurityPolicy = {
@@ -25,6 +25,7 @@ it("translates endpoint quarantines to path and method conditions without wideni
     ],
   });
   expect(translateVercel({ ...quarantine, scope: { routes: ["/x"], sessionIds: ["s"] } }).status).toBe("unsupported");
+  expect(ruleName("a.b")).not.toBe(ruleName("a:b"));
 });
 const policy: SecurityPolicy = {
   id: "p1",
@@ -108,7 +109,7 @@ it("Vercel HTTP adapter only: deployment, idempotence, drift, rollback and forei
     expect((await adapter.rollbackPolicy("p1")).ok).toBe(true);
     expect(rules).toEqual([foreign]);
     expect((await adapter.getPolicyStatus("p1")).status).toBe("absent");
-    rules.push({ ...foreign, ref: "immune-p1", name: "immune-p1" });
+    rules.push({ ...foreign, ref: "immune-p1-f64551fcd6f0", name: "immune-p1-f64551fcd6f0" });
     expect((await adapter.rollbackPolicy("p1")).ok).toBe(false);
     expect(rules).toHaveLength(2);
   } finally {
