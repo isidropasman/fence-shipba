@@ -1,0 +1,27 @@
+{
+  "name": "@immune/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 4000",
+    "build": "next build",
+    "start": "next start -p 4000",
+    "typecheck": "next typegen && tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "test:smoke": "playwright test"
+  },
+  "dependencies": {
+    "@immune/policy-schema": "workspace:*",
+    "@immune/shared-types": "workspace:*",
+    "next": "^16.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@playwright/test": "^1.57.0"
+  }
+}

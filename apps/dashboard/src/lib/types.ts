@@ -1,0 +1,308 @@
+import type { BacktestReport, BehaviorProfile, Policy, PolicyProposal, RiskLevel, SignedBundle, ValidationIssue } from "@immune/policy-schema";
+import type {
+  AuthorityAction,
+  AuthorityGrant,
+  AuthorityMode,
+  DistributionState,
+  Exposure,
+  Incident,
+  ProtectionStatus,
+  Quarantine,
+  RestorationChecklist,
+  Sensitivity,
+  Vulnerability,
+} from "@immune/shared-types";
+
+export interface Application {
+  id: string;
+  tenantId: string;
+  name: string;
+  slug: string;
+  environment: string;
+  protectionPaused: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type AppStatus = ProtectionStatus & {
+  applicationId: string;
+  protectionPaused: boolean;
+  agents: { live: number; stale: number; offline: number };
+  activeBundleRevision: number | null;
+  enforcingPolicies: number;
+  shadowPolicies: number;
+  activeQuarantines: number;
+  openIncidents: number;
+};
+
+export interface InstallInfo {
+  applicationId: string;
+  controlPlaneUrl: string;
+  packageName: string;
+  env: Record<string, string>;
+  commands: { install: string; commonjs: string; esm: string };
+  snippet: string;
+}
+
+export interface Deployment {
+  id: string;
+  applicationId: string;
+  externalId: string;
+  appVersion: string | null;
+  gitCommit: string | null;
+  containerImage: string | null;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  agentCount: number;
+}
+
+export interface Agent {
+  id: string;
+  applicationId: string;
+  deploymentId: string | null;
+  instanceId: string;
+  agentVersion: string;
+  runtime: { name: string; version: string; platform: string; arch: string };
+  moduleSystem: string;
+  frameworks: { name: string; version?: string }[];
+  capabilities: string[];
+  unsupported: string[];
+  status: "live" | "stale" | "offline";
+  activeBundleRevision: number;
+  bundleStale: boolean;
+  protectionPaused: boolean;
+  queueDepth: number;
+  droppedEventsTotal: number;
+  evalP50Us: number | null;
+  evalP99Us: number | null;
+  registeredAt: number;
+  lastSeenAt: number;
+}
+
+export interface InventoryItem {
+  id: string;
+  applicationId: string;
+  deploymentId: string | null;
+  name: string;
+  version: string;
+  ecosystem: string;
+  direct: boolean | null;
+  source: "runtime" | "lockfile" | "sbom";
+  firstSeenAt: number;
+  lastSeenAt: number;
+}
+
+export interface Endpoint {
+  id: string;
+  applicationId: string;
+  method: string;
+  route: string;
+  hits: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  sensitivity: Sensitivity | null;
+  quarantined: boolean;
+}
+
+export interface Baseline {
+  id: string;
+  applicationId: string;
+  revision: number;
+  status: "candidate" | "approved" | "superseded" | "rolled-back";
+  eventCount: number;
+  sessionCount: number;
+  windowStart: number;
+  windowEnd: number;
+  excluded: { incidentSessions: number; quarantinedSessions: number; highRiskSessions: number; blockedEvents: number };
+  profile: BehaviorProfile;
+  createdAt: number;
+  promotedAt: number | null;
+  promotedBy: string | null;
+}
+
+export interface SessionAnomaly {
+  sessionId: string;
+  applicationId: string;
+  userId: string | null;
+  role: string | null;
+  level: RiskLevel;
+  score: number;
+  signals: string[];
+  eventCount: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+}
+
+export interface QualityReport {
+  total: number;
+  accepted: number;
+  rejected: { row: number; reason: string }[];
+  duplicates: number;
+  fieldCoverage: Record<string, number>;
+  timeRange?: { start: number; end: number };
+  capabilities: string[];
+}
+
+export interface BehaviorQuality {
+  applicationId: string;
+  imports: { importId: string; at: number; format: string; accepted: number; rejected: number; quality: QualityReport }[];
+  storedEvents: number;
+  firstEventAt: number | null;
+  lastEventAt: number | null;
+}
+
+export interface WorkflowEdge {
+  source: string;
+  target: string;
+  count: number;
+  probability: number;
+}
+export interface WorkflowModel {
+  nodes: { id: string; label: string; count: number; sensitive: boolean; critical: boolean }[];
+  edges: WorkflowEdge[];
+  entryPoints: { id: string; count: number; probability: number }[];
+  frequentSequences: { steps: string[][]; count: number }[];
+  variants: { cohort: string; sessions: number; edges: WorkflowEdge[]; entryPoints: { id: string; count: number; probability: number }[] }[];
+  rareTransitions: WorkflowEdge[];
+  sensitiveOperations: string[];
+  criticalOperations: string[];
+  sessions: number;
+}
+export interface WorkflowsResponse {
+  applicationId: string;
+  generatedAt: number;
+  eventCount: number;
+  model: WorkflowModel | null;
+}
+
+export interface Distribution {
+  state: DistributionState;
+  liveAgents: number;
+  distributed: number;
+  received: number;
+  active: number;
+  verified: number;
+  rejected: number;
+}
+export interface BundleSummary {
+  applicationId: string;
+  revision: number;
+  issuedAt: number;
+  expiresAt: number;
+  keyId: string;
+  alg: string;
+  policyCount: number;
+  policyIds: string[];
+  protectionPaused: boolean;
+  baselineId: string | null;
+  reason: string;
+  distribution: Distribution;
+}
+export interface AgentDistribution {
+  agentId: string;
+  instanceId: string;
+  agentStatus: "live" | "stale" | "offline";
+  status: "distributed" | "received" | "active" | "enforcement-verified" | "rejected" | "pending";
+  reason: string | null;
+  at: number | null;
+}
+export type BundleDetail = BundleSummary & { agents: AgentDistribution[]; signed: SignedBundle };
+
+export interface Approval {
+  id: string;
+  applicationId: string;
+  kind: "policy-activation" | "quarantine" | "restoration";
+  action: AuthorityAction;
+  resourceType: "policy" | "quarantine";
+  resourceId: string;
+  policyId: string | null;
+  policyRevision: number | null;
+  actionHash: string;
+  summary: string;
+  status: "pending" | "approved" | "rejected" | "expired";
+  requestedBy: string;
+  decidedBy: string | null;
+  decidedAt: number | null;
+  comment: string | null;
+  expiresAt: number;
+  createdAt: number;
+}
+
+export type QuarantineView = Quarantine & { reviewOverdue: boolean; distribution: Distribution | null };
+
+export interface RemediationContext {
+  incident: Incident;
+  vulnerability: Vulnerability | null;
+  exposures: Exposure[];
+  quarantines: Quarantine[];
+  activePolicies: Policy[];
+  dependencyUpgrades: { package: string; installedVersion: string; fixedVersion: string | null }[];
+  affectedEndpoints: { method: string; route: string }[];
+  recommendations: string[];
+  verificationRequirements: string[];
+  restorationChecklist: RestorationChecklist | null;
+  uncertainties: string[];
+  generatedAt: number;
+}
+
+export interface Integrations {
+  slack: { connected: boolean; mode: "local-outbox" | "web-api"; channel: string | null };
+  github: { connected: boolean };
+  cloudflare: { connected: boolean };
+  vercel: { connected: boolean };
+}
+export interface OutboxMessage {
+  id: string;
+  at: number;
+  channel: string;
+  text: string;
+  blocks: unknown[];
+  incidentId: string | null;
+  approvalId: string | null;
+}
+
+export interface AuthorityEntry {
+  mode: AuthorityMode;
+  limits: AuthorityGrant["limits"];
+  grantId: string | null;
+  source: "default" | "grant";
+  expiresAt: number | null;
+}
+export interface AuthorityMatrix {
+  applicationId: string;
+  matrix: Record<AuthorityAction, AuthorityEntry>;
+}
+
+export interface PolicyVersion {
+  revision: number;
+  status: string;
+  at: number;
+  actor: string;
+  policy: Policy;
+}
+
+export interface SimulateResponse {
+  available: boolean;
+  backtest: BacktestReport | null;
+  limitations: string[];
+}
+export interface TranslateResponse {
+  provider: string;
+  proposal: PolicyProposal | null;
+  policy: Policy | null;
+  limitations: string[];
+}
+export interface ValidateResponse {
+  policy: Policy;
+  static: { ok: boolean; issues: ValidationIssue[] };
+  conflicts: ValidationIssue[];
+  backtest: BacktestReport | null;
+}
+
+export interface SecurityEvent {
+  id: string;
+  type: string;
+  applicationId: string | null;
+  at: number;
+  data: Record<string, unknown>;
+}
